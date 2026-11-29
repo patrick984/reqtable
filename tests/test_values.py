@@ -15,12 +15,12 @@ UAT_CSV = Path(__file__).resolve().parent.parent / "requirements-uat.csv"
 
 
 class ValueColumnTests(TempFiles):
-    def test_traceability_adds_field_and_multiple_columns(self):
+    def test_traceability_adds_field_multiple_and_values_from_columns(self):
         path = self.write("rows.csv", "ID,Priority\nR,Must\n")
         config = load_config(None, {"id_column": "ID", "traceability": True})
         data = build_report_data(read_csv_table(str(path), config), config, "rows.html")
         headers = data["source"]["new"]["headers"]
-        for name in ("Field", "Multiple"):
+        for name in ("Field", "Multiple", "Values from"):
             self.assertIn(name, TRACE_COLUMNS)
             self.assertIn(name, headers)
 
@@ -334,6 +334,49 @@ assert.deepEqual(chooseSuggestion(single,"Mu",2,"Must"),{text:"Must",caret:4,com
 """
         )
 
+    RECORDS = r"""
+const PLAN_HEADERS=["ID","Type","Name","Definition","Field","Multiple","Values from","Plan ref"];
+const plans=[{ID:"TP-1",Type:"Test plan",Name:"Alpha plan"},{ID:"TP-2",Type:"Test plan",Name:"Beta"},
+  {ID:"TP-3",Type:"Test plan"},{ID:"N-1",Type:"Need",Name:"Not a plan"}];
+const planField=Multiple=>({ID:"F",Type:"Field",Name:"Plan ref",Definition:"Plan.",Multiple,"Values from":"Test plan"});
+const ruleFor=Multiple=>buildTraceIndex([{ID:"SYS",Type:"System"},planField(Multiple),...plans],row=>row.ID,{headers:PLAN_HEADERS,idColumn:"ID"}).values.get("Plan ref");
+"""
+
+    def test_record_sourced_suggestions_insert_ids_with_names_as_detail(self):
+        self.run_js(
+            self.PRELUDE
+            + self.RECORDS
+            + r"""
+const source=suggestionSource(ruleFor(""),[],"Plan ref");
+assert.deepEqual(source.items.map(({value,detail})=>[value,detail]),[["TP-1","Alpha plan"],["TP-2","Beta"],["TP-3",""]]);
+assert.equal(source.defined,true);
+assert.equal(source.multiple,false);
+assert.deepEqual(pick(source,""),["TP-1","TP-2","TP-3"]);
+assert.deepEqual(pick(source,"tp-2"),["TP-2"]);
+assert.deepEqual(pick(source,"bet"),["TP-2"]);
+assert.deepEqual(pick(source,"plan"),["TP-1"]);
+assert.deepEqual(pick(source,"TP-1"),[]);
+assert.deepEqual(pick(source,"zzz"),[]);
+assert.deepEqual(chooseSuggestion(source,"Be",2,"TP-2"),{text:"TP-2",caret:4,commit:true});
+"""
+        )
+
+    def test_record_sourced_multiple_columns_work_on_segments(self):
+        self.run_js(
+            self.PRELUDE
+            + self.RECORDS
+            + r"""
+const source=suggestionSource(ruleFor("Yes"),[],"Plan ref");
+assert.equal(source.multiple,true);
+assert.deepEqual(pick(source,"TP-1; "),["TP-2","TP-3"]);
+assert.deepEqual(pick(source,"Alpha plan; "),["TP-2","TP-3"]);
+assert.deepEqual(pick(source,"TP-1; be"),["TP-2"]);
+const text="TP-1; be; TP-3";
+assert.deepEqual(chooseSuggestion(source,text,text.indexOf("be")+1,"TP-2"),
+  {text:"TP-1; TP-2; TP-3",caret:16,commit:false});
+"""
+        )
+
     def test_findings_group_by_record_and_column(self):
         self.run_js(
             self.PRELUDE
@@ -387,6 +430,20 @@ const rows=[{ID:"V",Type:"Value",Priority:"Must"},{ID:"F",Type:"Field",Priority:
   {ID:"R",Type:"Requirement",Priority:"Must"},{ID:"N",Type:"Need",Priority:"Must"}];
 assert.deepEqual(renameValueUses(rows,"Priority",false,"Must","Shall").map(change=>change.row.ID),["R","N"]);
 assert.deepEqual(renameValueUses(rows,"Priority",false,"Shall","Must"),[]);
+""")
+
+    def test_record_ids_are_rewritten_in_record_sourced_columns(self):
+        self.run_js(r"""
+const rules=new Map([["Plan ref",{source:"Test plan",multiple:true}],["Single",{source:"Test plan",multiple:false}],
+  ["Other",{source:"System",multiple:false}],["Priority",{source:null,multiple:false}]]);
+const rows=[{ID:"A","Plan ref":"TP-1;TP-2",Single:"TP-1"},{ID:"B","Plan ref":" TP-2 ; TP-1 ",Other:"TP-1",Priority:"TP-1"},
+  {ID:"C","Plan ref":"TP-1; TP-9",Single:"TP-1; TP-2"},{ID:"D","Plan ref":"TP-10"},{ID:"V",Type:"Value","Plan ref":"TP-1"}];
+const changes=renameRecordUses(rows,rules,"Test plan","TP-1","TP-7");
+assert.deepEqual(changes.map(({row,field,value})=>[row.ID,field,value]),[
+  ["A","Plan ref","TP-7;TP-2"],["B","Plan ref","TP-2 ; TP-7"],["C","Plan ref","TP-7; TP-9"],["A","Single","TP-7"]]);
+assert.deepEqual(renameRecordUses(rows,rules,"Requirement","TP-1","TP-7"),[]);
+const merged=renameRecordUses([{ID:"M","Plan ref":"TP-1; TP-7"}],rules,"Test plan","TP-1","TP-7");
+assert.equal(merged[0].value,"TP-7");
 """)
 
     def test_value_ids_use_the_field_and_name_and_stay_unique(self):
