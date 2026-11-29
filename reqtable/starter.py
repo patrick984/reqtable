@@ -171,6 +171,19 @@ def _tests(prefix: str) -> Contribution:
     return Contribution(
         (
             {
+                "ID": "FIELD-VERIFICATION-ACTIVITY",
+                "Type": "Field",
+                "Name": "Verification Activity",
+                "Definition": "The phase or event of verification a test belongs to. Enter the ID or Name of a Verification activity record.",
+                "Values from": "Verification activity",
+            },
+            {
+                "ID": "ACT-001",
+                "Type": "Verification activity",
+                "Name": "Sign-in verification session",
+                "Requirement": "The session in which the sign-in tests are run and their results recorded.",
+            },
+            {
                 "ID": "TP-001",
                 "Type": "Test plan",
                 "Name": "Sign-in checks",
@@ -183,6 +196,7 @@ def _tests(prefix: str) -> Contribution:
                 "Requirement": "Sign in with a valid and an invalid password. Confirm the page loads over HTTPS only.",
                 "Verification Method": "Test",
                 "Test plan": "TP-001",
+                "Verification Activity": "ACT-001",
             },
             {
                 "ID": "TEST-002",
@@ -191,6 +205,7 @@ def _tests(prefix: str) -> Contribution:
                 "Requirement": "Walk through sign-in and five failed attempts by hand.",
                 "Verification Method": "Demonstration",
                 "Test plan": "TP-001",
+                "Verification Activity": "ACT-001",
             },
         ),
         {
@@ -238,8 +253,14 @@ PARTS: tuple[Part, ...] = (
     Part(
         "tests",
         "Tests",
-        "A test plan and two tests, linked to the requirements they verify.",
-        ("Verified by", "Test plan"),
+        "A test plan, a verification activity and two tests, linked to the requirements they verify.",
+        (
+            "Verified by",
+            "Test plan",
+            "Definition",
+            "Values from",
+            "Verification Activity",
+        ),
         _tests,
     ),
     Part(
