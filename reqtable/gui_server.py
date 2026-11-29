@@ -74,13 +74,15 @@ class Session:
         }
 
     def command(self, workflow: Workflow, values: dict[str, Any]) -> dict[str, Any]:
+        existing = [
+            str(value)
+            for value in self.saved_values(workflow, values)
+            if (self.workdir / value).exists()
+        ]
         return {
             **self.commands(build_argv(workflow, values, self.workdir)),
-            "replaces": [
-                str(value)
-                for value in self.saved_values(workflow, values)
-                if (self.workdir / value).exists()
-            ],
+            "replaces": [] if workflow.never_replaces else existing,
+            "taken": existing if workflow.never_replaces else [],
         }
 
     @staticmethod

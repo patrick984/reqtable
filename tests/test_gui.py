@@ -28,6 +28,7 @@ from reqtable.gui import (
     workflow_named,
 )
 from reqtable.signoff import DECISIONS
+from reqtable.starter import PARTS
 from test_xlsx_import import write_workbook
 
 REPORT = {"input": "reqs.csv", "output": "reqs.html", "id_column": "ID"}
@@ -589,6 +590,59 @@ class ScriptTests(unittest.TestCase):
 
     def test_empty_script_is_still_valid(self) -> None:
         self.assertEqual(script([], "sh", Path("/w")), "#!/bin/sh\nset -e\ncd /w\n")
+
+
+class NewDocumentTaskTests(unittest.TestCase):
+    def test_it_leads_the_make_reports_group(self) -> None:
+        self.assertEqual(WORKFLOWS[0].id, "new_document")
+        self.assertEqual(WORKFLOWS[0].group, "Make reports")
+        self.assertEqual(WORKFLOWS[0].title, "Start a new requirements document")
+
+    def test_each_part_is_a_flag_that_starts_on(self) -> None:
+        fields = {f.name: f for f in workflow_named("new_document").fields}
+        for part in PARTS:
+            field = fields[part.dest]
+            self.assertEqual(
+                (field.kind, field.flag, field.default, field.label, field.help),
+                ("flag", part.flag, "on", part.label, part.help),
+            )
+            self.assertFalse(field.advanced)
+        self.assertEqual(fields["output"].default, "requirements.csv")
+        self.assertTrue(fields["output"].required)
+        self.assertEqual(fields["id_prefix"].default, "REQ")
+
+    def test_the_defaults_make_the_full_example_command(self) -> None:
+        workflow = workflow_named("new_document")
+        values = {f.name: f.default for f in workflow.fields}
+        self.assertEqual(
+            build_argv(workflow, values),
+            [
+                "--new-document",
+                "requirements.csv",
+                "--id-prefix",
+                "REQ",
+                *(part.flag for part in PARTS),
+            ],
+        )
+
+    def test_a_part_switched_off_leaves_its_flag_out(self) -> None:
+        workflow = workflow_named("new_document")
+        values = {f.name: f.default for f in workflow.fields}
+        values["with_tests"] = ""
+        self.assertNotIn("--with-tests", build_argv(workflow, values))
+        with self.assertRaises(GuiError):
+            build_argv(workflow, {**values, "output": ""})
+
+    def test_the_default_command_runs_and_a_second_run_is_refused(self) -> None:
+        workflow = workflow_named("new_document")
+        values = {f.name: f.default for f in workflow.fields}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            first = run_cli(build_argv(workflow, values), root)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            again = run_cli(build_argv(workflow, values), root)
+            self.assertEqual(again.returncode, 4)
+            self.assertIn("already exists", again.stderr)
 
 
 class LauncherTests(unittest.TestCase):

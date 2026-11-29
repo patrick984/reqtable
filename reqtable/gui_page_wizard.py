@@ -190,6 +190,7 @@ function startNext(targetId, extra) {
   delete state.values[targetId]; delete state.autoId[targetId]; delete state.autoTitle[targetId];
   initValues(target);
   carryValues(run ? run.values : state.values[from], target, step ? step.carry : []);
+  for (const [name, value] of (step && step.preset) || []) if (target.fields.some((f) => f.name === name)) state.values[targetId][name] = value;
   Object.assign(state.values[targetId], extra || {});
   persistSession();
   const upcoming = journeyNext();

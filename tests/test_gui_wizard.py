@@ -1,8 +1,21 @@
 from __future__ import annotations
 
+import contextlib
+import io
+import tempfile
 import unittest
+from pathlib import Path
 
-from reqtable.gui import WORKFLOWS, WORKFLOWS_BY_ID, table_inputs, workflow_named
+from reqtable import cli
+from reqtable.gui import (
+    WORKFLOWS,
+    WORKFLOWS_BY_ID,
+    build_argv,
+    guess_id_column,
+    table_inputs,
+    workflow_named,
+)
+from reqtable.starter import PARTS, starter_table
 from reqtable.gui_wizard import JOURNEYS, NEXT, wizard_pages
 
 FORM_WORKFLOWS = [w for w in WORKFLOWS if w.panel == "form"]
@@ -43,7 +56,12 @@ class WizardPageTests(unittest.TestCase):
 
     def test_files_come_first_and_hold_the_table_choices_with_their_file(self) -> None:
         for workflow in FORM_WORKFLOWS:
-            self.assertEqual(wizard_pages(workflow)[0].id, "files", workflow.id)
+            reads_a_file = any(f.kind == "open" for f in workflow.fields)
+            self.assertEqual(
+                wizard_pages(workflow)[0].id,
+                "files" if reads_a_file else "options",
+                workflow.id,
+            )
         for name in ("input", "table", "sheet", "header_row", "id_column", "config"):
             self.assertEqual(field_page("create_baseline", name), "files", name)
         self.assertEqual(field_page("diff", "old"), "files")
@@ -97,6 +115,13 @@ class WizardPageTests(unittest.TestCase):
                 fields = {f.name: f for f in workflow.fields}
                 self.assertFalse(all(fields[n].advanced for n in pages[-1].fields))
 
+    def test_a_task_that_reads_no_file_is_one_options_page(self) -> None:
+        self.assertEqual(page_ids("new_document"), ["options"])
+        names = [f.name for f in workflow_named("new_document").fields]
+        self.assertEqual(
+            list(wizard_pages(workflow_named("new_document"))[0].fields), names
+        )
+
     def test_the_mapping_builder_has_its_own_four_pages(self) -> None:
         self.assertEqual(page_ids("mapping"), ["workbook", "tables", "save", "report"])
         self.assertEqual(wizard_pages(workflow_named("mapping"))[0].fields, ("input",))
@@ -132,6 +157,31 @@ class NextStepTests(unittest.TestCase):
         self.assertEqual(after("list_tables"), {"mapping", "report", "to_csv"})
         self.assertEqual(after("to_csv"), {"report", "diff"})
         self.assertEqual(after("create_baseline"), {"gate_package", "sign_off"})
+        self.assertEqual(after("new_document"), {"develop"})
+
+    def test_a_new_document_opens_in_develop_with_nothing_else_to_fill_in(
+        self,
+    ) -> None:
+        (step,) = NEXT["new_document"]
+        develop = workflow_named(step.workflow)
+        self.assertEqual(step.carry, (("output", "input"),))
+        self.assertEqual(step.preset, (("traceability", "on"),))
+        for name, value in step.preset:
+            field = next(f for f in develop.fields if f.name == name)
+            self.assertIn(value, [v for v, _ in field.choices])
+        with tempfile.TemporaryDirectory() as directory:
+            made = Path(directory) / "r.csv"
+            document = {"output": str(made), **{p.dest: "on" for p in PARTS}}
+            with contextlib.redirect_stdout(io.StringIO()):
+                code = cli.main(build_argv(workflow_named("new_document"), document))
+            self.assertEqual(code, 0)
+            header, _ = starter_table("REQ", PARTS)
+            values = {"input": str(made), "id_column": guess_id_column(header)}
+            values.update(step.preset)
+            values["output"] = str(Path(directory) / "x.html")
+            self.assertEqual(cli.main(build_argv(develop, values)), 0)
+            report = Path(values["output"]).read_text(encoding="utf-8")
+            self.assertIn("Sign in", report)
 
     def test_a_returned_copy_is_never_prefilled_with_the_file_you_made(self) -> None:
         returned = {"comments": "report", "import_decisions": "package"}
@@ -170,6 +220,10 @@ class JourneyTests(unittest.TestCase):
             by_title["Share requirements for review"], ["report", "comments"]
         )
         self.assertEqual(by_title["Edit requirements in the browser"], ["develop"])
+        self.assertEqual(
+            by_title["Start a new requirements document"], ["new_document", "develop"]
+        )
+        self.assertEqual(JOURNEYS[0].title, "Start a new requirements document")
         self.assertEqual(
             by_title["Hold a gate review"],
             [

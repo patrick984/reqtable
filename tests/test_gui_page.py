@@ -318,6 +318,27 @@ class NextTaskTests(unittest.TestCase):
             [{"output": "changes.html", "old": "ran.csv"}, {}],
         )
 
+    def test_a_preset_fills_a_field_of_the_next_task_and_skips_one_it_lacks(
+        self,
+    ) -> None:
+        setup = (
+            "go = () => {};"
+            "state.workflows = ["
+            " { id: 'make', fields: [{ name: 'output' }], table_inputs: [], pages: [{ id: 'options' }] },"
+            " { id: 'edit', fields: [{ name: 'input' }, { name: 'traceability' }],"
+            "   table_inputs: ['input'], pages: [{ id: 'files' }] } ];"
+            "state.next = { make: [{ workflow: 'edit', carry: [['output', 'input']],"
+            "   preset: [['traceability', 'on'], ['missing', 'x']] }] };"
+            "state.current = 'make';"
+            "state.values = { make: { output: 'new.csv' } };"
+            "state.runs = { 'task:make': { workflow: 'make', values: { output: 'new.csv' }, data: {} } };"
+            "startNext('edit');"
+        )
+        self.assertEqual(
+            evaluate("state.values.edit", setup),
+            {"input": "new.csv", "traceability": "on"},
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
