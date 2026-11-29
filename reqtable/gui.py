@@ -6,8 +6,10 @@ Nothing here touches the disk or the network.
 
 from __future__ import annotations
 
+import os
 import re
 import shlex
+import shutil
 import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -852,21 +854,30 @@ def _is_flag(token: str) -> bool:
     return token.startswith("-") and len(token) > 1
 
 
-def _command(argv: Sequence[str], program: Sequence[str], shell: Shell) -> str:
+@dataclass(frozen=True)
+class Program:
+    """What starts reqtable on a command line. A console script runs on its own, anything else is run by Python."""
+
+    tokens: tuple[str, ...] = ("reqtable.pyz",)
+    via_python: bool = True
+
+
+def _command(argv: Sequence[str], program: Program, shell: Shell) -> str:
     interpreter, quote, continuation = _SHELLS[shell]
+    prefix = [interpreter] if program.via_python else []
     if shell == "powershell" and any(_needs_verbatim(t) for t in argv):
         # After --% every PowerShell passes the rest of the line unchanged, so it can carry C runtime quoting.
         return " ".join(
             [
-                interpreter,
-                *(quote(t) for t in program),
+                *prefix,
+                *(quote(t) for t in program.tokens),
                 "--%",
                 *(quote_windows(t) for t in argv),
             ]
         )
     tokens = [quote(t) for t in argv]
     start = next((i for i, t in enumerate(argv) if _is_flag(t)), len(argv))
-    head = " ".join([interpreter, *(quote(t) for t in program), *tokens[:start]])
+    head = " ".join([*prefix, *(quote(t) for t in program.tokens), *tokens[:start]])
     groups: list[list[str]] = []
     for original, token in zip(argv[start:], tokens[start:]):
         if _is_flag(original) or not groups:
@@ -879,15 +890,11 @@ def _command(argv: Sequence[str], program: Sequence[str], shell: Shell) -> str:
     return (continuation + "\n").join([head, *("  " + " ".join(g) for g in groups)])
 
 
-def posix_command(
-    argv: Sequence[str], program: Sequence[str] = ("reqtable.pyz",)
-) -> str:
+def posix_command(argv: Sequence[str], program: Program = Program()) -> str:
     return _command(argv, program, "sh")
 
 
-def powershell_command(
-    argv: Sequence[str], program: Sequence[str] = ("reqtable.pyz",)
-) -> str:
+def powershell_command(argv: Sequence[str], program: Program = Program()) -> str:
     return _command(argv, program, "powershell")
 
 
@@ -905,7 +912,7 @@ def script(
     steps: Sequence[ScriptStep],
     shell: Shell,
     workdir: Path,
-    program: Sequence[str] = ("reqtable.pyz",),
+    program: Program = Program(),
 ) -> str:
     """A runnable script. Titles become comments, and a step that records something says so above its command."""
     if shell == "sh":
@@ -931,22 +938,44 @@ def script(
 
 @dataclass(frozen=True)
 class Launcher:
-    """How to start reqtable: the argv to run, its environment, and the tokens to show a user."""
+    """How to start reqtable: the argv to run, its environment, and the command to show a user."""
 
     run: tuple[str, ...]
-    shown: tuple[str, ...]
+    shown: Program
     env: Mapping[str, str]
 
 
-def launcher(workdir: Path, module_file: str | None = None) -> Launcher:
+def _is_console_script(argv0: str) -> bool:
+    path = Path(argv0)
+    return path.stem.lower() == "reqtable" and path.suffix.lower() in ("", ".exe")
+
+
+def _on_path(argv0: str) -> bool:
+    found = shutil.which("reqtable")
+    try:
+        return found is not None and os.path.samefile(found, argv0)
+    except OSError:
+        return False
+
+
+def launcher(
+    workdir: Path, module_file: str | None = None, argv0: str | None = None
+) -> Launcher:
     here = Path(module_file or __file__).resolve()
     archive = next((p for p in here.parents if p.is_file()), None)
     if archive is not None:
         return Launcher(
-            (sys.executable, str(archive)), (_shown_path(str(archive), workdir),), {}
+            (sys.executable, str(archive)),
+            Program((_shown_path(str(archive), workdir),)),
+            {},
         )
+    argv0 = sys.argv[0] if argv0 is None else argv0
+    program = Program(("-m", "reqtable"))
+    if _is_console_script(argv0):
+        shown = "reqtable" if _on_path(argv0) else _shown_path(argv0, workdir)
+        program = Program((shown,), via_python=False)
     return Launcher(
         (sys.executable, "-m", "reqtable"),
-        ("-m", "reqtable"),
+        program,
         {"PYTHONPATH": str(here.parent.parent)},
     )
