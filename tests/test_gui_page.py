@@ -203,6 +203,7 @@ class AutoTitleTests(unittest.TestCase):
         "state.current = 'report';"
         "state.workflows = [{ id: 'report', lookup_input: 'input', fields: [{ name: 'input' }, { name: 'title' }, { name: 'config' }] }];"
         "state.values = { report: {} }; state.rows = {};"
+        "configTitles['titled.json'] = 'Their title'; configTitles['mapping.json'] = '';"
         "const pick = (name, value) => { state.values.report[name] = value; if (name === 'input' || name === 'config') syncAutoTitle(); };"
     )
 
@@ -226,13 +227,20 @@ class AutoTitleTests(unittest.TestCase):
             "Mine",
         )
 
-    def test_choosing_a_settings_file_clears_an_automatic_title(self) -> None:
+    def test_a_settings_file_with_its_own_title_clears_an_automatic_one(self) -> None:
         self.assertEqual(
-            self.title_after("pick('input', 'a.csv'); pick('config', 'c.json');"), ""
+            self.title_after("pick('input', 'a.csv'); pick('config', 'titled.json');"),
+            "",
         )
         self.assertEqual(
-            self.title_after("pick('config', 'c.json'); pick('input', 'a.csv');"),
+            self.title_after("pick('config', 'titled.json'); pick('input', 'a.csv');"),
             "",
+        )
+
+    def test_a_settings_file_without_a_title_keeps_the_file_name(self) -> None:
+        self.assertEqual(
+            self.title_after("pick('input', 'a.csv'); pick('config', 'mapping.json');"),
+            "a",
         )
 
 

@@ -14,6 +14,14 @@ function initValues(w) {
   for (const f of w.fields) if (f.default) state.values[w.id][f.name] = f.default;
 }
 
+const configTitles = {};
+async function lookupConfigTitle(path) {
+  let title = "";
+  try { title = (await api("/api/config-title?" + new URLSearchParams({ path }))).title || ""; } catch (e) {}
+  configTitles[path] = title;
+  syncAutoTitle(); persistSession(); refreshPreview();
+}
+
 const fileStem = (path) => (path || "").split(/[\\/]/).pop().replace(/\.[^.]*$/, "");
 
 function syncAutoTitle() {
@@ -22,7 +30,9 @@ function syncAutoTitle() {
   const values = state.values[state.current];
   const last = state.autoTitle[w.id] || "";
   if (values.title && values.title !== last) return;
-  const next = values.config ? "" : fileStem(values[w.lookup_input]);
+  const config = values.config || "";
+  if (config && !(config in configTitles)) { lookupConfigTitle(config); return; }
+  const next = config && configTitles[config] ? "" : fileStem(values[w.lookup_input]);
   values.title = next; state.autoTitle[w.id] = next;
   const row = state.rows.title;
   if (row && row.control) row.control.value = next;

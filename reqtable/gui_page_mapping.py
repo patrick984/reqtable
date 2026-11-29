@@ -353,7 +353,7 @@ function setSavePath(path) { mp.savePath = path; mp.saved = ""; mp.exists = fals
 async function saveMapping(overwrite) {
   const form = buildForm();
   let data;
-  try { data = await api("/api/mapping/save", { path: mp.savePath, workbook: mp.workbook, form, overwrite }); } catch (e) { data = { error: e.message }; }
+  try { data = await api("/api/mapping/save", { path: mp.savePath, form, overwrite }); } catch (e) { data = { error: e.message }; }
   if (data.error) { mp.preview = { ...(mp.preview || {}), error: data.error }; mp.saved = ""; keepDraft(); drawSave(); return; }
   mp.exists = !!data.exists;
   mp.saved = data.saved ? mp.savePath : ""; mp.savedForm = JSON.stringify(form);

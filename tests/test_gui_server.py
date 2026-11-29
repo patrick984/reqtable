@@ -289,6 +289,21 @@ class LookupTests(ServerTestCase):
                     result["sheets"], [{"name": "Reqs", "state": "visible"}]
                 )
 
+    def test_config_title_is_the_title_a_settings_file_sets(self) -> None:
+        (self.root / "titled.json").write_text('{"title": "Ours"}', encoding="utf-8")
+        (self.root / "plain.json").write_text('{"id_column": "ID"}', encoding="utf-8")
+        (self.root / "broken.json").write_text("{", encoding="utf-8")
+        for path, title in (
+            ("titled.json", "Ours"),
+            ("plain.json", ""),
+            ("broken.json", ""),
+            ("missing.json", ""),
+            ("", ""),
+        ):
+            with self.subTest(path=path):
+                status, result = self.call("GET", f"/api/config-title?path={path}")
+                self.assertEqual((status, result), (200, {"title": title}))
+
     def test_page_needs_the_token_in_the_address(self) -> None:
         self.assertEqual(self.call("GET", "/")[0], 403)
         status, result = self.call("GET", f"/?token={self.token}")
@@ -473,12 +488,6 @@ class MappingEndpointTests(ServerTestCase):
         self.assertIn(
             '"Type":"Test"', (self.root / "r.html").read_text(encoding="utf-8")
         )
-
-    def test_save_titles_the_mapping_after_the_workbook(self) -> None:
-        body = {"path": "m.json", "workbook": "lookup.xlsx", "form": self.form()}
-        self.post("/api/mapping/save", body)
-        saved = json.loads((self.root / "m.json").read_text(encoding="utf-8"))
-        self.assertEqual(saved["title"], "lookup")
 
     def test_load_returns_the_form_and_what_it_could_not_show(self) -> None:
         self.post("/api/mapping/save", {"path": "m.json", "form": self.form()})
