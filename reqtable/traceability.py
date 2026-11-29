@@ -339,10 +339,13 @@ function parseTraceLocation(hash){
   return {view:text("view")||"requirements",kind:text("kind")==="values"?"values":"terms",mode:text("mode"),system:text("system"),
     unallocated:flag("unallocated",false),descendants:flag("descendants",true),record:text("record")};
 }
-const workspaceAddActions={requirements:"trace-view-add",sources:"trace-source-actions",tests:"trace-test-actions",
+const listViewTypes={sources:["Need","Source"],tests:["Test"],"test-plans":["Test plan"],verification:["Requirement"],
+  changes:["Change request"],gates:[]};
+const listViewForType=type=>Object.keys(listViewTypes).find(name=>listViewTypes[name].includes(type));
+const workspaceAddActions={requirements:"trace-view-add",sources:"trace-source-actions",tests:"trace-test-add","test-plans":"trace-test-plan-add",
   changes:"trace-change-actions",glossary:{terms:"trace-term-add",values:"trace-value-add"}};
 const workspaceControlIds=["trace-scope","trace-descendants","trace-glossary-kind","trace-view-mode",
-  "trace-view-add","trace-term-add","trace-value-add","trace-source-actions","trace-test-actions","trace-change-actions","trace-map-filters","trace-selected-links"];
+  "trace-view-add","trace-term-add","trace-value-add","trace-source-actions","trace-test-add","trace-test-plan-add","trace-change-actions","trace-map-filters","trace-selected-links"];
 function workspaceControls({view,develop,systemScope,modes,matrix,system,glossaryKind}){
   const shown=[];
   if(systemScope&&view!=="gates")shown.push("trace-scope",...system?["trace-descendants"]:[]);
@@ -380,7 +383,6 @@ const trace=(()=>{
     flexible:new Set(["Requirement","Reference"]),
     overrides:new Map(),
   };
-  const testTypes=["Test","Test plan"];
   const constrainedByIndex=new WeakMap();
   const constrainedColumns=types=>{
     const current=syncIndex(),cache=constrainedByIndex.get(current)??new Map(),key=types.join("\u0000");
@@ -391,9 +393,15 @@ const trace=(()=>{
     }
     return cache.get(key);
   };
-  const testColumnOrder=()=>[data.meta.idColumn,"Type","Name","Test plan",...constrainedColumns(testTypes),"Reference","Requirement"];
+  const testColumnOrder=()=>[data.meta.idColumn,"Name","Test plan",...constrainedColumns(["Test"]),"Reference","Requirement"];
   const testLayout={
-    defaults:new Map([[data.meta.idColumn,110],["Type",84],["Name",168],["Test plan",110],["Reference",220],["Requirement",260]]),
+    defaults:new Map([[data.meta.idColumn,110],["Name",168],["Test plan",110],["Reference",220],["Requirement",260]]),
+    flexible:new Set(["Requirement","Reference"]),
+    overrides:new Map(),
+  };
+  const testPlanColumnOrder=()=>[data.meta.idColumn,"Name",...constrainedColumns(["Test plan"]),"Reference","Requirement"];
+  const testPlanLayout={
+    defaults:new Map([[data.meta.idColumn,110],["Name",168],["Reference",220],["Requirement",260]]),
     flexible:new Set(["Requirement","Reference"]),
     overrides:new Map(),
   };
@@ -410,14 +418,17 @@ const trace=(()=>{
     overrides:new Map(),
   };
   const listViews={
-    sources:{types:["Need","Source"],columns:sourceColumns,layout:sourceLayout,summary:count=>`${count} needs and sources`},
-    tests:{types:testTypes,get columns(){return new Set(testColumnOrder());},layout:testLayout,order:testColumnOrder,summary:count=>`${count} test records`},
-    verification:{types:["Requirement"],systemScope:true,get columns(){return new Set(verificationColumns());},order:verificationColumns,
+    sources:{types:listViewTypes.sources,columns:sourceColumns,layout:sourceLayout,summary:count=>`${count} needs and sources`},
+    tests:{types:listViewTypes.tests,get columns(){return new Set(testColumnOrder());},layout:testLayout,order:testColumnOrder,
+      summary:count=>`${count} ${count===1?"test":"tests"}`},
+    "test-plans":{types:listViewTypes["test-plans"],get columns(){return new Set(testPlanColumnOrder());},layout:testPlanLayout,order:testPlanColumnOrder,
+      summary:count=>`${count} test ${count===1?"plan":"plans"}`},
+    verification:{types:listViewTypes.verification,systemScope:true,get columns(){return new Set(verificationColumns());},order:verificationColumns,
       layout:verificationLayout,summary:count=>`${count} requirements`,modes:{grid:"Grid",matrix:"Matrix"},
       cells:{"Verification Method":methodCell,"Verified by":verifiedByCell},strip:verificationStrip},
-    changes:{types:["Change request"],get columns(){return new Set(changesColumns());},layout:changesLayout,order:changesColumns,
+    changes:{types:listViewTypes.changes,get columns(){return new Set(changesColumns());},layout:changesLayout,order:changesColumns,
       summary:count=>`${count} change ${count===1?"request":"requests"}`},
-    gates:{types:[],systemScope:true,columns:new Set([data.meta.idColumn]),summary:()=>`${gates.length} ${gates.length===1?"gate":"gates"}`},
+    gates:{types:listViewTypes.gates,systemScope:true,columns:new Set([data.meta.idColumn]),summary:()=>`${gates.length} ${gates.length===1?"gate":"gates"}`},
   };
   const glossaryFields=["Definition","Aliases","Auto Link"];
   const traceMetadata=new Set([...Object.keys(traceFields),"Type","Name","Reference","Origin","Field","Multiple","Change status",...glossaryFields]);
@@ -732,7 +743,7 @@ const trace=(()=>{
       return type==="Requirement"?"requirements":viewForType(type);
     }));
     const [only]=views;
-    return views.size===1&&["requirements","tests","sources"].includes(only)?only:"all";
+    return views.size===1&&["requirements","tests","test-plans","sources"].includes(only)?only:"all";
   }
   function showGateRecords(gate,check){
     const result={...check,failing:check.failing.filter(Boolean)};
@@ -865,7 +876,7 @@ const trace=(()=>{
     if(type==="System")return "systems";
     if(type==="Term"||type==="Value"||type==="Field")return "glossary";
     if(type==="Requirement")return listViews[view]?.systemScope?view:"requirements";
-    return Object.keys(listViews).find(name=>listViews[name].types.includes(type))??"all";
+    return listViewForType(type)??"all";
   }
   const recordView=id=>viewForType(index.records.get(id)?.type);
   const linksTarget=()=>view==="systems"?selectedSystem:view==="map"?mapSelected:view==="gates"||matrixShown()?null:selectedRequirementId();
@@ -1481,6 +1492,7 @@ TRACE_WORKSPACE = (
     </div>
     <div role="group" aria-label="Verify">
       <button type="button" data-trace-view="tests" aria-pressed="false">Tests</button>
+      <button type="button" data-trace-view="test-plans" aria-pressed="false">Test plans</button>
       <button type="button" data-trace-view="verification" aria-pressed="false">Verification</button>
       <button type="button" data-trace-view="gates" aria-pressed="false">Gates</button>
       <button type="button" data-trace-view="changes" aria-pressed="false">Change requests</button>
@@ -1511,10 +1523,8 @@ TRACE_WORKSPACE = (
     <button id="trace-need-add" type="button">Add need…</button>
     <button id="trace-source-add" type="button">Add source…</button>
   </span>
-  <span id="trace-test-actions" hidden>
-    <button id="trace-test-plan-add" type="button">Add test plan…</button>
-    <button id="trace-test-add" type="button">Add test…</button>
-  </span>
+  <button id="trace-test-add" type="button" hidden>Add test…</button>
+  <button id="trace-test-plan-add" type="button" hidden>Add test plan…</button>
   <span id="trace-change-actions" hidden>
     <button id="trace-change-add" type="button">Add change request…</button>
   </span>
