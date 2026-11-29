@@ -460,7 +460,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
     ),
     Workflow(
         "mapping",
-        "Import several tables from one workbook (requirements, glossary, tests…)",
+        "Import several tables from one workbook",
         "Choose which tables of a workbook are requirements, glossary terms, allowed values, tests or test plans, or turn heading rows into categories, and save the mapping.",
         (
             Field(
