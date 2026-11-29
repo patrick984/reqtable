@@ -26,8 +26,15 @@ function baselineScopeIds(rows,idColumn,system,includes){
   add("Requirement",row=>links(row,"Allocated to").some(target=>subtree.has(target)));
   const tests=cited("Requirement","Verified by");
   add("Test",row=>tests.has(id(row)));
-  const plans=cited("Test","Test plan"),gated=new Set(["System","Requirement","Test","Test plan"]);
+  const plans=cited("Test","Test plan"),activity="Verification activity",
+    gated=new Set(["System","Requirement","Test","Test plan",activity]);
   add("Test plan",row=>plans.has(id(row)));
+  const activityRows=rows.filter(row=>type(row)===activity),activityIds=new Set(activityRows.map(id)),
+    activityColumns=rows.filter(row=>type(row)==="Field"&&cell(row,"Values from")===activity).map(row=>cell(row,"Name")),
+    named=token=>activityIds.has(token)?[token]:activityRows.filter(row=>cell(row,"Name")===token).map(id),
+    activities=new Set(rows.filter(row=>type(row)==="Test"&&scope.has(id(row)))
+      .flatMap(row=>activityColumns.flatMap(column=>links(row,column).flatMap(named))));
+  add(activity,row=>activities.has(id(row)));
   return new Set(candidates.filter(row=>scope.has(id(row))||!gated.has(type(row))).map(id));
 }
 function baselineSource(baseline,currentRows,idColumn,ignoredColumns){

@@ -78,6 +78,35 @@ def _subtree(rows: Sequence[dict[str, str]], id_column: str, system: str) -> set
     return found
 
 
+ACTIVITY = "Verification activity"
+
+
+def _cited_activities(
+    rows: Sequence[dict[str, str]], id_column: str, tests: Iterable[dict[str, str]]
+) -> set[str]:
+    """Activities named by ID or Name in the tests' columns whose Field takes its values from activities."""
+    columns = [
+        row.get("Name", "").strip()
+        for row in rows
+        if record_type(row) == "Field"
+        and row.get("Values from", "").strip() == ACTIVITY
+    ]
+    ids: set[str] = set()
+    by_name: dict[str, set[str]] = {}
+    for row in rows:
+        if record_type(row) == ACTIVITY:
+            ids.add(row[id_column].strip())
+            by_name.setdefault(row.get("Name", "").strip(), set()).add(
+                row[id_column].strip()
+            )
+    cited: set[str] = set()
+    for test in tests:
+        for column in columns:
+            for token in links(test.get(column, "")):
+                cited |= {token} if token in ids else by_name.get(token, set())
+    return cited
+
+
 def select_scope(
     rows: Sequence[dict[str, str]],
     id_column: str,
@@ -102,6 +131,7 @@ def select_scope(
         if record_type(row) == "Test" and row[id_column].strip() in tests
     ]
     plans = {plan for row in chosen_tests for plan in links(row.get("Test plan", ""))}
+    activities = _cited_activities(rows, id_column, chosen_tests)
     kept = {id(row) for row in requirements + chosen_tests}
 
     def keep(row: dict[str, str]) -> bool:
@@ -110,6 +140,8 @@ def select_scope(
             return row[id_column].strip() in subtree
         if kind == "Test plan":
             return row[id_column].strip() in plans
+        if kind == ACTIVITY:
+            return row[id_column].strip() in activities
         if kind in {"Requirement", "Test"}:
             return id(row) in kept
         return True
