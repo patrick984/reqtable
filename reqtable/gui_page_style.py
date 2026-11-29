@@ -15,7 +15,7 @@ STYLE = (
 a { color: var(--accent); }
 .app { padding-bottom: 48px; }
 header { display: flex; justify-content: space-between; align-items: center; gap: 8px 24px; flex-wrap: wrap; padding: 10px 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
-header h1 { margin: 0; font-size: 16px; }
+header h1 { margin: 0; font-size: 1.3rem; }
 header h1 a { color: inherit; text-decoration: none; }
 header p { margin: 0; color: var(--muted); max-width: 640px; }
 main { max-width: 1100px; margin: 0 auto; padding: 16px 24px 0; }
@@ -50,7 +50,7 @@ a.tile.job ol { margin: 0; padding-left: 20px; font-size: 13px; }
 .stepper .num { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); font-size: 12px; background: var(--panel); }
 .stepper li.done .num { background: var(--add); border-color: var(--ok); color: var(--ok); }
 .stepper [aria-current="step"] { color: var(--text); font-weight: 700; }
-.stepper [aria-current="step"] .num { background: var(--accent); border-color: var(--accent); color: #fff; }
+.stepper [aria-current="step"] .num { background: var(--accent); border-color: var(--accent); color: var(--accentText); }
 .wizfoot { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin: 4px 0 16px; }
 .wizfoot .why { color: var(--muted); font-size: 13px; flex: 1; min-width: 160px; text-align: right; margin: 0; }
 .wizfoot .go { display: flex; align-items: center; gap: 12px; flex: 1; justify-content: flex-end; flex-wrap: wrap; }
@@ -102,13 +102,13 @@ a.btn:hover { border-color: var(--accent); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 button:hover:disabled { border-color: var(--line); }
 button.primary:hover:not(:disabled), a.btn.primary:hover { filter: brightness(1.08); }
-a.btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+a.btn.primary { background: var(--accent); color: var(--accentText); border-color: var(--accent); }
 button.small { padding: 3px 9px; font-size: 13px; }
 details.more { margin: 8px 0 16px; border-top: 1px solid var(--line); padding-top: 12px; }
 details.more > summary { cursor: pointer; font-weight: 600; color: var(--accent); margin-bottom: 12px; }
 .tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
 .tabs button { border: 0; border-radius: 0; padding: 4px 12px; font-size: 13px; }
-.tabs button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.tabs button[aria-pressed="true"] { background: var(--accent); color: var(--accentText); }
 .commandbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
 pre.command, pre.output { margin: 0; padding: 12px 14px; background: var(--head); color: var(--headText); border-radius: 6px; overflow-x: auto; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; user-select: all; }
 pre.output { user-select: text; max-height: 320px; overflow: auto; }
