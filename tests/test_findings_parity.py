@@ -610,6 +610,88 @@ def fixture_cases() -> list[dict]:
         cases.append(
             case(name, [{"ID": "SYS", "Type": "System"}, *rows], value_headers)
         )
+
+    record_headers = [
+        "ID",
+        "Type",
+        "Name",
+        "Definition",
+        "Field",
+        "Multiple",
+        "Values from",
+        "Plan ref",
+        "Level",
+        "Verified by",
+    ]
+    plans = [
+        {"ID": "TP-1", "Type": "Test plan", "Name": "Alpha"},
+        {"ID": "TP-2", "Type": "Test plan", "Name": " Shared "},
+        {"ID": "TP-3", "Type": "Test plan", "Name": "Shared"},
+        {"ID": "TP-4", "Type": "Test plan", "Name": "TP-1"},
+        {"ID": "TP-5", "Type": "Test plan"},
+    ]
+    plan_ref = field("F1", "Plan ref", "Yes", **{"Values from": "Test plan"})
+    for name, rows in [
+        (
+            "values from records",
+            [
+                plan_ref,
+                *plans,
+                req("R1", **{"Plan ref": "TP-1; Alpha; TP-5"}),
+                req("R2", **{"Plan ref": "tp-1; alpha; ALPHA; Nowhere"}),
+                req("R3", **{"Plan ref": "Shared; TP-2; Shared"}),
+                req("R4", **{"Plan ref": "TP-1; TP-1; alpha;"}),
+                {"ID": "T1", "Type": "Test", "Plan ref": "TP-3"},
+            ],
+        ),
+        (
+            "values from records single",
+            [
+                field("F1", "Plan ref", "", **{"Values from": "Test plan"}),
+                *plans,
+                req("R1", **{"Plan ref": "TP-1; TP-2"}),
+                req("R2", **{"Plan ref": "Alpha"}),
+                req("R3", **{"Plan ref": "Shared"}),
+            ],
+        ),
+        (
+            "values from records without matches",
+            [plan_ref, req("R1", **{"Plan ref": "TP-1"}), req("R2")],
+        ),
+        (
+            "values from invalid source",
+            [
+                field("F1", "Plan ref", "", **{"Values from": "Test plans"}),
+                field("F2", "Level", "", **{"Values from": "Value"}),
+                field("F3", "Verified by", "", **{"Values from": "Field"}),
+                field("F4", "Type", "", **{"Values from": "System"}),
+                field("F5", "Values from", ""),
+                req("R1", **{"Plan ref": "anything", "Level": "anything"}),
+            ],
+        ),
+        (
+            "values from and Value records",
+            [
+                plan_ref,
+                value("V1", "Plan ref", "Alpha"),
+                *plans,
+                req("R1", **{"Plan ref": "TP-1; Beta"}),
+            ],
+        ),
+        (
+            "values from records and coverage",
+            [
+                field("F1", "Level", "Yes", **{"Values from": "Test plan"}),
+                *plans,
+                {"ID": "T-A", "Type": "Test", "Level": "TP-1"},
+                {"ID": "T-B", "Type": "Test", "Level": "Alpha; TP-2"},
+                req("R1", Level="TP-1; Shared; TP-5", **{"Verified by": "T-A; T-B"}),
+            ],
+        ),
+    ]:
+        cases.append(
+            case(name, [{"ID": "SYS", "Type": "System"}, *rows], record_headers)
+        )
     return cases
 
 

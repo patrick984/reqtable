@@ -83,6 +83,9 @@ class Record:
 @dataclass(eq=False)
 class ValueRule:
     multiple: bool
+    source: str | None = None
+    ids: dict[str, Record] = field(default_factory=dict)
+    names: dict[str, list[Record]] = field(default_factory=dict)
     values: dict[str, Record] = field(default_factory=dict)
     aliases: dict[str, Record] = field(default_factory=dict)
 
@@ -123,15 +126,18 @@ def trace_target_types(field_name: str, record_type: str) -> tuple[str, ...]:
 def defined_values(rule: ValueRule, cell: str | None) -> list[str]:
     text = _trim("" if cell is None else cell)
     parts = trace_ids(text) if rule.multiple else [text] if text else []
-    names = [
-        part
-        if part in rule.values
-        else _trim(_cell(rule.aliases[part].row, "Name"))
-        if part in rule.aliases
-        else part
-        for part in parts
-    ]
-    return list(dict.fromkeys(names))
+
+    def canonical(part: str) -> str:
+        if rule.source:
+            found = rule.ids.get(part) or next(iter(rule.names.get(part, [])), None)
+            return found.id if found else part
+        if part in rule.values:
+            return part
+        if part in rule.aliases:
+            return _trim(_cell(rule.aliases[part].row, "Name"))
+        return part
+
+    return list(dict.fromkeys(canonical(part) for part in parts))
 
 
 def verification_state(
@@ -270,14 +276,83 @@ def value_groups(
     return groups
 
 
+def value_source_problem(source_type: str) -> str | None:
+    if source_type in ("Value", "Field"):
+        return f"“{source_type}” records cannot be a source of values. Define Value records instead."
+    if source_type not in RECORD_TYPES:
+        return f"Unknown record type “{source_type}”."
+    return None
+
+
+def source_members(rule: ValueRule, records: Iterable[Record]) -> None:
+    for record in records:
+        if record.type != rule.source:
+            continue
+        rule.ids[record.id] = record
+        name = _trim(_cell(record.row, "Name"))
+        if name:
+            rule.names.setdefault(name, []).append(record)
+
+
+def source_problem(rule: ValueRule, field_name: str, part: str) -> str | None:
+    if part in rule.ids:
+        return None
+    named = rule.names.get(part)
+    if named and len(named) > 1:
+        ids = ", ".join(record.id for record in named)
+        return f"“{part}” is the name of more than one {rule.source}: {ids}. Use an ID."
+    if named:
+        return None
+    key = part.lower()
+    exact = next(
+        (spelling for spelling in (*rule.ids, *rule.names) if spelling.lower() == key),
+        None,
+    )
+    if exact:
+        return f"“{part}” is spelled differently from a {rule.source} ID or name; use “{exact}”."
+    one = (
+        f" {field_name} allows one value." if not rule.multiple and ";" in part else ""
+    )
+    return f"“{part}” is not a {rule.source} ID or name.{one}"
+
+
+def defined_problem(rule: ValueRule, field_name: str, part: str) -> str | None:
+    if part in rule.values:
+        return None
+    key = part.lower()
+    replaced = rule.aliases.get(part) or next(
+        (owner for alias, owner in rule.aliases.items() if alias.lower() == key), None
+    )
+    canonical = replaced or next(
+        (
+            value
+            for value in rule.values.values()
+            if _trim(_cell(value.row, "Name")).lower() == key
+        ),
+        None,
+    )
+    if canonical:
+        spelling = (
+            "a replaced spelling"
+            if replaced
+            else "spelled differently from the defined value"
+        )
+        return f"“{part}” is {spelling}; use “{_trim(_cell(canonical.row, 'Name'))}”."
+    one = (
+        f" {field_name} allows one value." if not rule.multiple and ";" in part else ""
+    )
+    return f"“{part}” is not a defined {field_name} value.{one}"
+
+
 def build_value_rules(
     records: Iterable[Record], headers: list[str], id_column: str, issue: Issue
 ) -> dict[str, ValueRule]:
     header_set, reserved = (
         set(headers),
-        {*TRACE_FIELDS, "Type", "Field", "Multiple", id_column},
+        {*TRACE_FIELDS, "Type", "Field", "Multiple", "Values from", id_column},
     )
     rules: dict[str, ValueRule] = {}
+    owners: dict[str, Record] = {}
     every = list(records)
     field_records = [record for record in every if record.type == "Field"]
 
@@ -296,9 +371,12 @@ def build_value_rules(
         if len(group) > 1:
             for record in group:
                 issue(record.id, "Name", f"Another Field record describes {name}.")
+        source = _trim(_cell(group[0].row, "Values from"))
         rules[name] = ValueRule(
-            multiple=_trim(_cell(group[0].row, "Multiple")).lower() == "yes"
+            multiple=_trim(_cell(group[0].row, "Multiple")).lower() == "yes",
+            source=source if source and not value_source_problem(source) else None,
         )
+        owners[name] = group[0]
     for record in field_records:
         multiple = _trim(_cell(record.row, "Multiple"))
         if not target(record):
@@ -307,6 +385,10 @@ def build_value_rules(
             issue(record.id, "Definition", "Describe this column.")
         if multiple and not _YES_OR_NO.fullmatch(multiple):
             issue(record.id, "Multiple", "Enter Yes or No.")
+        source = _trim(_cell(record.row, "Values from"))
+        problem = value_source_problem(source) if source else None
+        if problem:
+            issue(record.id, "Values from", problem)
     value_records = [record for record in every if record.type == "Value"]
     for record in value_records:
         name, field_name = target(record), column(record)
@@ -352,7 +434,18 @@ def build_value_rules(
                 if not owner:
                     claims[alias.lower()] = record
                     rule.aliases[alias] = record
-    rules = {name: rule for name, rule in rules.items() if rule.values}
+    for name, rule in list(rules.items()):
+        if rule.source and rule.values:
+            issue(
+                owners[name].id,
+                "Values from",
+                f"“{name}” has Value records, so it cannot also take its values from {rule.source} records. Use one.",
+            )
+            rule.source = None
+        if rule.source:
+            source_members(rule, every)
+        elif not rule.values:
+            del rules[name]
     for record in every:
         if record.type in ("Value", "Field"):
             continue
@@ -366,46 +459,13 @@ def build_value_rules(
                 if key in seen:
                     issue(record.id, field_name, f"“{part}” is listed more than once.")
                 seen.add(key)
-                if part in rule.values:
-                    continue
-                replaced = rule.aliases.get(part) or next(
-                    (
-                        owner
-                        for alias, owner in rule.aliases.items()
-                        if alias.lower() == key
-                    ),
-                    None,
+                problem = (
+                    source_problem(rule, field_name, part)
+                    if rule.source
+                    else defined_problem(rule, field_name, part)
                 )
-                canonical = replaced or next(
-                    (
-                        value
-                        for value in rule.values.values()
-                        if target(value).lower() == key
-                    ),
-                    None,
-                )
-                if canonical:
-                    spelling = (
-                        "a replaced spelling"
-                        if replaced
-                        else "spelled differently from the defined value"
-                    )
-                    issue(
-                        record.id,
-                        field_name,
-                        f"“{part}” is {spelling}; use “{target(canonical)}”.",
-                    )
-                else:
-                    one = (
-                        f" {field_name} allows one value."
-                        if not rule.multiple and ";" in part
-                        else ""
-                    )
-                    issue(
-                        record.id,
-                        field_name,
-                        f"“{part}” is not a defined {field_name} value.{one}",
-                    )
+                if problem:
+                    issue(record.id, field_name, problem)
     return rules
 
 

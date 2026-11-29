@@ -45,6 +45,7 @@ const traceFields={
   "Test plan": {from:["Test"],to:["Test plan"],single:true},
   "Affects": {from:["Change request"],to:["Requirement","System","Need","Source","Term","Value","Field","Test","Test plan"]}
 };
+const recordTypes=["System","Requirement","Need","Source","Term","Value","Field","Test","Test plan","Change request"];
 const traceLinkLabels={
   "Part of":["Parent system","Move to…"],
   "Allocated to":["Applies to","Allocate to…"],
@@ -68,7 +69,8 @@ function traceTargetTypes(field,type){
 function definedValues(rule,cell){
   const text=String(cell??"").trim();
   return [...new Set((rule.multiple?traceIds(text):text?[text]:[])
-    .map(part=>rule.values.has(part)?part:rule.aliases.get(part)?.row.Name.trim()??part))];
+    .map(part=>rule.source?(rule.ids.get(part)??rule.names.get(part)?.[0])?.id??part
+      :rule.values.has(part)?part:rule.aliases.get(part)?.row.Name.trim()??part))];
 }
 const verificationStates={
   Compliance: {appliesTo:"Requirement",plural:"requirements",states:["Not verified","Compliant","Partially compliant","Non-compliant","Waived"]},
@@ -202,7 +204,7 @@ function buildTraceIndex(rows,identify,schema={}){
     const {id,row,type}=record;
     if(id.includes(";"))issue(id,"ID","A traceable ID cannot contain a semicolon.");
     if(type==="System")systems.push(record);
-    if(!["System","Requirement","Need","Source","Term","Value","Field","Test","Test plan","Change request"].includes(type))issue(id,"Type",`Unknown record type “${type}”.`);
+    if(!recordTypes.includes(type))issue(id,"Type",`Unknown record type “${type}”.`);
     if(type==="Requirement"&&row.Origin?.trim()==="Self-derived"&&!row.Rationale?.trim()){
       issue(id,"Rationale","Explain why this self-derived requirement is needed.");
     }
@@ -272,7 +274,7 @@ function buildTraceIndex(rows,identify,schema={}){
 // An edit confined to other columns leaves the index's links, findings, glossary and value rules as they were.
 function traceIndexColumns(values,idColumn,controlled){
   if(controlled)return null;
-  return new Set([idColumn,"Type","Name","Origin","Rationale","Definition","Aliases","Auto Link","Field","Multiple",
+  return new Set([idColumn,"Type","Name","Origin","Rationale","Definition","Aliases","Auto Link","Field","Multiple","Values from",
     ...Object.keys(traceFields),...Object.keys(verificationStates),...values.keys()]);
 }
 function groupFindingsByCell(issues){
@@ -431,12 +433,12 @@ const trace=(()=>{
     gates:{types:listViewTypes.gates,systemScope:true,columns:new Set([data.meta.idColumn]),summary:()=>`${gates.length} ${gates.length===1?"gate":"gates"}`},
   };
   const glossaryFields=["Definition","Aliases","Auto Link"];
-  const traceMetadata=new Set([...Object.keys(traceFields),"Type","Name","Reference","Origin","Field","Multiple","Change status",...glossaryFields]);
+  const traceMetadata=new Set([...Object.keys(traceFields),"Type","Name","Reference","Origin","Field","Multiple","Values from","Change status",...glossaryFields]);
   const glossaryKinds={
     terms:{types:["Term"],columns:new Set([data.meta.idColumn,"Name",...glossaryFields]),
       summary:count=>`${count} glossary ${count===1?"term":"terms"}`},
     values:{types:["Value","Field"],
-      columns:new Set([data.meta.idColumn,"Type","Field","Name","Definition","Multiple","Aliases","Reference"]),
+      columns:new Set([data.meta.idColumn,"Type","Field","Name","Definition","Multiple","Values from","Aliases","Reference"]),
       summary:count=>`${count} value ${count===1?"record":"records"}`},
   };
   const glossaryPopover=createGlossaryPopover(id=>navigate(id));
@@ -1109,8 +1111,8 @@ const trace=(()=>{
   function fillValueFields(){
     const names=valueFieldNames(data.source.new.headers,data.meta.idColumn);
     const open=data.source.new.headers.filter(name=>!traceMetadata.has(name)&&!valueColumnProblem(name,names));
-    const defined=open.filter(name=>index.values.has(name));
-    $("#trace-value-field").replaceChildren(...[...defined,...open.filter(name=>!index.values.has(name))]
+    const defined=open.filter(name=>index.values.has(name)&&!index.values.get(name).source);
+    $("#trace-value-field").replaceChildren(...[...defined,...open.filter(name=>!defined.includes(name))]
       .map(name=>new Option(name,name)));
   }
   function takenIds(){
