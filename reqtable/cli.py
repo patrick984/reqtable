@@ -39,6 +39,7 @@ from .core import (
 from .gates import evaluate_gate, format_result, table_findings
 from .html_report import render_report
 from .review import build_package, import_decisions, sign_off, verify_baseline
+from .starter import DEFAULT_PREFIX, PARTS, clean_prefix, write_starter
 from .waivers import describe_failure, plan_waivers, records, split_ids
 from .xlsx import (
     XlsxSelection,
@@ -183,6 +184,23 @@ def parser() -> argparse.ArgumentParser:
         metavar="PACKAGE.html",
         help="record the decisions saved in a gate package copy as sign-offs, and exit",
     )
+    result.add_argument(
+        "--new-document",
+        metavar="REQUIREMENTS.csv",
+        help="write a starter requirements CSV with example rows that teach the format, and exit; never replaces a file",
+    )
+    result.add_argument(
+        "--id-prefix",
+        metavar="PREFIX",
+        help=f"with --new-document, the prefix of the example requirement IDs, such as {DEFAULT_PREFIX}-001 (default {DEFAULT_PREFIX})",
+    )
+    for part in PARTS:
+        result.add_argument(
+            part.flag,
+            dest=part.dest,
+            action="store_true",
+            help=f"with --new-document, add example rows. {part.help}",
+        )
     result.add_argument("--print-default-config", action="store_true")
     result.add_argument(
         "--gui",
@@ -470,8 +488,35 @@ def run_check_gate(
     return 0 if result["ready"] else 1
 
 
+def run_new_document(args: argparse.Namespace) -> int:
+    allowed = {"new_document", "id_prefix", *(part.dest for part in PARTS)}
+    defaults = vars(parser().parse_args([]))
+    if any(
+        value != defaults[name]
+        for name, value in vars(args).items()
+        if name not in allowed
+    ):
+        raise ConfigError(
+            "--new-document takes no other arguments except --id-prefix and "
+            + ", ".join(part.flag for part in PARTS)
+        )
+    prefix = clean_prefix(args.id_prefix) if args.id_prefix else DEFAULT_PREFIX
+    parts = [part for part in PARTS if getattr(args, part.dest)]
+    count = write_starter(args.new_document, prefix, parts)
+    print(f"Wrote {args.new_document} with {count} records")
+    return 0
+
+
 def run(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
+    if args.new_document:
+        return run_new_document(args)
+    if args.id_prefix is not None or any(getattr(args, part.dest) for part in PARTS):
+        raise ConfigError(
+            "--id-prefix and "
+            + ", ".join(part.flag for part in PARTS)
+            + " apply only to --new-document"
+        )
     if args.no_browser and not args.gui:
         raise ConfigError("--no-browser applies only to --gui")
     if args.gui:
