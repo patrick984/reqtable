@@ -30,15 +30,19 @@ function renderPreview() {
   const p = state.preview;
   const ready = p && !p.error;
   const busy = running === runKey();
+  const last = state.runs[runKey()];
+  const made = new Set(last && outcomeOf(workflow(), last.data).ok ? last.data.outputs.map(shownPath) : []);
+  const existing = (paths) => ready ? paths.filter((path) => !made.has(shownPath(path))) : [];
+  const replacing = existing(p && p.replaces); const taken = existing(p && p.taken);
   const blocked = ready && p.taken.length > 0;
   const run = h("button", { class: "primary", type: "button", id: "runbtn", disabled: !ready || busy || blocked, onclick: runNow }, busy ? "Running…" : "Run");
   const add = h("button", { type: "button", disabled: !ready, onclick: () => addStep(true) }, "Add to workflow");
   const text = ready ? p[state.shell] : "";
-  const replaces = ready && p.replaces.length
-    ? h("div", { class: "banner warn" }, "Run will replace " + p.replaces.map(shownPath).join(", ") + ", which already exists. Choose another name to keep it.")
+  const replaces = replacing.length
+    ? h("div", { class: "banner warn" }, "Run will replace " + replacing.map(shownPath).join(", ") + ", which already exists. Choose another name to keep it.")
     : null;
-  const taken = blocked
-    ? h("div", { class: "banner warn" }, p.taken.map(shownPath).join(", ") + " already exists, and this task never replaces a file. Choose another name.")
+  const takenNote = taken.length
+    ? h("div", { class: "banner warn" }, taken.map(shownPath).join(", ") + " already exists, and this task never replaces a file. Choose another name.")
     : null;
   fill(box,
     h("h2", {}, "The command that will run"),
@@ -46,7 +50,7 @@ function renderPreview() {
       h("button", { class: "small", type: "button", disabled: !ready, onclick: (e) => copyText(text, e.target) }, "Copy command")),
     ready ? h("pre", { class: "command", tabindex: "0", "aria-label": "Command for " + shellName() }, text)
           : h("p", { class: "hint" }, p && p.error ? p.error : "Working out the command…"),
-    replaces, taken, h("div", { class: "actions" }, run, add));
+    replaces, takenNote, h("div", { class: "actions" }, run, add));
   renderWorkflow();
 }
 shellViews.push(() => { renderPreview(); });
