@@ -20,6 +20,7 @@ from reqtable.findings import trace_findings
 from reqtable.starter import (
     PARTS,
     clean_prefix,
+    reserved_prefixes,
     starter_table,
     value_id,
     write_starter,
@@ -159,6 +160,16 @@ class WriteStarterTests(unittest.TestCase):
                     write_starter(str(Path(directory) / name), "REQ", [])
                 self.assertEqual(list(Path(directory).iterdir()), [])
             write_starter(str(Path(directory) / "A.CSV"), "REQ", [])
+
+
+class DocsTests(unittest.TestCase):
+    def test_the_docs_name_every_flag_and_prefix(self) -> None:
+        root = Path(__file__).resolve().parent.parent
+        text = (root / "docs" / "traceability.md").read_text(encoding="utf-8")
+        for flag in ("--new-document", "--id-prefix", *(p.flag for p in PARTS)):
+            self.assertIn(flag, text)
+        for prefix in reserved_prefixes():
+            self.assertIn(f"`{prefix}`", text)
 
 
 def run_cli(*argv: str) -> tuple[int, str, str]:

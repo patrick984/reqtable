@@ -1,5 +1,31 @@
 # Systems and traceability pilot
 
+## Start a new document
+
+Write a starter CSV with example rows that teach the format.
+
+```sh
+python reqtable.pyz --new-document requirements.csv --id-prefix REQ \
+  --with-glossary --with-values --with-tests --with-systems
+python reqtable.pyz requirements.csv --id-column ID --traceability \
+  --document-mode develop -o requirements-develop.html
+```
+
+The file name must end in `.csv`. The command refuses a name that is already taken, so it never overwrites a document. It prints what it wrote and how many records. The file is UTF-8 with a byte order mark, as the report's **Save CSV** writes it.
+
+Without options the starter has three example requirements and one top-level system. Each requirement reads "The system shall…" and gives its **Rationale**. A blank **Type** means `Requirement`. The IDs are `REQ-001` and so on. `--id-prefix` changes `REQ`. A prefix starts with a letter and uses letters, digits, hyphens and underscores. A trailing hyphen is dropped. The prefixes of the example records (`SYS`, `TEST`, `TP`, `TERM`, `FIELD` and `VAL`) are not allowed.
+
+Each option adds one part. A part adds columns and example records, and links them to the example requirements.
+
+- `--with-glossary` adds two `Term` records, with **Definition** and **Aliases**. One requirement uses the term `TLS`.
+- `--with-values` adds `Field` and `Value` records that limit **Priority** to `Must`, `Should` and `Could`, and **Verification Method** to `Inspection`, `Analysis`, `Demonstration` and `Test`. See [Allowed values](allowed-values.md).
+- `--with-tests` adds one `Test plan` and two `Test` records, and fills **Verified by** and **Test plan**. See [Tests and verification](tests-and-verification.md).
+- `--with-systems` adds a subsystem of the top-level system, and fills **Part of** and **Allocated to**.
+
+Every combination of parts opens with no **Trace findings**. Use `--traceability` when you build the report, because the example rows use its columns. The options apply only to `--new-document`, and it cannot be combined with other modes. In the [GUI](gui.md), the task **Start a new requirements document** runs this command and then offers a Develop report.
+
+## The pilot
+
 Build the pilot from ReqTable's own requirements CSV.
 
 ```sh
