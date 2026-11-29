@@ -187,10 +187,11 @@ class NewDocumentCliTests(unittest.TestCase):
                 "--new-document", path, "--id-prefix", "PRJ", "--with-tests"
             )
             self.assertEqual((code, err), (0, ""))
-            self.assertEqual(out, f"Wrote {path} with 7 records\n")
+            self.assertEqual(out, f"Wrote {path} with 9 records\n")
             _, table = read_back(Path(path))
             self.assertEqual(table.ids[0], "PRJ-001")
             self.assertIn("Verified by", table.headers)
+            self.assertIn("Verification Activity", table.headers)
             self.assertNotIn("Allocated to", table.headers)
 
     def test_it_refuses_an_existing_file_with_a_non_zero_exit(self) -> None:
