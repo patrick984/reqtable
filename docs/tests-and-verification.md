@@ -19,3 +19,27 @@ Two columns record whether verification succeeded. **Compliance** belongs on req
 Open **Verification** to see the table as a verification cross-reference matrix. It lists the same requirements as the Requirements view and honours the System selector. Its columns are ID, Requirement, Verification Method, Verification Level, Verified by and Compliance, for those the CSV has. Verification Method shows one slot per defined method in table order, such as I, A, D and T, filled for the methods the requirement uses. Verified by shows each test by name with its Result, or `No result`. A strip above the grid counts the rows in view for each Compliance value, and for rows with no compliance, no method or no linked tests. The display is read-only. Editing a cell still opens the usual editor on its text.
 
 The **Grid** and **Matrix** buttons switch the layout. Matrix shows a printable VCRM table with one row per requirement, an `X` under each verification method and level that applies (headed by short labels such as `I A D T` and `U I S A`, the shortest prefix that is unique within the group, with a legend above the table and the full name on hover), the linked tests with their results, and the Compliance. A totals row counts the marks per column and the rows per Compliance value. Values not defined in the table are listed in grey after the marks. Matrix lists the same rows as the grid, so the System selector and filters narrow it. **Print…** prints the title and the matrix in landscape, and **Download CSV** saves the same table as `<report name>-vcrm.csv`.
+
+## Verification activities
+
+A verification activity is a phase or event of verification, such as unit test runs in CI, factory acceptance testing or a user acceptance session. A Verification Level can have several activities. Factory and site acceptance testing can both be Acceptance.
+
+An activity is a `Verification activity` record. Its **Name** is what people read. Its **Requirement** column holds a description, **Verification Level** says where on the V it sits, and **Reference** links to the evidence. It has no dates and no owner.
+
+A test names its activity in a column that takes its values from those records. Add a `Field` record whose **Values from** is `Verification activity`. See [Allowed values](allowed-values.md#values-from-other-records). A test's cell holds the activity's ID or its Name.
+
+```csv
+ID,Type,Name,Field,Values from,Definition,Verification Level,Verification Activity
+FIELD-ACTIVITY,Field,Verification Activity,,Verification activity,The event a test belongs to.,,
+ACT-CI-UNIT,Verification activity,CI unit test run,,,,Unit; Integration,
+TEST-CORE,Test,Core parsing tests,,,,Unit,ACT-CI-UNIT
+```
+
+Two trace findings check the link. Both apply to every column that takes its values from `Verification activity`.
+
+- A `Test` with an empty cell gets `Choose the verification activity this test belongs to.` This applies once the table has at least one activity record.
+- A `Test` whose **Verification Level** shares no value with its activity's gets a finding on its Verification Level cell, such as `TEST-X is at “Unit”, but its activity ACT-Y is at “Acceptance”.` Aliases count as the value they stand for, and both cells may list several levels. A test or activity with no level is not compared.
+
+Open **Activities**, after **Test plans**, to list every activity with ID, Name, Verification Level, any other constrained columns the activities use, Reference and Requirement. The summary reads `1 activity` or `N activities`. In Develop mode, **Add activity…** appears in this view and takes an ID, Name and description.
+
+In **Verification**, the **Verified by** cell lists each test by name, then its activity in muted text, then its result, for example `Core parsing tests · CI unit test run · Passed`. A test with no activity shows only its name and result. Matrix mode lists tests by ID, so it does not show activities.
