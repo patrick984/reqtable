@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from reqtable import cli
 from reqtable.gui import (
@@ -14,6 +15,7 @@ from reqtable.gui import (
     BadRequest,
     ScriptStep,
     GuiError,
+    Program,
     blocked_checks,
     build_argv,
     guess_id_column,
@@ -439,15 +441,30 @@ class QuotingTests(unittest.TestCase):
     def test_posix_command_round_trips_through_shlex(self) -> None:
         argv = ["req file.csv", "--title", *TRICKY, "-o", "out dir/x.html"]
         for program in (
-            ("reqtable.pyz",),
-            ("/tmp/my dir/reqtable.pyz",),
-            ("-m", "reqtable"),
+            Program(("reqtable.pyz",)),
+            Program(("/tmp/my dir/reqtable.pyz",)),
+            Program(("-m", "reqtable")),
+            Program(("reqtable",), via_python=False),
         ):
             with self.subTest(program=program):
+                lead = ["python3"] if program.via_python else []
                 self.assertEqual(
                     shlex.split(posix_command(argv, program).replace("\\\n", "")),
-                    ["python3", *program, *argv],
+                    [*lead, *program.tokens, *argv],
                 )
+
+    def test_console_script_command_has_no_interpreter(self) -> None:
+        program = Program(("reqtable",), via_python=False)
+        self.assertEqual(
+            posix_command(["a.csv", "-o", "a.html"], program),
+            "reqtable a.csv -o a.html",
+        )
+        self.assertEqual(
+            powershell_command(["a.csv", '"x"'], program),
+            'reqtable --% a.csv "\\"x\\""',
+        )
+        text = script([ScriptStep("Report", ["a.csv"])], "sh", Path("/w"), program)
+        self.assertTrue(text.endswith("\nreqtable a.csv\n"), text)
 
     def test_long_posix_command_wraps_one_flag_group_per_line_and_still_round_trips(
         self,
@@ -577,7 +594,7 @@ class ScriptTests(unittest.TestCase):
 class LauncherTests(unittest.TestCase):
     def test_source_checkout_runs_the_module(self) -> None:
         found = launcher(Path("/work"))
-        self.assertEqual(found.shown, ("-m", "reqtable"))
+        self.assertEqual(found.shown, Program(("-m", "reqtable")))
         self.assertEqual(found.run, (sys.executable, "-m", "reqtable"))
         self.assertTrue((Path(found.env["PYTHONPATH"]) / "reqtable").is_dir())
 
@@ -588,12 +605,56 @@ class LauncherTests(unittest.TestCase):
             archive.parent.mkdir()
             archive.write_bytes(b"")
             found = launcher(root, str(archive / "reqtable" / "gui.py"))
-            self.assertEqual(found.shown, ("tools/reqtable.pyz",))
+            self.assertEqual(found.shown, Program(("tools/reqtable.pyz",)))
             self.assertEqual(found.run, (sys.executable, str(archive)))
             self.assertEqual(
                 launcher(root / "other", str(archive / "reqtable" / "gui.py")).shown,
-                (str(archive),),
+                Program((str(archive),)),
             )
+
+    def test_console_script_on_the_path_shows_its_bare_name(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            script_file = root / "bin" / "reqtable"
+            script_file.parent.mkdir()
+            script_file.write_text("")
+            with mock.patch("shutil.which", return_value=str(script_file)):
+                found = launcher(root, argv0=str(script_file))
+            self.assertEqual(found.shown, Program(("reqtable",), via_python=False))
+            self.assertEqual(found.run, (sys.executable, "-m", "reqtable"))
+
+    def test_console_script_off_the_path_shows_its_path(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            for name in ("reqtable", "Reqtable.EXE"):
+                script_file = root / "venv" / name
+                script_file.parent.mkdir(exist_ok=True)
+                script_file.write_text("")
+                with self.subTest(name=name):
+                    with mock.patch("shutil.which", return_value=None):
+                        found = launcher(root, argv0=str(script_file))
+                    self.assertEqual(
+                        found.shown, Program((f"venv/{name}",), via_python=False)
+                    )
+
+    def test_a_different_reqtable_on_the_path_does_not_hide_the_real_one(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            mine, other = root / "a" / "reqtable", root / "b" / "reqtable"
+            for file in (mine, other):
+                file.parent.mkdir()
+                file.write_text("")
+            with mock.patch("shutil.which", return_value=str(other)):
+                found = launcher(root, argv0=str(mine))
+            self.assertEqual(found.shown, Program(("a/reqtable",), via_python=False))
+
+    def test_other_entry_points_keep_python_dash_m(self) -> None:
+        for argv0 in ("-c", "/x/__main__.py", "/x/reqtable.py", "/x/reqtable-gui"):
+            with self.subTest(argv0=argv0):
+                self.assertEqual(
+                    launcher(Path("/work"), argv0=argv0).shown,
+                    Program(("-m", "reqtable")),
+                )
 
 
 class RegistryMatchesParserTests(unittest.TestCase):
