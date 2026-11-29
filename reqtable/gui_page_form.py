@@ -32,7 +32,8 @@ function syncAutoTitle() {
   if (values.title && values.title !== last) return;
   const config = values.config || "";
   if (config && !(config in configTitles)) { lookupConfigTitle(config); return; }
-  const next = config && configTitles[config] ? "" : fileStem(values[w.lookup_input]);
+  const names = w.table_inputs.map((name) => fileStem(values[name])).filter(Boolean);
+  const next = config && configTitles[config] ? "" : names.join(" vs ");
   values.title = next; state.autoTitle[w.id] = next;
   const row = state.rows.title;
   if (row && row.control) row.control.value = next;
@@ -144,7 +145,7 @@ function onChange(f) {
   if (f.name === "sheet" && values.sheet) values.table = "";
   if (f.name === "sheet" && !values.sheet) values.header_row = "";
   if (f.kind === "gate" && !systemNeeded()) values.system = "";
-  if (f.name === "config" || f.name === workflow().lookup_input) syncAutoTitle();
+  if (f.name === "config" || workflow().table_inputs.includes(f.name)) syncAutoTitle();
   syncVisibility();
   if (f.kind === "open") { later("tables", lookupTables, 200); }
   if (f.kind === "open" || ["table", "sheet", "header_row", "encoding", "delimiter", "config"].includes(f.name)) later("columns", lookupColumns, 250);
