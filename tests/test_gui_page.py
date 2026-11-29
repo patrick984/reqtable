@@ -201,7 +201,7 @@ class StoredRunTests(unittest.TestCase):
 class AutoTitleTests(unittest.TestCase):
     SETUP = (
         "state.current = 'report';"
-        "state.workflows = [{ id: 'report', lookup_input: 'input', fields: [{ name: 'input' }, { name: 'title' }, { name: 'config' }] }];"
+        "state.workflows = [{ id: 'report', table_inputs: ['input'], fields: [{ name: 'input' }, { name: 'title' }, { name: 'config' }] }];"
         "state.values = { report: {} }; state.rows = {};"
         "configTitles['titled.json'] = 'Their title'; configTitles['mapping.json'] = '';"
         "const pick = (name, value) => { state.values.report[name] = value; if (name === 'input' || name === 'config') syncAutoTitle(); };"
@@ -217,6 +217,28 @@ class AutoTitleTests(unittest.TestCase):
                 "pick('input', 'data/Specs.xlsx'); pick('input', 'C:\\\\w\\\\Other.v2.csv');"
             ),
             "Other.v2",
+        )
+
+    def test_a_comparison_is_titled_older_vs_newer(self) -> None:
+        setup = (
+            "state.current = 'diff';"
+            "state.workflows = [{ id: 'diff', table_inputs: ['old', 'new'], fields: [{ name: 'old' }, { name: 'new' }, { name: 'title' }] }];"
+            "state.values = { diff: {} }; state.rows = {};"
+            "const set = (name, value) => { state.values.diff[name] = value; syncAutoTitle(); };"
+        )
+        self.assertEqual(
+            evaluate(
+                "state.values.diff.title",
+                setup + "set('new', 'B.xlsx');",
+            ),
+            "B",
+        )
+        self.assertEqual(
+            evaluate(
+                "state.values.diff.title",
+                setup + "set('new', 'B.xlsx'); set('old', 'data/A.csv');",
+            ),
+            "A vs B",
         )
 
     def test_a_typed_title_is_never_replaced(self) -> None:
