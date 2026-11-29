@@ -43,9 +43,9 @@ const traceFields={
   "Source refs": {from:["Requirement","Need","Term"],to:["Need","Source"]},
   "Verified by": {from:["Requirement"],to:["Test"]},
   "Test plan": {from:["Test"],to:["Test plan"],single:true},
-  "Affects": {from:["Change request"],to:["Requirement","System","Need","Source","Term","Value","Field","Test","Test plan"]}
+  "Affects": {from:["Change request"],to:["Requirement","System","Need","Source","Term","Value","Field","Test","Test plan","Verification activity"]}
 };
-const recordTypes=["System","Requirement","Need","Source","Term","Value","Field","Test","Test plan","Change request"];
+const recordTypes=["System","Requirement","Need","Source","Term","Value","Field","Test","Test plan","Verification activity","Change request"];
 const traceLinkLabels={
   "Part of":["Parent system","Move to…"],
   "Allocated to":["Applies to","Allocate to…"],
@@ -159,6 +159,39 @@ function checkTestCoverage(records,values,issue){
     }
   }
 }
+const activityType="Verification activity";
+function testActivities(values,test){
+  const names=[];
+  for(const [field,rule] of values){
+    if(rule.source!==activityType)continue;
+    for(const id of definedValues(rule,test.row[field])){
+      const found=rule.ids.get(id);
+      if(found)names.push(found.row.Name?.trim()||found.id);
+    }
+  }
+  return [...new Set(names)];
+}
+function checkTestActivities(records,values,issue){
+  const columns=[...values].filter(([,rule])=>rule.source===activityType);
+  if(!columns.length||![...records.values()].some(record=>record.type===activityType))return;
+  const levels=values.get("Verification Level"),quote=names=>names.map(name=>`“${name}”`).join(", ");
+  for(const record of records.values()){
+    if(record.type!=="Test")continue;
+    const own=levels?definedValues(levels,record.row["Verification Level"]):[],reported=new Set();
+    for(const [field,rule] of columns){
+      const ids=definedValues(rule,record.row[field]);
+      if(!ids.length)issue(record.id,field,"Choose the verification activity this test belongs to.");
+      for(const id of own.length?ids:[]){
+        const theirs=levels&&rule.ids.has(id)?definedValues(levels,rule.ids.get(id).row["Verification Level"]):[];
+        const message=`${record.id} is at ${quote(own)}, but its activity ${id} is at ${quote(theirs)}.`;
+        if(theirs.length&&!theirs.some(level=>own.includes(level))&&!reported.has(message)){
+          reported.add(message);
+          issue(record.id,"Verification Level",message);
+        }
+      }
+    }
+  }
+}
 function checkChanges(rows,identify,records,values,headers,schema,issue){
   const {baselines,records:controlled}=schema.controls,idColumn=schema.idColumn??"ID";
   const authorised=new Set();
@@ -266,6 +299,7 @@ function buildTraceIndex(rows,identify,schema={}){
   const glossary=buildGlossary(records.values(),issue);
   const values=buildValueRules(records.values(),headers,schema.idColumn,issue);
   checkTestCoverage(records,values,issue);
+  checkTestActivities(records,values,issue);
   checkVerification(records,values,issue);
   if(schema.controls)checkChanges(rows,identify,records,values,headers,schema,issue);
   return {records,systems,roots,issues,glossary,values};
@@ -1099,7 +1133,7 @@ const trace=(()=>{
     $("#trace-test-plan-label").hidden=type!=="Test";
     if(type==="Test")optionList($("#trace-test-plan"),[...index.records.values()].filter(({type})=>type==="Test plan"),"No test plan");
     $("#trace-record-content-field").hidden=type==="System";
-    $("#trace-record-content-label").textContent=type==="Term"||type==="Value"?"Definition":type==="Source"?"Citation":type==="Need"?"Need statement":type==="Test"||type==="Test plan"||type==="Change request"?"Description":"Requirement statement";
+    $("#trace-record-content-label").textContent=type==="Term"||type==="Value"?"Definition":type==="Source"?"Citation":type==="Need"?"Need statement":type==="Test"||type==="Test plan"||type==="Verification activity"||type==="Change request"?"Description":"Requirement statement";
     $("#trace-term-options").hidden=type!=="Term";
     $("#trace-term-aliases").value="";
     $("#trace-term-single-word").checked=false;

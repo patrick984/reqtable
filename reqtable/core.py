@@ -43,6 +43,7 @@ RECORD_TYPES = (
     "Field",
     "Test",
     "Test plan",
+    "Verification activity",
     "Change request",
 )
 
