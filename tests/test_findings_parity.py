@@ -692,6 +692,166 @@ def fixture_cases() -> list[dict]:
         cases.append(
             case(name, [{"ID": "SYS", "Type": "System"}, *rows], record_headers)
         )
+    activity_headers = [
+        "ID",
+        "Type",
+        "Name",
+        "Definition",
+        "Aliases",
+        "Field",
+        "Multiple",
+        "Values from",
+        "Verification Level",
+        "Verification Activity",
+        "Second Activity",
+    ]
+    activity_setup = [
+        field("FL", "Verification Level", "Yes"),
+        *(
+            {
+                "ID": f"LV-{name}",
+                "Type": "Value",
+                "Field": "Verification Level",
+                "Name": name,
+                "Aliases": "UAT" if name == "Acceptance" else "",
+                "Definition": "A level.",
+            }
+            for name in ("Unit", "Integration", "System", "Acceptance")
+        ),
+        field(
+            "FA",
+            "Verification Activity",
+            "",
+            **{"Values from": "Verification activity"},
+        ),
+        {
+            "ID": "ACT-U",
+            "Type": "Verification activity",
+            "Name": "CI unit tests",
+            "Verification Level": "Unit; Integration",
+        },
+        {
+            "ID": "ACT-A",
+            "Type": "Verification activity",
+            "Name": "UAT session",
+            "Verification Level": "UAT",
+        },
+        {"ID": "ACT-N", "Type": "Verification activity", "Name": "Unplaced"},
+    ]
+    for name, rows in [
+        (
+            "test activities",
+            [
+                {
+                    "ID": "T1",
+                    "Type": "Test",
+                    "Verification Level": "Unit",
+                    "Verification Activity": "ACT-U",
+                },
+                {
+                    "ID": "T2",
+                    "Type": "Test",
+                    "Verification Level": "Unit",
+                    "Verification Activity": "ACT-A",
+                },
+                {"ID": "T3", "Type": "Test", "Verification Level": "Unit"},
+                {
+                    "ID": "T4",
+                    "Type": "Test",
+                    "Verification Level": "Acceptance",
+                    "Verification Activity": "UAT session",
+                },
+                {
+                    "ID": "T5",
+                    "Type": "Test",
+                    "Verification Level": "UAT",
+                    "Verification Activity": "ACT-A",
+                },
+                {"ID": "T6", "Type": "Test", "Verification Activity": "ACT-A"},
+                {
+                    "ID": "T7",
+                    "Type": "Test",
+                    "Verification Level": "System",
+                    "Verification Activity": "ACT-N",
+                },
+                {
+                    "ID": "T8",
+                    "Type": "Test",
+                    "Verification Level": "Unit",
+                    "Verification Activity": "ACT-X",
+                },
+                {
+                    "ID": "T9",
+                    "Type": "Test",
+                    "Verification Level": "Unit; Acceptance",
+                    "Verification Activity": "ACT-A",
+                },
+                {
+                    "ID": "T10",
+                    "Type": "Test",
+                    "Verification Level": "System; Integration",
+                    "Verification Activity": "CI unit tests",
+                },
+                {"ID": "R1", "Type": "Requirement", "Verification Level": "Unit"},
+                {
+                    "ID": "T11",
+                    "Type": "Test",
+                    "Verification Level": "Nonsense",
+                    "Verification Activity": "ACT-A",
+                },
+            ],
+        ),
+        (
+            "test activities in two columns",
+            [
+                field(
+                    "FB",
+                    "Second Activity",
+                    "",
+                    **{"Values from": "Verification activity"},
+                ),
+                {
+                    "ID": "T1",
+                    "Type": "Test",
+                    "Verification Level": "Unit",
+                    "Verification Activity": "ACT-U",
+                    "Second Activity": "ACT-A",
+                },
+                {
+                    "ID": "T2",
+                    "Type": "Test",
+                    "Verification Level": "Unit",
+                    "Verification Activity": "",
+                    "Second Activity": "ACT-U",
+                },
+                {
+                    "ID": "T3",
+                    "Type": "Test",
+                    "Verification Level": "Acceptance",
+                    "Verification Activity": "ACT-A",
+                    "Second Activity": "ACT-A",
+                },
+            ],
+        ),
+        (
+            "test activities with no activity records",
+            [
+                {"ID": "ACT-U", "Type": "Test", "Verification Level": "Unit"},
+                {"ID": "T1", "Type": "Test", "Verification Level": "Unit"},
+            ],
+        ),
+    ]:
+        keep = [
+            r
+            for r in activity_setup
+            if name != "test activities with no activity records"
+            or r["Type"] != "Verification activity"
+        ]
+        cases.append(
+            case(
+                name, [{"ID": "SYS", "Type": "System"}, *keep, *rows], activity_headers
+            )
+        )
     return cases
 
 
@@ -756,6 +916,7 @@ SWEEP_COLUMNS = (
     "Compliance",
     "Execution",
     "Result",
+    "Verification Activity",
     "Name",
     "Definition",
     "Aliases",

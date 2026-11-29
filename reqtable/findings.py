@@ -40,6 +40,7 @@ TRACE_FIELDS: dict[str, tuple[tuple[str, ...], tuple[str, ...], bool]] = {
             "Field",
             "Test",
             "Test plan",
+            "Verification activity",
         ),
         False,
     ),
@@ -54,6 +55,7 @@ RECORD_TYPES = (
     "Field",
     "Test",
     "Test plan",
+    "Verification activity",
     "Change request",
 )
 VERIFICATION_STATES = {
@@ -208,6 +210,52 @@ def check_test_coverage(
                     field_name,
                     f"No test in Verified by covers {quote(missing)}. Its tests have {quote(covered)}.",
                 )
+
+
+ACTIVITY_TYPE = "Verification activity"
+
+
+def check_test_activities(
+    records: dict[str, Record], values: dict[str, ValueRule], issue: Issue
+) -> None:
+    columns = [
+        (name, rule) for name, rule in values.items() if rule.source == ACTIVITY_TYPE
+    ]
+    if not columns or not any(r.type == ACTIVITY_TYPE for r in records.values()):
+        return
+    levels = values.get("Verification Level")
+
+    def quote(names: Iterable[str]) -> str:
+        return ", ".join(f"“{name}”" for name in names)
+
+    for record in records.values():
+        if record.type != "Test":
+            continue
+        own = (
+            defined_values(levels, record.row.get("Verification Level"))
+            if levels
+            else []
+        )
+        reported: set[str] = set()
+        for field_name, rule in columns:
+            ids = defined_values(rule, record.row.get(field_name))
+            if not ids:
+                issue(
+                    record.id,
+                    field_name,
+                    "Choose the verification activity this test belongs to.",
+                )
+            for activity_id in ids if own else []:
+                activity = rule.ids.get(activity_id)
+                theirs = (
+                    defined_values(levels, activity.row.get("Verification Level"))
+                    if levels and activity
+                    else []
+                )
+                message = f"{record.id} is at {quote(own)}, but its activity {activity_id} is at {quote(theirs)}."
+                if theirs and not set(theirs) & set(own) and message not in reported:
+                    reported.add(message)
+                    issue(record.id, "Verification Level", message)
 
 
 def build_glossary(records: Iterable[Record], issue: Issue) -> None:
@@ -659,6 +707,7 @@ def trace_findings(
     build_glossary(records.values(), issue)
     values = build_value_rules(records.values(), headers, id_column, issue)
     check_test_coverage(records, values, issue)
+    check_test_activities(records, values, issue)
     check_verification(records, values, issue)
     if controls is not None:
         check_changes(rows, id_column, records, values, headers, controls, issue)
