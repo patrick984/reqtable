@@ -474,6 +474,12 @@ class MappingEndpointTests(ServerTestCase):
             '"Type":"Test"', (self.root / "r.html").read_text(encoding="utf-8")
         )
 
+    def test_save_titles_the_mapping_after_the_workbook(self) -> None:
+        body = {"path": "m.json", "workbook": "lookup.xlsx", "form": self.form()}
+        self.post("/api/mapping/save", body)
+        saved = json.loads((self.root / "m.json").read_text(encoding="utf-8"))
+        self.assertEqual(saved["title"], "lookup")
+
     def test_load_returns_the_form_and_what_it_could_not_show(self) -> None:
         self.post("/api/mapping/save", {"path": "m.json", "form": self.form()})
         found = self.call("GET", "/api/mapping/load?path=m.json")[1]

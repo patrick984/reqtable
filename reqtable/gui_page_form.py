@@ -14,8 +14,23 @@ function initValues(w) {
   for (const f of w.fields) if (f.default) state.values[w.id][f.name] = f.default;
 }
 
+const fileStem = (path) => (path || "").split(/[\\/]/).pop().replace(/\.[^.]*$/, "");
+
+function syncAutoTitle() {
+  const w = workflow();
+  if (!w || !w.fields.some((f) => f.name === "title")) return;
+  const values = state.values[state.current];
+  const last = state.autoTitle[w.id] || "";
+  if (values.title && values.title !== last) return;
+  const next = values.config ? "" : fileStem(values[w.lookup_input]);
+  values.title = next; state.autoTitle[w.id] = next;
+  const row = state.rows.title;
+  if (row && row.control) row.control.value = next;
+}
+
 function fieldsPage(w, page) {
   state.rows = {};
+  syncAutoTitle();
   const box = h("div", {});
   const more = h("details", { class: "more" }, h("summary", {}, "More options"));
   let advanced = 0;
@@ -117,6 +132,7 @@ function onChange(f) {
   if (f.name === "sheet" && values.sheet) values.table = "";
   if (f.name === "sheet" && !values.sheet) values.header_row = "";
   if (f.kind === "gate" && !systemNeeded()) values.system = "";
+  if (f.name === "config" || f.name === workflow().lookup_input) syncAutoTitle();
   syncVisibility();
   if (f.kind === "open") { later("tables", lookupTables, 200); }
   if (f.kind === "open" || ["table", "sheet", "header_row", "encoding", "delimiter", "config"].includes(f.name)) later("columns", lookupColumns, 250);

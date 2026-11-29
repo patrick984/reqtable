@@ -187,7 +187,7 @@ function startNext(targetId, extra) {
   const from = state.current; const target = workflowById(targetId);
   const step = (state.next[from] || []).find((s) => s.workflow === targetId);
   const run = state.runs[runKey()];
-  delete state.values[targetId]; delete state.autoId[targetId];
+  delete state.values[targetId]; delete state.autoId[targetId]; delete state.autoTitle[targetId];
   initValues(target);
   carryValues(run ? run.values : state.values[from], target, step ? step.carry : []);
   Object.assign(state.values[targetId], extra || {});

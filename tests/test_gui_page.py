@@ -198,6 +198,45 @@ class StoredRunTests(unittest.TestCase):
 
 
 @unittest.skipUnless(NODE, "node is not installed")
+class AutoTitleTests(unittest.TestCase):
+    SETUP = (
+        "state.current = 'report';"
+        "state.workflows = [{ id: 'report', lookup_input: 'input', fields: [{ name: 'input' }, { name: 'title' }, { name: 'config' }] }];"
+        "state.values = { report: {} }; state.rows = {};"
+        "const pick = (name, value) => { state.values.report[name] = value; if (name === 'input' || name === 'config') syncAutoTitle(); };"
+    )
+
+    def title_after(self, steps: str) -> object:
+        return evaluate("state.values.report.title", self.SETUP + steps)
+
+    def test_the_title_follows_the_input_file_name(self) -> None:
+        self.assertEqual(self.title_after("pick('input', 'data/Specs.xlsx');"), "Specs")
+        self.assertEqual(
+            self.title_after(
+                "pick('input', 'data/Specs.xlsx'); pick('input', 'C:\\\\w\\\\Other.v2.csv');"
+            ),
+            "Other.v2",
+        )
+
+    def test_a_typed_title_is_never_replaced(self) -> None:
+        self.assertEqual(
+            self.title_after(
+                "pick('input', 'a.csv'); state.values.report.title = 'Mine'; pick('input', 'b.csv'); pick('config', 'c.json');"
+            ),
+            "Mine",
+        )
+
+    def test_choosing_a_settings_file_clears_an_automatic_title(self) -> None:
+        self.assertEqual(
+            self.title_after("pick('input', 'a.csv'); pick('config', 'c.json');"), ""
+        )
+        self.assertEqual(
+            self.title_after("pick('config', 'c.json'); pick('input', 'a.csv');"),
+            "",
+        )
+
+
+@unittest.skipUnless(NODE, "node is not installed")
 class NextTaskTests(unittest.TestCase):
     def test_the_next_task_starts_from_its_defaults_and_what_ran(self) -> None:
         setup = (
