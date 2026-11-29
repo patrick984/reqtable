@@ -70,6 +70,8 @@ function radioCards(f, id, value, set) {
   return group;
 }
 
+const isToggle = (f) => f.kind === "flag" && f.choices.length === 2 && f.choices.every(([v]) => v === "" || v === "on");
+
 function buildField(f) {
   const id = "f-" + f.name;
   const wrap = h("div", { class: "field" });
@@ -86,6 +88,11 @@ function buildField(f) {
       h("button", { type: "button", onclick: () => pickPath(f, input, set) }, f.kind === "open" ? "Browse…" : "Choose location…")));
   } else if (f.kind === "radio") {
     wrap.append(label, radioCards(f, id, value, set));
+  } else if (isToggle(f)) {
+    const box = h("input", { type: "checkbox", id, onchange: (e) => set(e.target.checked ? "on" : "") });
+    box.checked = value === "on";
+    row.control = box;
+    wrap.append(h("label", { class: "check toggle", for: id }, box, h("span", {}, f.label), required));
   } else if (f.kind === "choice" || f.kind === "flag") {
     const select = h("select", { id, onchange: (e) => set(e.target.value) });
     const options = f.choices.slice();
