@@ -66,7 +66,13 @@ class TraceCsvTests(TempFiles):
         self.assertIn('data-trace-view="sources"', report)
         self.assertIn('data-trace-view="glossary"', report)
         self.assertIn('id="glossary-definition"', report)
-        self.assertIn('data-trace-view="tests"', report)
+        self.assertIn(
+            'data-trace-view="tests" aria-pressed="false">Tests</button>', report
+        )
+        self.assertIn(
+            'data-trace-view="test-plans" aria-pressed="false">Test plans</button>',
+            report,
+        )
         self.assertIn(
             'data-trace-view="changes" aria-pressed="false">Change requests</button>',
             report,
@@ -77,6 +83,7 @@ class TraceCsvTests(TempFiles):
             "requirements",
             "systems",
             "tests",
+            "test-plans",
             "verification",
             "map",
             "glossary",
@@ -315,7 +322,39 @@ for(const hash of ["","#","#top","#trace-matrix","trace-matrix",undefined,null,"
 assert.deepEqual(parseTraceLocation("#unallocated=yes&descendants=maybe&kind=other&bogus=1&view=tests"),{...home,view:"tests"});
 assert.equal(parseTraceLocation("#view=tests&view=all").view,"tests");
 assert.equal(traceLocationHash(parseTraceLocation("#view=tests&bogus=1")),"#view=tests");
+assert.equal(parseTraceLocation("#view=test-plans").view,"test-plans");
+assert.ok(Object.hasOwn(listViewTypes,parseTraceLocation("#view=tests").view));
 """)
+
+    def test_tests_and_test_plans_are_separate_views(self):
+        config = load_config(None, {"id_column": "ID", "traceability": True})
+        table = read_csv_table(str(UAT_CSV), config)
+        rows = json.dumps(
+            [
+                dict(zip(table.headers, row)) if isinstance(row, list) else row
+                for row in table.rows
+            ]
+        )
+        script = (
+            'const assert=require("node:assert/strict");\n'
+            + TRACE_MODEL_JS
+            + "const rows="
+            + rows
+            + ";const index=buildTraceIndex(rows,row=>row.ID,{headers:"
+            + json.dumps(table.headers)
+            + ',idColumn:"ID"});'
+            + r"""
+const inView=name=>[...index.records.values()].filter(record=>listViewTypes[name].includes(record.type));
+const tests=inView("tests"),plans=inView("test-plans");
+assert.equal(tests.length,7);
+assert.equal(plans.length,2);
+assert.ok(tests.every(record=>record.type==="Test"));
+assert.ok(plans.every(record=>record.type==="Test plan"));
+assert.equal(listViewForType("Test"),"tests");
+assert.equal(listViewForType("Test plan"),"test-plans");
+"""
+        )
+        subprocess.run(["node"], input=script, text=True, check=True)
 
     def test_workspace_shows_only_controls_for_the_current_view(self):
         self.run_js(r"""
@@ -327,11 +366,13 @@ assert.deepEqual(bar("verification",{systemScope:true,modes:true}),["trace-scope
 assert.deepEqual(bar("verification",{systemScope:true,modes:true,matrix:true}),["trace-scope","trace-view-mode"]);
 assert.deepEqual(bar("gates",{systemScope:true,develop:true}),[]);
 assert.deepEqual(bar("systems",{develop:true}),[]);
-assert.deepEqual(bar("tests",{develop:true}),["trace-test-actions","trace-selected-links"]);
+assert.deepEqual(bar("tests",{develop:true}),["trace-test-add","trace-selected-links"]);
+assert.deepEqual(bar("test-plans",{develop:true}),["trace-test-plan-add","trace-selected-links"]);
+assert.deepEqual(bar("tests"),["trace-selected-links"]);
 assert.deepEqual(bar("glossary",{develop:true,glossaryKind:"values"}),["trace-glossary-kind","trace-value-add","trace-selected-links"]);
 assert.deepEqual(bar("glossary"),["trace-glossary-kind","trace-selected-links"]);
 assert.deepEqual(bar("all",{develop:true}),["trace-selected-links"]);
-for(const view of ["sources","requirements","systems","tests","verification","gates","changes","glossary","all"]){
+for(const view of ["sources","requirements","systems","tests","test-plans","verification","gates","changes","glossary","all"]){
   for(const id of bar(view,{develop:true,systemScope:true,modes:true,system:"SYS"}))assert.ok(workspaceControlIds.includes(id),id);
 }
 """)
