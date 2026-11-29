@@ -189,6 +189,7 @@ assert.equal(rules.get("Priority").multiple,true);
                 "Execution",
                 "Priority",
                 "Result",
+                "Verification Activity",
                 "Verification Level",
                 "Verification Method",
             ],
