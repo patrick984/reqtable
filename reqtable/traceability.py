@@ -1147,10 +1147,7 @@ const trace=(()=>{
     clone.querySelector("#trace-gates").replaceChildren();
     clone.querySelector("#trace-matrix").hidden=true;
     clone.querySelector("#trace-map").hidden=true;
-    clone.querySelector("#trace-map .map-menu").hidden=true;
-    for(const part of clone.querySelectorAll("#trace-map .map-world>g,#trace-map .map-ruler,#trace-map .map-chips,#trace-map .map-menu,#trace-map .map-status,#trace-map-layers,#trace-map-highlight")){
-      part.replaceChildren();
-    }
+    for(const part of clone.querySelectorAll("#trace-map-layers,#trace-map-highlight"))part.replaceChildren();
     clone.querySelector("#trace-matrix-table").replaceChildren();
     clone.querySelector("#open-trace").setAttribute("aria-expanded","false");
     clone.querySelector("#trace-selected-links").setAttribute("aria-expanded","false");
