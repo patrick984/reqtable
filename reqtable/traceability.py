@@ -376,13 +376,13 @@ function parseTraceLocation(hash){
   return {view:text("view")||"requirements",kind:text("kind")==="values"?"values":"terms",mode:text("mode"),system:text("system"),
     unallocated:flag("unallocated",false),descendants:flag("descendants",true),record:text("record")};
 }
-const listViewTypes={sources:["Need","Source"],tests:["Test"],"test-plans":["Test plan"],verification:["Requirement"],
+const listViewTypes={sources:["Need","Source"],tests:["Test"],"test-plans":["Test plan"],activities:["Verification activity"],verification:["Requirement"],
   changes:["Change request"],gates:[]};
 const listViewForType=type=>Object.keys(listViewTypes).find(name=>listViewTypes[name].includes(type));
-const workspaceAddActions={requirements:"trace-view-add",sources:"trace-source-actions",tests:"trace-test-add","test-plans":"trace-test-plan-add",
+const workspaceAddActions={requirements:"trace-view-add",sources:"trace-source-actions",tests:"trace-test-add","test-plans":"trace-test-plan-add",activities:"trace-activity-add",
   changes:"trace-change-actions",glossary:{terms:"trace-term-add",values:"trace-value-add"}};
 const workspaceControlIds=["trace-scope","trace-descendants","trace-glossary-kind","trace-view-mode",
-  "trace-view-add","trace-term-add","trace-value-add","trace-source-actions","trace-test-add","trace-test-plan-add","trace-change-actions","trace-map-filters","trace-selected-links"];
+  "trace-view-add","trace-term-add","trace-value-add","trace-source-actions","trace-test-add","trace-test-plan-add","trace-activity-add","trace-change-actions","trace-map-filters","trace-selected-links"];
 function workspaceControls({view,develop,systemScope,modes,matrix,system,glossaryKind}){
   const shown=[];
   if(systemScope&&view!=="gates")shown.push("trace-scope",...system?["trace-descendants"]:[]);
@@ -442,6 +442,13 @@ const trace=(()=>{
     flexible:new Set(["Requirement","Reference"]),
     overrides:new Map(),
   };
+  const activityColumnOrder=()=>[data.meta.idColumn,"Name","Verification Level",
+    ...constrainedColumns([activityType]).filter(name=>name!=="Verification Level"),"Reference","Requirement"];
+  const activityLayout={
+    defaults:new Map([[data.meta.idColumn,110],["Name",168],["Verification Level",140],["Reference",220],["Requirement",260]]),
+    flexible:new Set(["Requirement","Reference"]),
+    overrides:new Map(),
+  };
   const verificationColumns=()=>[data.meta.idColumn,"Requirement","Verification Method","Verification Level","Verified by","Compliance"];
   const verificationLayout={
     defaults:new Map([[data.meta.idColumn,110],["Requirement",280],["Verification Method",120],["Verification Level",120],["Verified by",240],["Compliance",130]]),
@@ -460,6 +467,8 @@ const trace=(()=>{
       summary:count=>`${count} ${count===1?"test":"tests"}`},
     "test-plans":{types:listViewTypes["test-plans"],get columns(){return new Set(testPlanColumnOrder());},layout:testPlanLayout,order:testPlanColumnOrder,
       summary:count=>`${count} test ${count===1?"plan":"plans"}`},
+    activities:{types:listViewTypes.activities,get columns(){return new Set(activityColumnOrder());},layout:activityLayout,order:activityColumnOrder,
+      summary:count=>`${count} ${count===1?"activity":"activities"}`},
     verification:{types:listViewTypes.verification,systemScope:true,get columns(){return new Set(verificationColumns());},order:verificationColumns,
       layout:verificationLayout,summary:count=>`${count} requirements`,modes:{grid:"Grid",matrix:"Matrix"},
       cells:{"Verification Method":methodCell,"Verified by":verifiedByCell},strip:verificationStrip},
@@ -542,7 +551,9 @@ const trace=(()=>{
       if(test?.type!=="Test")return `<span class="vcrm-test">${escapeHtml(id)}</span>`;
       const result=verificationState(index.values,"Result",test.row.Result);
       const tone=result?"vcrm-result-"+result.toLowerCase().replace(/[^a-z0-9]+/g,"-"):"vcrm-result-none";
-      return `<span class="vcrm-test">${escapeHtml(label(test))} <span class="vcrm-result ${tone}">${escapeHtml(result||"No result")}</span></span>`;
+      const activities=testActivities(index.values,test).join(", ");
+      const activity=activities?`<span class="vcrm-activity">· ${escapeHtml(activities)} ·</span> `:"";
+      return `<span class="vcrm-test">${escapeHtml(label(test))} ${activity}<span class="vcrm-result ${tone}">${escapeHtml(result||"No result")}</span></span>`;
     }).join("");
   }
   function verificationStrip(records){
@@ -780,7 +791,7 @@ const trace=(()=>{
       return type==="Requirement"?"requirements":viewForType(type);
     }));
     const [only]=views;
-    return views.size===1&&["requirements","tests","test-plans","sources"].includes(only)?only:"all";
+    return views.size===1&&["requirements","tests","test-plans","activities","sources"].includes(only)?only:"all";
   }
   function showGateRecords(gate,check){
     const result={...check,failing:check.failing.filter(Boolean)};
@@ -1249,6 +1260,7 @@ const trace=(()=>{
   $("#trace-need-add").addEventListener("click",()=>editRecord("Need"));
   $("#trace-source-add").addEventListener("click",()=>editRecord("Source"));
   $("#trace-test-plan-add").addEventListener("click",()=>editRecord("Test plan"));
+  $("#trace-activity-add").addEventListener("click",()=>editRecord(activityType));
   $("#trace-test-add").addEventListener("click",()=>editRecord("Test"));
   $("#trace-change-add").addEventListener("click",()=>editRecord("Change request"));
   $("#trace-term-add").addEventListener("click",()=>editRecord("Term"));
@@ -1531,6 +1543,7 @@ TRACE_WORKSPACE = (
     <div role="group" aria-label="Verify">
       <button type="button" data-trace-view="tests" aria-pressed="false">Tests</button>
       <button type="button" data-trace-view="test-plans" aria-pressed="false">Test plans</button>
+      <button type="button" data-trace-view="activities" aria-pressed="false">Activities</button>
       <button type="button" data-trace-view="verification" aria-pressed="false">Verification</button>
       <button type="button" data-trace-view="gates" aria-pressed="false">Gates</button>
       <button type="button" data-trace-view="changes" aria-pressed="false">Change requests</button>
@@ -1563,6 +1576,7 @@ TRACE_WORKSPACE = (
   </span>
   <button id="trace-test-add" type="button" hidden>Add test…</button>
   <button id="trace-test-plan-add" type="button" hidden>Add test plan…</button>
+  <button id="trace-activity-add" type="button" hidden>Add activity…</button>
   <span id="trace-change-actions" hidden>
     <button id="trace-change-add" type="button">Add change request…</button>
   </span>
@@ -1710,6 +1724,7 @@ TRACE_CSS = (
 .vcrm-slot {display:inline-grid;place-items:center;width:20px;height:20px;border:1px dashed var(--line);border-radius:4px;color:var(--muted);font-size:.8em;font-weight:700}
 .vcrm-slot.on {border:1px solid var(--accent);background:var(--accent);color:var(--panel)}
 .vcrm-test {display:block;margin-bottom:3px}
+.vcrm-activity {color:var(--muted)}
 .vcrm-result {display:inline-block;padding:0 6px;border:1px solid var(--line);border-radius:9px;font-size:.85em;background:var(--panel);color:var(--text)}
 .vcrm-result-passed {background:var(--add);border-color:var(--addStrong)}
 .vcrm-result-failed {background:var(--remove);border-color:var(--removeStrong)}
