@@ -171,7 +171,12 @@ function suggestionSource(rule,rows,column){
   if(!rule){
     return {items:observedSuggestions(rows,column),defined:false,multiple:false};
   }
-  const items=[...rule.values].map(([value,record])=>({value,detail:String(record.row.Definition??"").trim()}));
+  const items=rule.source
+    ?rule.records.map(record=>{
+      const name=String(record.row.Name??"").trim();
+      return {value:record.id,detail:name,name};
+    })
+    :[...rule.values].map(([value,record])=>({value,detail:String(record.row.Definition??"").trim()}));
   return {items,defined:true,multiple:rule.multiple};
 }
 function valueSegments(text){
@@ -188,10 +193,11 @@ function matchSuggestions(source,text,caret){
     taken=new Set(segments.filter((_,i)=>i!==at).map(segment=>segment.text.toLocaleLowerCase()).filter(Boolean));
   }
   const needle=query.toLocaleLowerCase();
-  const open=source.items.filter(item=>item.value!==query&&!taken.has(item.value.toLocaleLowerCase()));
-  const prefix=open.filter(item=>item.value.toLocaleLowerCase().startsWith(needle));
+  const spellings=item=>[item.value,item.name].filter(Boolean).map(text=>text.toLocaleLowerCase());
+  const open=source.items.filter(item=>item.value!==query&&!spellings(item).some(text=>taken.has(text)));
+  const prefix=open.filter(item=>spellings(item).some(text=>text.startsWith(needle)));
   if(!source.defined)return prefix;
-  return [...prefix,...open.filter(item=>!prefix.includes(item)&&item.value.toLocaleLowerCase().includes(needle))];
+  return [...prefix,...open.filter(item=>!prefix.includes(item)&&spellings(item).some(text=>text.includes(needle)))];
 }
 function chooseSuggestion(source,text,caret,value){
   if(!source.multiple)return {text:value,caret:value.length,commit:true};
@@ -221,6 +227,22 @@ function renameValueUses(rows,column,multiple,oldName,newName){
     const parts=multiple?cell.split(";").map(part=>part.trim()):[cell.trim()];
     if(!parts.includes(oldName))continue;
     changes.push({row,value:parts.map(part=>part===oldName?newName:part).filter(Boolean).join("; ")});
+  }
+  return changes;
+}
+function renameRecordUses(rows,rules,type,oldId,newId){
+  const changes=[];
+  for(const [column,rule] of rules){
+    if(rule.source!==type)continue;
+    for(const row of rows){
+      const rowType=String(row.Type??"").trim();
+      if(rowType==="Value"||rowType==="Field")continue;
+      const parts=(rule.multiple?String(row[column]??"").split(";"):[String(row[column]??"")]);
+      if(!parts.some(part=>part.trim()===oldId))continue;
+      const renamed=parts.map(part=>part.trim()===oldId?part.replace(oldId,()=>newId):part);
+      const first=renamed.findIndex(part=>part.trim()===newId);
+      changes.push({row,field:column,value:renamed.filter((part,i)=>part.trim()!==newId||i===first).join(";").trim()});
+    }
   }
   return changes;
 }

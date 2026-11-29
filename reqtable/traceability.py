@@ -1464,7 +1464,8 @@ const trace=(()=>{
       if(revealed===oldId)revealed=newId;
       if(recordId===oldId)recordId=newId;
     },
-    incomingChanges:(oldId,newId)=>traceIncomingChanges(state.currentRows,oldId,newId),
+    incomingChanges:(oldId,newId)=>[...traceIncomingChanges(state.currentRows,oldId,newId),
+      ...(newId?renameRecordUses(state.currentRows,index.values,index.records.get(oldId)?.type,oldId,newId):[])],
     isRequirement:row=>traceType(row)==="Requirement",
     allocate:row=>{if(view==="requirements"&&system)row["Allocated to"]=system;},
     reveal:(id,column)=>{
