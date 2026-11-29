@@ -241,23 +241,6 @@ class BuildMappingTests(unittest.TestCase):
         self.assertNotIn("type", built)
         self.assertEqual(build_mapping(form)["id_column"], "Req ID")
 
-    def test_the_saved_mapping_titles_the_report_after_the_workbook(self) -> None:
-        form = {"sources": [source("table", "Reqs", "requirements", [])]}
-        self.assertEqual(
-            build_mapping(form, "data/Specs.xlsx")["title"],
-            "Specs",
-        )
-        self.assertNotIn("title", build_mapping(form))
-
-    def test_a_title_from_the_form_wins(self) -> None:
-        form = {
-            "sources": [source("table", "Reqs", "requirements", [])],
-            "extra": {"title": "Our title"},
-        }
-        self.assertEqual(build_mapping(form, "Specs.xlsx")["title"], "Our title")
-        loaded, _ = form_from_mapping(build_mapping(form, "Specs.xlsx"))
-        self.assertEqual(loaded["extra"], {"title": "Our title"})
-
     def test_allowed_values_need_a_field_unless_a_column_supplies_it(self) -> None:
         columns = [("Value", "map", "Name", ""), ("Meaning", "map", "Definition", "")]
         with self.assertRaisesRegex(GuiError, "which column these values are for"):

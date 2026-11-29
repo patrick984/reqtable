@@ -7,6 +7,7 @@ Every function takes the form's query values, honours the same settings the CLI 
 from __future__ import annotations
 
 import csv
+import json
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -93,6 +94,18 @@ def config_maps_workbook(workdir: Path, config: str) -> bool:
         return bool(load_config(str(resolve(workdir, config)))["xlsx"]["sources"])
     except ReqtableError:
         return False
+
+
+def config_title(workdir: Path, query: Mapping[str, str]) -> dict[str, Any]:
+    """The title a settings file sets itself, which an automatic title from the input's name gives way to."""
+    try:
+        supplied = json.loads(
+            resolve(workdir, query.get("path", "")).read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        return {"title": ""}
+    title = supplied.get("title") if isinstance(supplied, dict) else None
+    return {"title": title if isinstance(title, str) else ""}
 
 
 def tables(workdir: Path, query: Mapping[str, str]) -> dict[str, Any]:

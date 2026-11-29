@@ -179,14 +179,14 @@ class Session:
         }
 
     def mapping_preview(self, body: dict[str, Any]) -> dict[str, Any]:
-        mapping = build_mapping(body.get("form"), str(body.get("path", "")))  # type: ignore[arg-type]
+        mapping = build_mapping(body.get("form"))  # type: ignore[arg-type]
         return {
             "mapping": mapping,
             **preview_mapping(self.workdir / str(body.get("path", "")), mapping),
         }
 
     def mapping_save(self, body: dict[str, Any]) -> dict[str, Any]:
-        mapping = build_mapping(body.get("form"), str(body.get("workbook", "")))  # type: ignore[arg-type]
+        mapping = build_mapping(body.get("form"))  # type: ignore[arg-type]
         return {
             "mapping": mapping,
             **save_mapping(
@@ -311,6 +311,9 @@ class Handler(BaseHTTPRequestHandler):
             ),
             "/api/columns": lambda: gui_lookups.columns(self.session.workdir, query),
             "/api/tables": lambda: gui_lookups.tables(self.session.workdir, query),
+            "/api/config-title": lambda: gui_lookups.config_title(
+                self.session.workdir, query
+            ),
             "/api/gates": lambda: gui_lookups.gates(self.session.workdir, query),
             "/api/baselines": lambda: gui_lookups.baselines(
                 self.session.workdir, query
