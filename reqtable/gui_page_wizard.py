@@ -98,7 +98,7 @@ function showHome() {
       h("ol", {}, j.steps.map((s) => h("li", {}, workflowById(s.workflow).title)))))),
     h("h2", { class: "section" }, "All tasks"),
     groups.map((g) => [h("h3", { class: "group" }, g.name),
-      h("div", { class: "tiles" }, g.tasks.map((w) => h("a", { class: "tile", href: taskHash(w.id, "") }, h("h3", {}, w.title), h("span", { class: "when" }, w.when))))]));
+      h("div", { class: "tiles" }, g.tasks.map((w) => h("a", { class: "tile", href: taskHash(w.id, "") }, h("h3", {}, w.title), h("span", { class: "summary" }, w.summary))))]));
   settle("All tasks");
 }
 

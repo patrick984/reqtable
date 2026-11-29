@@ -66,7 +66,6 @@ class Workflow:
     id: str
     title: str
     summary: str
-    when: str
     fields: tuple[Field, ...]
     group: str = ""
     fixed: tuple[str, ...] = ()
@@ -287,7 +286,6 @@ WORKFLOWS: tuple[Workflow, ...] = (
         "report",
         "Make a report from a spreadsheet",
         "Turn a CSV or Excel file into a report you can open in any browser.",
-        "Use this when you have a requirements spreadsheet and want to read, filter, review or edit it as a report. If your Excel table has heading rows that name categories, use “Import several tables from one workbook” instead. One table is fine there.",
         _report_fields(mode=True),
         group=MAKE,
     ),
@@ -295,7 +293,6 @@ WORKFLOWS: tuple[Workflow, ...] = (
         "develop",
         "Edit requirements (Develop report)",
         "Turn a CSV or Excel file into a Develop report, where you add, edit and delete requirements right in the browser.",
-        "Use this when you want to change the requirements themselves, not only comment on them. Save the edited table back as a CSV from the report.",
         _report_fields(mode=False),
         group=MAKE,
         fixed=("--document-mode", "develop"),
@@ -304,7 +301,6 @@ WORKFLOWS: tuple[Workflow, ...] = (
         "diff",
         "Compare two versions",
         "Show what was added, removed or changed between an older and a newer file.",
-        "Use this when a requirements file was revised and reviewers need to see exactly what changed.",
         (
             _source("old", "Older version", "--old", "The file to compare against."),
             _source(
@@ -348,7 +344,6 @@ WORKFLOWS: tuple[Workflow, ...] = (
         "comments",
         "Collect review comments from a reviewed report",
         "Pull the comments reviewers made in a report back out into a CSV file.",
-        "Use this when reviewers have sent back their copy of a report and you want their comments in a spreadsheet.",
         (
             Field(
                 "report",
@@ -415,7 +410,6 @@ WORKFLOWS: tuple[Workflow, ...] = (
         "list_tables",
         "See what's inside an Excel workbook",
         "List the sheets and tables in a workbook, with their column names.",
-        "Use this first when you are not sure which table or sheet to use.",
         (
             Field(
                 "workbook",
@@ -433,7 +427,6 @@ WORKFLOWS: tuple[Workflow, ...] = (
         "to_csv",
         "Convert an Excel table to CSV",
         "Save one table or sheet of a workbook as a CSV file.",
-        "Use this when you need a plain CSV, for example to keep in version control or compare with an older version.",
         (
             Field(
                 "input",
@@ -463,8 +456,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
     Workflow(
         "mapping",
         "Import several tables from one workbook (requirements, glossary, tests…)",
-        "Choose which tables of a workbook are requirements, glossary terms, allowed values, tests or test plans, and save the mapping.",
-        "Use this when one workbook holds your requirements and also your glossary, lookup lists or tests on other sheets. It also handles a single requirements table whose heading rows name the category of the rows below them.",
+        "Choose which tables of a workbook are requirements, glossary terms, allowed values, tests or test plans, or turn heading rows into categories, and save the mapping.",
         (
             Field(
                 "input",
@@ -482,8 +474,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
     Workflow(
         "check_gate",
         "Check whether a gate is ready",
-        "Run a review gate's readiness checks on your requirements and see which pass.",
-        "Use this before a review such as SRR or PDR, to see what still needs fixing. It changes nothing.",
+        "See which of a review gate's readiness checks your requirements pass, without changing anything.",
         (
             _table_input("The CSV or Excel (.xlsx) file to check."),
             *WHICH_BLOCK,
@@ -499,7 +490,6 @@ WORKFLOWS: tuple[Workflow, ...] = (
         "create_baseline",
         "Freeze a baseline at a gate",
         "Freeze the requirements as approved at a review gate, so later reports can compare against them.",
-        "Use this when a gate review is held and you want a permanent record of exactly what was reviewed.",
         (
             _table_input("The CSV or Excel (.xlsx) file to freeze."),
             *WHICH_BLOCK,
@@ -525,7 +515,6 @@ WORKFLOWS: tuple[Workflow, ...] = (
         "list_baselines",
         "List baselines",
         "See every baseline that was frozen for this requirements file.",
-        "Use this to find a baseline's name before you sign it off or verify it.",
         (
             _table_input("The CSV or Excel (.xlsx) file whose baselines to list."),
             *WHICH_BLOCK,
@@ -540,7 +529,6 @@ WORKFLOWS: tuple[Workflow, ...] = (
         "sign_off",
         "Record a sign-off",
         "Record a reviewer's decision on a frozen baseline.",
-        "Use this when a reviewer or approver has decided on a baseline and you want it on the record.",
         (
             _table_input("The CSV or Excel (.xlsx) file the baseline was frozen from."),
             *WHICH_BLOCK,
@@ -590,7 +578,6 @@ WORKFLOWS: tuple[Workflow, ...] = (
         "verify_baseline",
         "Verify a baseline",
         "Recheck that a baseline's content is unchanged and see whether it has the sign-offs it needs.",
-        "Use this to find out whether a gate is approved, or to prove a frozen baseline was not altered.",
         (
             _table_input("The CSV or Excel (.xlsx) file the baseline was frozen from."),
             *WHICH_BLOCK,
@@ -608,7 +595,6 @@ WORKFLOWS: tuple[Workflow, ...] = (
         "gate_package",
         "Make a gate review package",
         "Write the report reviewers receive for a baseline, with a cover for recording their decisions.",
-        "Use this when you want reviewers to read a frozen baseline and record their decisions in one file.",
         (
             _table_input("The CSV or Excel (.xlsx) file the baseline was frozen from."),
             *WHICH_BLOCK,
@@ -632,7 +618,6 @@ WORKFLOWS: tuple[Workflow, ...] = (
         "import_decisions",
         "Import decisions from a returned package",
         "Record the decisions reviewers saved in their copy of a gate package as sign-offs.",
-        "Use this when reviewers have sent back their saved copies of a gate package.",
         (
             _table_input("The CSV or Excel (.xlsx) file the package was made from."),
             *WHICH_BLOCK,
