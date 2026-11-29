@@ -34,6 +34,15 @@ If you would rather not type commands, start the [point-and-click GUI](docs/gui.
 python reqtable.pyz --gui
 ```
 
+Start a new document:
+
+```sh
+python reqtable.pyz --new-document requirements.csv --id-prefix REQ \
+  --with-glossary --with-values --with-tests --with-systems
+```
+
+This writes a starter CSV with example rows that teach the format. It never replaces a file. See [Start a new document](docs/traceability.md#start-a-new-document).
+
 Snapshot report:
 
 ```sh
