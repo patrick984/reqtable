@@ -267,6 +267,21 @@ class AutoTitleTests(unittest.TestCase):
 
 
 @unittest.skipUnless(NODE, "node is not installed")
+class ToggleTests(unittest.TestCase):
+    def test_only_two_way_yes_no_options_become_checkboxes(self) -> None:
+        self.assertEqual(
+            evaluate(
+                "[YES, ON_OFF, ODD].map((choices) => isToggle({ kind: 'flag', choices }))"
+                ".concat(isToggle({ kind: 'choice', choices: YES }))",
+                "const YES = [['', 'No'], ['on', 'Yes']];"
+                "const ON_OFF = [['', 'Automatic'], ['on', 'Yes'], ['off', 'No']];"
+                "const ODD = [['', 'No'], ['yes', 'Yes']];",
+            ),
+            [True, False, False, False],
+        )
+
+
+@unittest.skipUnless(NODE, "node is not installed")
 class MappedWorkbookTests(unittest.TestCase):
     SETUP = (
         "const fields = [{ name: 'input', kind: 'open', required: true }, { name: 'config', kind: 'open' },"

@@ -72,6 +72,7 @@ a.tile.job ol { margin: 0; padding-left: 20px; font-size: 13px; }
 .xscroll { overflow-x: auto; }
 .check { display: flex; gap: 8px; align-items: baseline; margin: 2px 0; font-weight: 400; }
 .check input { width: auto; }
+.check.toggle { font-weight: 600; align-items: center; }
 .badge { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 99px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); margin-left: 6px; }
 .badge.strict { background: var(--changed); color: var(--text); }
 .waiver { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(160px, 2fr) auto; gap: 6px; margin: 0 0 6px; }
