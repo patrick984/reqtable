@@ -78,6 +78,7 @@ class TraceCsvTests(TempFiles):
             "systems",
             "tests",
             "verification",
+            "map",
             "glossary",
             "all",
         ]
