@@ -1,10 +1,10 @@
 """Allowed values for table columns, defined by Value and Field records."""
 
-VALUE_COLUMNS = ("Field", "Multiple")
+VALUE_COLUMNS = ("Field", "Multiple", "Values from")
 
 VALUE_MODEL_JS = r"""
 function valueFieldNames(headers,idColumn){
-  return {headers:new Set(headers),reserved:new Set([...Object.keys(traceFields),"Type","Field","Multiple",idColumn])};
+  return {headers:new Set(headers),reserved:new Set([...Object.keys(traceFields),"Type","Field","Multiple","Values from",idColumn])};
 }
 function valueColumnProblem(name,names){
   if(!name)return null;
@@ -23,6 +23,40 @@ function valueGroups(records,key){
   }
   return groups;
 }
+function valueSourceProblem(type){
+  if(type==="Value"||type==="Field")return `“${type}” records cannot be a source of values. Define Value records instead.`;
+  return recordTypes.includes(type)?null:`Unknown record type “${type}”.`;
+}
+function sourceMembers(all,source){
+  const records=all.filter(record=>record.type===source),ids=new Map(records.map(record=>[record.id,record])),names=new Map();
+  for(const record of records){
+    const name=record.row.Name?.trim()??"";
+    if(name)names.set(name,[...(names.get(name)??[]),record]);
+  }
+  return {records,ids,names};
+}
+function sourceProblem(rule,field,part){
+  const {source}=rule;
+  if(rule.ids.has(part))return null;
+  const named=rule.names.get(part);
+  if(named?.length>1)return `“${part}” is the name of more than one ${source}: ${named.map(record=>record.id).join(", ")}. Use an ID.`;
+  if(named)return null;
+  const key=part.toLowerCase();
+  const exact=[...rule.ids.keys()].find(id=>id.toLowerCase()===key)??[...rule.names.keys()].find(name=>name.toLowerCase()===key);
+  if(exact)return `“${part}” is spelled differently from a ${source} ID or name; use “${exact}”.`;
+  return `“${part}” is not a ${source} ID or name.`+(!rule.multiple&&part.includes(";")?` ${field} allows one value.`:"");
+}
+function definedProblem(rule,field,part){
+  if(rule.values.has(part))return null;
+  const key=part.toLowerCase();
+  const replaced=rule.aliases.get(part)??[...rule.aliases].find(([alias])=>alias.toLowerCase()===key)?.[1];
+  const canonical=replaced??[...rule.values.values()].find(value=>value.row.Name.trim().toLowerCase()===key);
+  if(canonical){
+    const spelling=replaced?"a replaced spelling":"spelled differently from the defined value";
+    return `“${part}” is ${spelling}; use “${canonical.row.Name.trim()}”.`;
+  }
+  return `“${part}” is not a defined ${field} value.`+(!rule.multiple&&part.includes(";")?` ${field} allows one value.`:"");
+}
 function buildValueRules(records,headers,idColumn,issue){
   const names=valueFieldNames(headers,idColumn),rules=new Map();
   const all=[...records],fieldRecords=all.filter(record=>record.type==="Field");
@@ -36,13 +70,17 @@ function buildValueRules(records,headers,idColumn,issue){
     }
     if(group.length>1)for(const {id} of group)issue(id,"Name",`Another Field record describes ${name}.`);
     const multiple=group[0].row.Multiple?.trim().toLowerCase()==="yes";
-    rules.set(name,{field:group[0],multiple,values:new Map(),aliases:new Map()});
+    const from=group[0].row["Values from"]?.trim()??"";
+    rules.set(name,{field:group[0],multiple,source:from&&!valueSourceProblem(from)?from:null,
+      records:[],ids:new Map(),names:new Map(),values:new Map(),aliases:new Map()});
   }
   for(const record of fieldRecords){
     const {id,row}=record,multiple=row.Multiple?.trim()??"";
     if(!target(record))issue(id,"Name","Enter the column this record describes.");
     if(!row.Definition?.trim())issue(id,"Definition","Describe this column.");
     if(multiple&&!/^(?:yes|no)$/i.test(multiple))issue(id,"Multiple","Enter Yes or No.");
+    const from=row["Values from"]?.trim()??"",problem=from&&valueSourceProblem(from);
+    if(problem)issue(id,"Values from",problem);
   }
   const valueRecords=all.filter(record=>record.type==="Value");
   for(const record of valueRecords){
@@ -57,7 +95,7 @@ function buildValueRules(records,headers,idColumn,issue){
   }
   for(const [field,group] of valueGroups(valueRecords,column)){
     if(valueColumnProblem(field,names))continue;
-    const rule=rules.get(field)??{field:null,multiple:false,values:new Map(),aliases:new Map()};
+    const rule=rules.get(field)??{field:null,multiple:false,source:null,records:[],ids:new Map(),names:new Map(),values:new Map(),aliases:new Map()};
     rules.set(field,rule);
     const claims=new Map();
     for(const record of group){
@@ -86,7 +124,14 @@ function buildValueRules(records,headers,idColumn,issue){
       }
     }
   }
-  for(const [field,rule] of rules)if(!rule.values.size)rules.delete(field);
+  for(const [field,rule] of rules){
+    if(rule.source&&rule.values.size){
+      issue(rule.field.id,"Values from",`“${field}” has Value records, so it cannot also take its values from ${rule.source} records. Use one.`);
+      rule.source=null;
+    }
+    if(rule.source)Object.assign(rule,sourceMembers(all,rule.source));
+    else if(!rule.values.size)rules.delete(field);
+  }
   for(const record of all){
     if(record.type==="Value"||record.type==="Field")continue;
     for(const [field,rule] of rules){
@@ -97,16 +142,8 @@ function buildValueRules(records,headers,idColumn,issue){
         const key=part.toLowerCase();
         if(seen.has(key))issue(record.id,field,`“${part}” is listed more than once.`);
         seen.add(key);
-        if(rule.values.has(part))continue;
-        const replaced=rule.aliases.get(part)??[...rule.aliases].find(([alias])=>alias.toLowerCase()===key)?.[1];
-        const canonical=replaced??[...rule.values.values()].find(value=>target(value).toLowerCase()===key);
-        if(canonical){
-          const spelling=replaced?"a replaced spelling":"spelled differently from the defined value";
-          issue(record.id,field,`“${part}” is ${spelling}; use “${target(canonical)}”.`);
-        }else{
-          issue(record.id,field,`“${part}” is not a defined ${field} value.`
-            +(!rule.multiple&&part.includes(";")?` ${field} allows one value.`:""));
-        }
+        const problem=rule.source?sourceProblem(rule,field,part):definedProblem(rule,field,part);
+        if(problem)issue(record.id,field,problem);
       }
     }
   }
