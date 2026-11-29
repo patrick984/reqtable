@@ -74,6 +74,10 @@ class TraceCsvTests(TempFiles):
             report,
         )
         self.assertIn(
+            'data-trace-view="activities" aria-pressed="false">Activities</button>',
+            report,
+        )
+        self.assertIn(
             'data-trace-view="changes" aria-pressed="false">Change requests</button>',
             report,
         )
@@ -84,6 +88,7 @@ class TraceCsvTests(TempFiles):
             "systems",
             "tests",
             "test-plans",
+            "activities",
             "verification",
             "map",
             "glossary",
@@ -352,6 +357,10 @@ assert.ok(tests.every(record=>record.type==="Test"));
 assert.ok(plans.every(record=>record.type==="Test plan"));
 assert.equal(listViewForType("Test"),"tests");
 assert.equal(listViewForType("Test plan"),"test-plans");
+assert.equal(listViewForType("Verification activity"),"activities");
+assert.deepEqual(inView("activities").map(record=>record.id),["ACT-CI-UNIT","ACT-UAT-RELEASE"]);
+assert.ok(tests.every(record=>testActivities(index.values,record).length===1));
+assert.deepEqual(testActivities(index.values,index.records.get("TEST-CORE")),["CI unit test run"]);
 """
         )
         subprocess.run(["node"], input=script, text=True, check=True)
@@ -368,11 +377,13 @@ assert.deepEqual(bar("gates",{systemScope:true,develop:true}),[]);
 assert.deepEqual(bar("systems",{develop:true}),[]);
 assert.deepEqual(bar("tests",{develop:true}),["trace-test-add","trace-selected-links"]);
 assert.deepEqual(bar("test-plans",{develop:true}),["trace-test-plan-add","trace-selected-links"]);
+assert.deepEqual(bar("activities",{develop:true}),["trace-activity-add","trace-selected-links"]);
+assert.deepEqual(bar("activities"),["trace-selected-links"]);
 assert.deepEqual(bar("tests"),["trace-selected-links"]);
 assert.deepEqual(bar("glossary",{develop:true,glossaryKind:"values"}),["trace-glossary-kind","trace-value-add","trace-selected-links"]);
 assert.deepEqual(bar("glossary"),["trace-glossary-kind","trace-selected-links"]);
 assert.deepEqual(bar("all",{develop:true}),["trace-selected-links"]);
-for(const view of ["sources","requirements","systems","tests","test-plans","verification","gates","changes","glossary","all"]){
+for(const view of ["sources","requirements","systems","tests","test-plans","activities","verification","gates","changes","glossary","all"]){
   for(const id of bar(view,{develop:true,systemScope:true,modes:true,system:"SYS"}))assert.ok(workspaceControlIds.includes(id),id);
 }
 """)
