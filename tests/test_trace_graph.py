@@ -43,7 +43,7 @@ class TraceMapModelTests(unittest.TestCase):
             check=True,
         )
 
-    def test_every_trace_field_is_drawn_or_places_records_in_bands(self):
+    def test_every_trace_field_is_drawn_or_shown_as_an_allocation(self):
         self.run_js(r"""
 const classified=[...Object.keys(mapFields),...mapMembershipFields];
 assert.deepEqual(Object.keys(traceFields).filter(field=>!classified.includes(field)),[]);
@@ -54,7 +54,7 @@ for(const field of Object.keys(mapFields))assert.ok(field in traceLinkLabels,fie
     def test_actions_follow_the_trace_fields_each_type_can_set(self):
         self.run_js(r"""
 const labels=(type,develop)=>mapActions({type},develop).map(action=>action.label);
-const common=["Focus here","Links","Show in grid","Expand upstream","Expand downstream"];
+const common=["Focus here","Links","Show in grid"];
 for(const type of Object.keys(mapLanes))assert.deepEqual(labels(type,false),common);
 assert.deepEqual(labels("Requirement",true),[...common,"Allocate to…","Set owner…","Link parent requirement…",
   "Link need or source…","Link test…","Add child requirement…"]);
@@ -73,6 +73,207 @@ const bar=options=>workspaceControls({view:"map",develop:true,systemScope:true,m
 assert.deepEqual(bar({}),["trace-scope","trace-map-filters","trace-selected-links"]);
 assert.deepEqual(bar({system:"SYS"}),["trace-scope","trace-descendants","trace-map-filters","trace-selected-links"]);
 """)
+
+    def test_neighbourhood_places_records_by_signed_distance(self):
+        self.run_js(r"""
+const rows=[
+  {ID:"SYS",Type:"System"},{ID:"OTHER",Type:"System"},{ID:"SRC",Type:"Source"},{ID:"NEED",Type:"Need"},
+  {ID:"P",Requirement:"Parent.","Source refs":"SRC",Category:"A",Owner:"SYS"},
+  {ID:"Y",Requirement:"Loops back.","Derived from":"F",Category:"A",Owner:"SYS"},
+  {ID:"F",Requirement:"Focus.","Derived from":"P; Y","Source refs":"NEED","Verified by":"T1",Category:"B",Owner:"OTHER"},
+  {ID:"C1","Derived from":"F","Verified by":"T2",Category:"A",Owner:"SYS"},
+  {ID:"C2","Derived from":"F","Source refs":"SRC",Category:"B",Owner:"OTHER"},
+  {ID:"G","Derived from":"C1",Category:"A"},
+  {ID:"T1",Type:"Test","Test plan":"TP"},{ID:"T2",Type:"Test"},{ID:"TP",Type:"Test plan"},
+  {ID:"CR",Type:"Change request",Affects:"F; SYS"},
+];
+const index=build(rows),none={systems:null,unallocated:false},all=()=>100;
+const hood=(depth,filter={},scope=none)=>neighbourhood(index,{focus:"F",depth,pages:new Map(),selected:null},{...mapNoFilter,...filter},scope,all);
+const ids=result=>Object.fromEntries(result.columns.map(column=>[column.column,column.entries.map(entry=>entry.id)]));
+assert.deepEqual(ids(hood(1)),{"-1":["NEED","P","Y","CR"],0:["F"],1:["C1","C2","T1"]});
+const deep=hood(3);
+assert.deepEqual(ids(deep),{"-2":["SRC"],"-1":["NEED","P","Y","CR"],0:["F"],1:["C1","C2","T1"],2:["G","T2","TP"]});
+assert.deepEqual(deep.columns.find(column=>column.column===2).entries.find(entry=>entry.id==="G"),{id:"G",column:2,lane:"requirements",via:["C1"]});
+assert.deepEqual(hood(1).more,{up:true,down:true});
+assert.deepEqual(deep.more,{up:false,down:false});
+const column=Object.fromEntries(deep.columns.flatMap(c=>c.entries.map(entry=>[entry.id,c.column])));
+assert.equal(deep.edges.length,11);
+for(const edge of deep.edges)assert.equal(column[edge.to]-column[edge.from],1,`${edge.from}→${edge.to}`);
+assert.ok(deep.edges.some(edge=>edge.from==="Y"&&edge.to==="F"));
+assert.deepEqual(Object.fromEntries(deep.skips),{C2:["SRC"],SRC:["C2"]});
+
+const category=hood(2,{category:"A"});
+assert.deepEqual(ids(category)[1],["C1","T1"]);
+assert.equal(category.columns.find(c=>c.column===1).filtered,1);
+assert.deepEqual(ids(category)[0],["F"]);
+const scoped=hood(2,{},{systems:new Set(["SYS"]),unallocated:false});
+assert.deepEqual(ids(scoped),{"-2":["SRC"],"-1":["NEED","P","Y","CR"],0:["F"],1:["C1","T1"],2:["T2","TP"]});
+assert.deepEqual(scoped.columns.map(c=>c.filtered),[0,0,0,1,1]);
+const laneless=hood(1,{lanes:new Set(["tests"])});
+assert.deepEqual(ids(laneless)[1],["C1","C2"]);
+assert.equal(laneless.columns.find(c=>c.column===1).filtered,1);
+assert.deepEqual(ids(hood(1,{fields:new Set(["Verified by"])}))[1],["C1","C2"]);
+assert.deepEqual(ids(hood(3,{tones:new Set(["failed"]),findings:true,query:"nothing"})),ids(deep));
+assert.equal(neighbourhood(index,{focus:"SYS",depth:1,pages:new Map(),selected:null},mapNoFilter,none,all),null);
+assert.equal(neighbourhood(index,{focus:"GONE",depth:1,pages:new Map(),selected:null},mapNoFilter,none,all),null);
+""")
+
+    def test_neighbourhood_pages_a_crowded_column(self):
+        self.run_js(r"""
+const rows=[{ID:"HUB",Type:"Source"}];
+for(let i=0;i<30;i++)rows.push({ID:`R${String(i).padStart(2,"0")}`,"Source refs":"HUB"});
+rows.find(row=>row.ID==="R07")["Derived from"]="MISSING";
+const index=build(rows),none={systems:null,unallocated:false};
+assert.ok(mapFindings(index).has("R07"));
+const page=pages=>neighbourhood(index,{focus:"HUB",depth:1,pages,selected:"R22"},mapNoFilter,none,()=>5).columns.find(c=>c.column===1);
+const first=page(new Map());
+assert.deepEqual(first.entries.map(entry=>entry.id),["R00","R01","R02","R07","R22"]);
+assert.equal(first.hidden,25);
+const second=page(new Map([[1,2]]));
+assert.equal(second.entries.length,10);
+assert.equal(second.hidden,20);
+assert.ok(second.entries.some(entry=>entry.id==="R22"));
+""")
+
+    def test_layout_fits_the_viewport_and_keeps_lines_in_gutters(self):
+        self.run_js(
+            r"""
+const index=build(uat),none={systems:null,unallocated:false};
+const hood=neighbourhood(index,{focus:"SRC-BASELINE",depth:3,pages:new Map(),selected:null},mapNoFilter,none,()=>100);
+assert.ok(hood.columns.length>=3);
+for(const w of [500,800,1200,2400]){
+  const layout=layoutHood(hood,new Map([["REQ-001",160]]),{w,h:600}),n=layout.columnsShown.length;
+  assert.ok(n===1||n*mapMetrics.minW+(n-1)*mapMetrics.gutter<=w-2*mapMetrics.pad,`${n} columns in ${w}px`);
+  assert.ok(layout.width>=mapMetrics.minW&&layout.width<=mapMetrics.maxW);
+  assert.equal(n+layout.moreLeft+layout.moreRight,hood.columns.length);
+  assert.ok(layout.columnsShown.some(column=>column.column===0));
+  const boxes=[...layout.cards.values()];
+  assert.ok(layout.edges.length||n===1);
+  for(const edge of layout.edges){
+    const a=layout.cards.get(edge.from),b=layout.cards.get(edge.to);
+    assert.equal(b.column-a.column,1);
+    assert.deepEqual([edge.x1,edge.x2],[a.x+a.w,b.x]);
+    assert.ok(!boxes.some(box=>box.x<edge.x2&&box.x+box.w>edge.x1),`${edge.from}→${edge.to} crosses a card`);
+  }
+  for(const a of boxes)for(const b of boxes)if(a!==b&&a.column===b.column)assert.ok(a.y+a.h<=b.y||b.y+b.h<=a.y);
+  for(const box of boxes){
+    assert.ok(box.x>=layout.bounds.x0&&box.x+box.w<=layout.bounds.x1&&box.y>=layout.bounds.y0&&box.y+box.h<=layout.bounds.y1);
+  }
+}
+assert.deepEqual(layoutHood(hood,new Map(),{w:800,h:600}),layoutHood(hood,new Map(),{w:800,h:600}));
+const again=neighbourhood(build(uat.map(row=>({...row}))),{focus:"SRC-BASELINE",depth:3,pages:new Map(),selected:null},mapNoFilter,none,()=>100);
+assert.deepEqual(again,hood);
+const focus=layoutHood(hood,new Map(),{w:1200,h:600}).cards.get("SRC-BASELINE");
+assert.equal(focus.y+focus.h/2,0);
+""",
+            uat_rows(),
+        )
+
+    def test_barycentre_order_crosses_no_more_lines_than_id_order(self):
+        self.run_js(
+            r"""
+const index=build(uat),none={systems:null,unallocated:false};
+const crossings=layout=>{
+  const lines=layout.edges.map(edge=>[layout.cards.get(edge.from),layout.cards.get(edge.to)]);
+  let count=0;
+  for(let i=0;i<lines.length;i++)for(let j=i+1;j<lines.length;j++){
+    const [a1,a2]=lines[i],[b1,b2]=lines[j];
+    if(a1.column===b1.column&&(a1.y-b1.y)*(a2.y-b2.y)<0)count++;
+  }
+  return count;
+};
+for(const focus of ["SRC-BASELINE","TP-UNIT"]){
+  const hood=neighbourhood(index,{focus,depth:2,pages:new Map(),selected:null},mapNoFilter,none,()=>1000);
+  const byId={...hood,columns:hood.columns.map(column=>({...column,
+    entries:[...column.entries].sort((a,b)=>mapLaneRank[a.lane]-mapLaneRank[b.lane]||mapOrder(a.id,b.id))}))};
+  const viewport={w:4000,h:800},ours=crossings(layoutHood(hood,new Map(),viewport)),plain=crossings(layoutHood(byId,new Map(),viewport));
+  assert.ok(ours<=plain,`${focus}: ${ours} crossings against ${plain} in id order`);
+  console.log(`${focus}: ${ours} crossings, ${plain} in id order`);
+}
+""",
+            uat_rows(),
+        )
+
+    def test_camera_never_loses_the_content(self):
+        self.run_js(r"""
+const viewport={w:800,h:400},small={x0:0,y0:-50,x1:300,y1:50};
+const fixed=clampCamera({x:5,y:5,scale:1},small,viewport);
+for(const camera of [{x:-1e4,y:1e4,scale:1},{x:0,y:0,scale:1}])assert.deepEqual(clampCamera(camera,small,viewport),fixed);
+assert.equal((150-fixed.x)*fixed.scale,viewport.w/2);
+assert.equal((0-fixed.y)*fixed.scale,viewport.h/2);
+const big={x0:0,y0:-1000,x1:2000,y1:1000};
+for(const scale of [0.6,1,1.5])for(const x of [-1e5,0,1e5])for(const y of [-1e5,0,1e5]){
+  const camera=clampCamera({x,y,scale},big,viewport),edge=value=>(value-camera.x)*scale,row=value=>(value-camera.y)*scale;
+  assert.ok(edge(big.x0)<=40+1e-9&&edge(big.x1)>=viewport.w-40-1e-9,`x ${x} at ${scale}`);
+  assert.ok(row(big.y0)<=40+1e-9&&row(big.y1)>=viewport.h-40-1e-9,`y ${y} at ${scale}`);
+}
+assert.deepEqual(clampCamera({x:100,y:-300,scale:1},big,viewport),{x:100,y:-300,scale:1});
+""")
+
+    def test_card_text_limits_and_fallbacks(self):
+        self.run_js(r"""
+const card=(row,expanded=true)=>cardText({row},expanded);
+assert.deepEqual(card({Requirement:"x".repeat(700)}),{text:"x".repeat(599)+"…",truncated:true});
+assert.deepEqual(card({Requirement:"x".repeat(600)}),{text:"x".repeat(600),truncated:false});
+assert.equal(card({Requirement:"x".repeat(700)},false).text.length,mapMetrics.clampLimit);
+assert.equal(card({Requirement:" Shall glow. ",Name:"Glow"}).text,"Shall glow.");
+assert.equal(card({Name:"Spec",Definition:"D",Reference:"R"}).text,"Spec");
+assert.equal(card({Definition:"D",Reference:"R"}).text,"D");
+assert.equal(card({Reference:" docs/spec.md "}).text,"docs/spec.md");
+assert.deepEqual(card({}),{text:"",truncated:false});
+assert.deepEqual(mapTrail(["A","B","C"],"B"),["A","B"]);
+assert.deepEqual(mapTrail(["A"],"B"),["A","B"]);
+assert.deepEqual(mapTrail(["A","B","C","D","E","F"],"G"),["B","C","D","E","F","G"]);
+""")
+
+    def test_snapshots_round_trip_and_drop_anything_unknown(self):
+        self.run_js(
+            r"""
+const index=build(uat);
+const intent={focus:"REQ-122",depth:2,pages:new Map([[1,3],[-2,2]])};
+const filter={lanes:new Set(["plans"]),fields:new Set(["Source refs"]),tones:new Set(["failed"]),findings:true,query:"zipapp",category:"Packaging"};
+const copy=JSON.parse(JSON.stringify(mapSnapshot(intent,filter,["REQ-001","REQ-122"])));
+assert.deepEqual(parseMapSnapshot(copy,index),{intent,trail:["REQ-001","REQ-122"],filter});
+const empty={intent:{focus:null,depth:1,pages:new Map()},trail:[],filter:mapNoFilter};
+for(const junk of [null,undefined,"x",42,[],{focus:{},depth:"2",pages:"no",trail:{}}])assert.deepEqual(parseMapSnapshot(junk,index),empty);
+assert.deepEqual(parseMapSnapshot({focus:"SYS-GENERATOR",pages:[[1,2]]},index).intent,empty.intent);
+const parsed=parseMapSnapshot({focus:"REQ-122",depth:9,pages:[[0,2],[5,2],[1,"x"],[1,1],[-1,2],[-1,3],"bad"],
+  trail:["GONE","REQ-001","SYS-GENERATOR","REQ-001"],lanes:["plans","moon"],fields:["Part of","Affects"],tones:["failed","weird"],
+  findings:"yes",query:7,category:"Moon"},index);
+assert.deepEqual(parsed,{intent:{focus:"REQ-122",depth:1,pages:new Map([[-1,2]])},trail:["REQ-001"],
+  filter:{lanes:new Set(["plans"]),fields:new Set(["Affects"]),tones:new Set(["failed"]),findings:false,query:"",category:""}});
+""",
+            uat_rows(),
+        )
+
+    def test_focus_layout_of_five_thousand_rows_stays_fast(self):
+        self.run_js(
+            r"""
+const rows=uat.filter(row=>row.Type);
+const requirements=uat.filter(row=>!row.Type);
+for(let copy=0;rows.length<5000;copy++){
+  const rename=id=>/^(PILOT-)?REQ/.test(id)?`${id}-${copy}`:id;
+  for(const row of requirements){
+    rows.push({...row,ID:rename(row.ID),"Derived from":traceIds(row["Derived from"]).map(rename).join("; ")});
+  }
+}
+const index=build(rows),none={systems:null,unallocated:false};
+assert.ok(index.records.size>=5000);
+for(const [focus,depth] of [["SRC-BASELINE",1],["SRC-BASELINE",3],["REQ-121-7",3],["TP-UNIT",2]]){
+  const times=[];
+  for(let run=0;run<7;run++){
+    const started=performance.now();
+    const hood=neighbourhood(index,{focus,depth,pages:new Map(),selected:null},mapNoFilter,none,()=>5);
+    layoutHood(hood,new Map(),{w:1200,h:700});
+    times.push(performance.now()-started);
+  }
+  times.sort((a,b)=>a-b);
+  assert.ok(times[3]<10,`${focus} depth ${depth}: median ${times[3].toFixed(1)} ms`);
+  console.log(`${focus} depth ${depth}: median ${times[3].toFixed(2)} ms`);
+}
+""",
+            uat_rows(),
+        )
 
 
 if __name__ == "__main__":
