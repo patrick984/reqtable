@@ -1,6 +1,7 @@
 """Offline traceability model and report controls for opted-in CSVs."""
 
 from .glossary import GLOSSARY_COLUMNS, GLOSSARY_MODEL_JS, GLOSSARY_UI_JS
+from .trace_graph import GRAPH_MODEL_JS
 from .values import VALUE_COLUMNS, VALUE_MODEL_JS
 
 TRACE_COLUMNS = (
@@ -36,6 +37,16 @@ const traceFields={
   "Verified by": {from:["Requirement"],to:["Test"]},
   "Test plan": {from:["Test"],to:["Test plan"],single:true},
   "Affects": {from:["Change request"],to:["Requirement","System","Need","Source","Term","Value","Field","Test","Test plan"]}
+};
+const traceLinkLabels={
+  "Part of":["Parent system","Move to…"],
+  "Allocated to":["Applies to","Allocate to…"],
+  "Owner":["Owner","Set owner…"],
+  "Derived from":["Parent requirements","Link parent requirement…"],
+  "Source refs":["Needs and sources","Link need or source…"],
+  "Verified by":["Verified by","Link test…"],
+  "Test plan":["Test plan","Set test plan…"],
+  "Affects":["Affects","Link affected record…"],
 };
 function traceType(row){
   const value=String(row.Type??"").trim();
@@ -336,6 +347,7 @@ function workspaceControls({view,develop,systemScope,modes,matrix,system,glossar
   return shown;
 }
 """
+    + GRAPH_MODEL_JS
 )
 
 TRACE_UI_JS = (
@@ -407,16 +419,6 @@ const trace=(()=>{
       summary:count=>`${count} value ${count===1?"record":"records"}`},
   };
   const glossaryPopover=createGlossaryPopover(id=>navigate(id));
-  const labels={
-    "Part of":["Parent system","Move to…"],
-    "Allocated to":["Applies to","Allocate to…"],
-    "Owner":["Owner","Set owner…"],
-    "Derived from":["Parent requirements","Link parent requirement…"],
-    "Source refs":["Needs and sources","Link need or source…"],
-    "Verified by":["Verified by","Link test…"],
-    "Test plan":["Test plan","Set test plan…"],
-    "Affects":["Affects","Link affected record…"],
-  };
   const removedSince=id=>data.controls&&Object.hasOwn(data.controls.records,id)?data.controls.records[id].baseline:null;
   let index,indexVersion=null,view="requirements",glossaryKind="terms",system="",unallocated=false,descendants=true;
   const syncIndex=()=>{
@@ -786,7 +788,7 @@ const trace=(()=>{
     for(const [field,rule] of Object.entries(traceFields)){
       const ids=[...new Set(traceIds(row[field]))];
       if(!rule.from.includes(type)&&!ids.length)continue;
-      const [heading,action]=field==="Source refs"&&type==="Term"?["Sources","Link source…"]:labels[field];
+      const [heading,action]=field==="Source refs"&&type==="Term"?["Sources","Link source…"]:traceLinkLabels[field];
       const targets=ids.map(targetId=>{
         const target=index.records.get(targetId);
         const remove=writable()? ` <button type="button" class="trace-remove" data-trace-remove="${escapeHtml(field)}"
@@ -1008,7 +1010,7 @@ const trace=(()=>{
     const checked=field==="Allocated to"?new Set(traceIds(index.records.get(id).row[field])):null;
     linkEdit={id,field,checked};
     $("#trace-picker-title").textContent=field==="Source refs"&&index.records.get(id).type==="Term"
-      ?"Link source":labels[field][1].replace("…","");
+      ?"Link source":traceLinkLabels[field][1].replace("…","");
     $("#trace-query").value="";
     $("#trace-picker-apply").hidden=!checked;
     showCandidates();
