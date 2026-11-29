@@ -4,6 +4,7 @@ from .glossary import GLOSSARY_COLUMNS, GLOSSARY_MODEL_JS, GLOSSARY_UI_JS
 from .trace_graph import (
     GRAPH_CONTROLS,
     GRAPH_CSS,
+    GRAPH_HELP,
     GRAPH_HTML,
     GRAPH_MODEL_JS,
     GRAPH_UI_JS,
@@ -467,6 +468,7 @@ const trace=(()=>{
     writable,
     editLink,
     addChild:id=>editRecord("Requirement",{parent:id}),
+    scopeTo:id=>{if(canNavigate())changeScope(id);},
     caption,
   });
   const viewModes=new Map();
@@ -1147,7 +1149,12 @@ const trace=(()=>{
     clone.querySelector("#trace-gates").replaceChildren();
     clone.querySelector("#trace-matrix").hidden=true;
     clone.querySelector("#trace-map").hidden=true;
-    for(const part of clone.querySelectorAll("#trace-map-layers,#trace-map-highlight"))part.replaceChildren();
+    clone.querySelector("#trace-map .map-menu").hidden=true;
+    clone.querySelector("#trace-map .map-world").removeAttribute("style");
+    for(const end of clone.querySelectorAll("#trace-map .map-end"))end.hidden=true;
+    for(const part of clone.querySelectorAll("#trace-map .map-trail,#trace-map .map-status,#trace-map .map-head-labels,#trace-map .map-edges,#trace-map .map-labels,#trace-map .map-cards,#trace-map .map-empty,#trace-map .map-menu,#trace-map-category,#trace-map-layers,#trace-map-highlight")){
+      part.replaceChildren();
+    }
     clone.querySelector("#trace-matrix-table").replaceChildren();
     clone.querySelector("#open-trace").setAttribute("aria-expanded","false");
     clone.querySelector("#trace-selected-links").setAttribute("aria-expanded","false");
@@ -1458,6 +1465,8 @@ const trace=(()=>{
 })();
 """
 )
+
+TRACE_HELP = GRAPH_HELP
 
 TRACE_MENU = '<button id="open-trace" aria-expanded="false" aria-controls="trace-panel" aria-label="Links and trace findings">Links</button>'
 
