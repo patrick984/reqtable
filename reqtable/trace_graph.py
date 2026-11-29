@@ -402,8 +402,10 @@ function createTraceMap(root,host){
       +`<button type="button" data-crumb="${escapeHtml(id)}"${id===intent.focus?` aria-current="location"`:""} title="${escapeHtml(host.caption(record(id)))}">${escapeHtml(id)}</button>`).join("");
     let text="";
     if(hood){
-      const count=side=>hood.columns.filter(column=>Math.sign(column.column)===side).reduce((sum,column)=>sum+column.entries.length,0);
-      text=`${count(-1)} upstream and ${count(1)} downstream of ${hood.focus}.`;
+      const sum=(side,size)=>hood.columns.filter(column=>Math.sign(column.column)===side).reduce((total,column)=>total+size(column),0);
+      const linked=side=>sum(side,column=>column.entries.length+column.hidden),shown=side=>sum(side,column=>column.entries.length);
+      const hidden=linked(-1)+linked(1)-shown(-1)-shown(1);
+      text=`${linked(-1)} upstream and ${linked(1)} downstream of ${hood.focus}${hidden?`, ${shown(-1)+shown(1)} shown`:""}.`;
     }
     if(status.textContent!==text)status.textContent=text;
     for(const [side,button] of Object.entries(ends)){
@@ -716,7 +718,7 @@ GRAPH_CONTROLS = """
     <input type="search" id="trace-map-query" placeholder="Find on map" aria-label="Find on the trace map">
   </span>"""
 
-GRAPH_HELP = """<h3>Trace map</h3><table class="shortcut-table"><tbody><tr><th><kbd>Arrow keys</kbd></th><td>Select the next record in the column, or the nearest one in the next column</td></tr><tr><th><kbd>Enter</kbd> or double-click</th><td>Focus the map on the selected record</td></tr><tr><th><kbd>Space</kbd> or click</th><td>Select a record and show its full text</td></tr><tr><th><kbd>Escape</kbd></th><td>Close the action menu, then select the focus again</td></tr><tr><th><kbd>Shift</kbd>+<kbd>F10</kbd></th><td>Open the selected record's actions</td></tr><tr><th><kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd></th><td>Zoom in, zoom out, fit the map</td></tr><tr><th><kbd>/</kbd></th><td>Find on map. Enter focuses the first match.</td></tr></tbody></table>"""
+GRAPH_HELP = """<section><h3>Trace map</h3><table class="shortcut-table"><tbody><tr><th><kbd>Arrow keys</kbd></th><td>Select the next record in the column, or the nearest one in the next column</td></tr><tr><th><kbd>Enter</kbd> or double-click</th><td>Focus the map on the selected record</td></tr><tr><th><kbd>Space</kbd> or click</th><td>Select a record and show its full text</td></tr><tr><th><kbd>Escape</kbd></th><td>Close the action menu, then select the focus again</td></tr><tr><th><kbd>Shift</kbd>+<kbd>F10</kbd></th><td>Open the selected record's actions</td></tr><tr><th><kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd></th><td>Zoom in, zoom out, fit the map</td></tr><tr><th><kbd>/</kbd></th><td>Find on map. Enter focuses the first match.</td></tr></tbody></table></section>"""
 
 GRAPH_HTML = """
 <section id="trace-map" aria-label="Trace map" hidden>
