@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Literal, Mapping, Sequence
 
 from .signoff import DECISIONS
+from .starter import DEFAULT_PREFIX, PARTS
 
 FieldKind = Literal[
     "open",
@@ -61,7 +62,7 @@ class Workflow:
     """One task card. `fixed` argv is always emitted. `outcomes` give exit codes a plain label, and a code other than 0
     answers the question rather than failing. `table` names the tab-separated columns of stdout, and `recorded` says what
     permanent record a successful run leaves behind; such a run is never added to a workflow by itself, because running
-    the script again would record it again."""
+    the script again would record it again. `never_replaces` marks a task whose command refuses a file name that is taken."""
 
     id: str
     title: str
@@ -73,6 +74,7 @@ class Workflow:
     outcomes: tuple[tuple[int, str], ...] = ()
     table: tuple[str, ...] = ()
     recorded: str = ""
+    never_replaces: bool = False
 
     @property
     def records(self) -> bool:
@@ -289,6 +291,45 @@ USER = Field(
 GATE_TAIL = (TRACEABILITY, ENCODING, DELIMITER)
 
 WORKFLOWS: tuple[Workflow, ...] = (
+    Workflow(
+        "new_document",
+        "Start a new requirements document",
+        "Write a starter CSV with example requirements that show the format, ready to edit.",
+        (
+            Field(
+                "output",
+                "Save the document as",
+                "save",
+                "--new-document",
+                "Where the new CSV file goes. The name must end in .csv, and it must not be a file that already exists.",
+                required=True,
+                extensions=(".csv",),
+                default="requirements.csv",
+            ),
+            Field(
+                "id_prefix",
+                "ID prefix",
+                "text",
+                "--id-prefix",
+                "Each requirement gets an ID such as REQ-001. Letters, digits, hyphens and underscores, starting with a letter.",
+                default=DEFAULT_PREFIX,
+            ),
+            *(
+                Field(
+                    part.dest,
+                    part.label,
+                    "flag",
+                    part.flag,
+                    part.help,
+                    choices=YES,
+                    default="on",
+                )
+                for part in PARTS
+            ),
+        ),
+        group=MAKE,
+        never_replaces=True,
+    ),
     Workflow(
         "report",
         "Make a report from a spreadsheet",

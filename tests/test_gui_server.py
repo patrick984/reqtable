@@ -119,6 +119,18 @@ class RunTests(ServerTestCase):
         self.post("/api/run", job)
         self.assertEqual(self.post("/api/command", job)[1]["replaces"], ["out.html"])
 
+    def test_a_task_that_never_replaces_says_the_name_is_taken_instead(self) -> None:
+        job = {"workflow": "new_document", "values": {"output": "new.csv"}}
+        self.assertEqual(self.post("/api/command", job)[1]["taken"], [])
+        self.post("/api/run", job)
+        _, command = self.post("/api/command", job)
+        self.assertEqual((command["taken"], command["replaces"]), (["new.csv"], []))
+        _, result = self.post("/api/run", job)
+        self.assertEqual(result["exit_code"], 4)
+        self.assertIn("already exists", result["stderr"])
+        report = {"workflow": "report", "values": self.VALUES}
+        self.assertEqual(self.post("/api/command", report)[1]["taken"], [])
+
     def test_a_failed_run_returns_the_cli_error(self) -> None:
         status, result = self.post(
             "/api/run",
@@ -175,7 +187,7 @@ class LookupTests(ServerTestCase):
             [w["id"] for w in result["workflows"] if w["group"] == "Excel workbooks"],
             ["list_tables", "to_csv", "mapping"],
         )  # type: ignore[index]
-        self.assertEqual(ids[:2], ["report", "develop"])
+        self.assertEqual(ids[:3], ["new_document", "report", "develop"])
         self.assertEqual(result["workdir"], str(self.root))
         sign_off = next(w for w in result["workflows"] if w["id"] == "sign_off")  # type: ignore[union-attr]
         self.assertEqual(sign_off["table_inputs"], ["input"])
@@ -183,7 +195,11 @@ class LookupTests(ServerTestCase):
             [page["id"] for page in sign_off["pages"]], ["files", "gate", "options"]
         )
         self.assertEqual(result["next"]["report"][0]["workflow"], "comments")  # type: ignore[index]
-        self.assertEqual(result["journeys"][0]["steps"][0]["workflow"], "report")  # type: ignore[index]
+        self.assertEqual([j["id"] for j in result["journeys"]][:2], ["start", "share"])  # type: ignore[index]
+        self.assertEqual(result["journeys"][1]["steps"][0]["workflow"], "report")  # type: ignore[index]
+        self.assertEqual(
+            result["next"]["new_document"][0]["preset"], [["traceability", "on"]]
+        )  # type: ignore[index]
 
     def test_browse_lists_folders_first_and_filters_files_by_extension(self) -> None:
         (self.root / "sub").mkdir()

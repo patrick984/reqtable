@@ -21,12 +21,14 @@ class WizardPage:
 
 @dataclass(frozen=True)
 class NextStep:
-    """A task that usually follows another. `carry` pairs a field of the finished task with the field of this task it fills."""
+    """A task that usually follows another. `carry` pairs a field of the finished task with the field of this task it fills.
+    `preset` pairs a field of this task with the value it starts on, for what the finished task's file needs."""
 
     workflow: str
     label: str
     why: str
     carry: tuple[tuple[str, str], ...] = ()
+    preset: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -131,6 +133,15 @@ def _same(*names: str) -> tuple[tuple[str, str], ...]:
 SOURCE = ("input", "table", "sheet", "header_row", "id_column", "config")
 
 NEXT: Mapping[str, tuple[NextStep, ...]] = {
+    "new_document": (
+        NextStep(
+            "develop",
+            "Edit it in a Develop report",
+            "To add, edit and delete requirements in the browser",
+            (("output", "input"),),
+            (("traceability", "on"),),
+        ),
+    ),
     "report": (
         NextStep(
             "comments",
@@ -244,6 +255,21 @@ NEXT: Mapping[str, tuple[NextStep, ...]] = {
 }
 
 JOURNEYS: tuple[Journey, ...] = (
+    Journey(
+        "start",
+        "Start a new requirements document",
+        "Write a starter CSV that shows the format, then open it in a Develop report and make it yours.",
+        (
+            JourneyStep(
+                "new_document",
+                "Choose a file name, an ID prefix and which example parts you want.",
+            ),
+            JourneyStep(
+                "develop",
+                "Open the new file in a Develop report and edit it.",
+            ),
+        ),
+    ),
     Journey(
         "share",
         "Share requirements for review",
