@@ -3,7 +3,6 @@
 GRAPH_MODEL_JS = r"""
 const mapLanes={Need:"origins",Source:"origins",Requirement:"requirements",Test:"tests","Test plan":"plans","Change request":"changes"};
 const mapLaneLabels={origins:"Sources & needs",requirements:"Requirements",tests:"Tests",plans:"Test plans",changes:"Change requests"};
-// Where a field's target sits relative to its source. The membership fields place records in bands instead of drawing lines.
 const mapFields={"Derived from":"up","Source refs":"up","Verified by":"down","Test plan":"down","Affects":"down"};
 const mapMembershipFields=["Part of","Allocated to","Owner"];
 const mapStatusColumns={Requirement:"Compliance",Test:"Result","Change request":"Change status"};
@@ -176,7 +175,6 @@ function mapAtlas(index){
   return mapAtlasCache.get(index);
 }
 const mapNoFilter={lanes:new Set(),fields:new Set(),tones:new Set(),findings:false,query:""};
-// Lanes switched off hide records; every other filter only dims, so nothing on the map moves.
 function mapVisibility(index,atlas,filter,scope){
   const query=filter.query.trim().toLocaleLowerCase(),visibility=new Map();
   const scoped=!!scope.systems||scope.unallocated;
@@ -218,7 +216,6 @@ function cellSummaries(atlas,visibility){
   }
   return summaries;
 }
-// One counted bundle per pair of cells, oriented left to right, for the overview.
 function mapBundles(atlas,filter,visibility){
   const bundles=new Map();
   for(const edge of atlas.edges){
@@ -232,7 +229,6 @@ function mapBundles(atlas,filter,visibility){
   }
   return [...bundles.values()];
 }
-// The drawn set is derived from intent every time, so a deleted or filtered record can never linger on the map.
 function disclose(atlas,disclosure,filter,visibility,limit=mapMetrics.drawn){
   const drawn=new Set(),skipped=new Set();
   const usable=link=>!filter.fields.has(link.field)&&visibility.get(link.id)!=="hidden";
