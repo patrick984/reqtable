@@ -1,7 +1,13 @@
 """Offline traceability model and report controls for opted-in CSVs."""
 
 from .glossary import GLOSSARY_COLUMNS, GLOSSARY_MODEL_JS, GLOSSARY_UI_JS
-from .trace_graph import GRAPH_MODEL_JS
+from .trace_graph import (
+    GRAPH_CONTROLS,
+    GRAPH_CSS,
+    GRAPH_HTML,
+    GRAPH_MODEL_JS,
+    GRAPH_UI_JS,
+)
 from .values import VALUE_COLUMNS, VALUE_MODEL_JS
 
 TRACE_COLUMNS = (
@@ -335,7 +341,7 @@ function parseTraceLocation(hash){
 const workspaceAddActions={requirements:"trace-view-add",sources:"trace-source-actions",tests:"trace-test-actions",
   changes:"trace-change-actions",glossary:{terms:"trace-term-add",values:"trace-value-add"}};
 const workspaceControlIds=["trace-scope","trace-descendants","trace-glossary-kind","trace-view-mode",
-  "trace-view-add","trace-term-add","trace-value-add","trace-source-actions","trace-test-actions","trace-change-actions","trace-selected-links"];
+  "trace-view-add","trace-term-add","trace-value-add","trace-source-actions","trace-test-actions","trace-change-actions","trace-map-filters","trace-selected-links"];
 function workspaceControls({view,develop,systemScope,modes,matrix,system,glossaryKind}){
   const shown=[];
   if(systemScope&&view!=="gates")shown.push("trace-scope",...system?["trace-descendants"]:[]);
@@ -343,6 +349,7 @@ function workspaceControls({view,develop,systemScope,modes,matrix,system,glossar
   if(modes)shown.push("trace-view-mode");
   const add=workspaceAddActions[view];
   if(develop&&add)shown.push(typeof add==="string"?add:add[glossaryKind]);
+  if(view==="map")shown.push("trace-map-filters");
   if(view!=="systems"&&view!=="gates"&&!matrix)shown.push("trace-selected-links");
   return shown;
 }
@@ -352,6 +359,7 @@ function workspaceControls({view,develop,systemScope,modes,matrix,system,glossar
 
 TRACE_UI_JS = (
     GLOSSARY_UI_JS
+    + GRAPH_UI_JS
     + r"""
 const trace=(()=>{
   const panel=$("#trace-panel"),detail=$("#trace-record"),tree=$("#trace-tree");
@@ -359,6 +367,7 @@ const trace=(()=>{
   const viewBar=$("#trace-views"),systemSelect=$("#trace-system"),status=$("#trace-status");
   const wrap=$(".table-wrap"),systemsPage=$("#trace-systems"),matrixPage=$("#trace-matrix"),modeBar=$("#trace-view-mode");
   const selectedLinks=$("#trace-selected-links"),gatesPage=$("#trace-gates"),gatesList=$("#trace-gates-list"),gatesSystem=$("#trace-gates-system");
+  const mapPage=$("#trace-map");
   const gates=data.gates??[];
   let gateEvaluations=[];
   const requirementsDefaults=new Set([
@@ -441,7 +450,25 @@ const trace=(()=>{
     [...container.querySelectorAll(`[${attribute}]`)].find(button=>button.getAttribute(attribute)===value)?.focus();
   };
 
-  const usesScope=()=>view==="requirements"||!!listViews[view]?.systemScope;
+  const usesScope=()=>view==="requirements"||view==="map"||!!listViews[view]?.systemScope;
+  // Systems and the trace map show records on their own page, so the grid's reveal rules do not apply there.
+  const ownPage=()=>view==="systems"||view==="map";
+  let mapView=null,mapSelected=null;
+  const map=()=>mapView??=createTraceMap(mapPage,{
+    index:syncIndex,
+    selected:()=>selected,
+    select:id=>{mapSelected=id;syncSelection(id);},
+    openLinks:id=>{mapSelected=id;openPanel(id);},
+    showInGrid:id=>navigate(id,homeView(index.records.get(id)?.type)),
+    step:(change,id)=>{if(canNavigate())step(change,id);},
+    save:saveHistory,
+    render,
+    scope:()=>({systems:system?scope:null,unallocated,key:`${system}\t${descendants}\t${unallocated}`}),
+    writable,
+    editLink,
+    addChild:id=>editRecord("Requirement",{parent:id}),
+    caption,
+  });
   const viewModes=new Map();
   const viewMode=()=>{const modes=listViews[view]?.modes;return modes?viewModes.get(view)??Object.keys(modes)[0]:"";};
   const matrixShown=()=>viewMode()==="matrix";
@@ -567,11 +594,12 @@ const trace=(()=>{
   function selectView(next){
     if(view===next||!canNavigate())return;
     close();
-    step(()=>switchView(next));
+    const carry=next==="map"&&mapLanes[index.records.get(selected)?.type]?selected:"";
+    step(()=>{switchView(next);if(carry)focusRecord(carry);},carry);
   }
   function matches(row){
     if(view==="all")return true;
-    if(view==="systems")return false;
+    if(ownPage())return false;
     const record=index.records.get(row.id);
     const type=record?.type||(row.cells.Type?.old?.trim()||"Requirement");
     if(view==="glossary")return glossaryKinds[glossaryKind].types.includes(type);
@@ -606,6 +634,7 @@ const trace=(()=>{
       if(unallocated)result.push(["Unallocated requirements",()=>{unallocated=false;}]);
     }
     if(revealed)result.push([`Revealed record: ${revealed}`,()=>{revealed=null;}]);
+    if(view==="map"&&mapView)result.push(...mapView.filters());
     return result;
   }
   function reset(){system="";unallocated=false;revealed=null;pending=null;}
@@ -634,11 +663,12 @@ const trace=(()=>{
     for(const button of viewBar.querySelectorAll("[data-trace-view]")){
       button.setAttribute("aria-pressed",String(button.dataset.traceView===view));
     }
-    const inSystems=view==="systems",inGates=view==="gates",inPage=inSystems||inGates;
+    const inSystems=view==="systems",inGates=view==="gates",inMap=view==="map",inPage=inSystems||inGates||inMap;
     const inMatrix=matrixShown();
     wrap.hidden=inPage||inMatrix;
     systemsPage.hidden=!inSystems;
     gatesPage.hidden=!inGates;
+    mapPage.hidden=!inMap;
     matrixPage.hidden=!inMatrix;
     for(const button of modeBar.querySelectorAll("[data-view-mode]")){
       button.setAttribute("aria-pressed",String(button.dataset.viewMode===viewMode()));
@@ -668,6 +698,8 @@ const trace=(()=>{
     }
     if(inSystems)renderTree();
     if(inGates)renderGates();
+    if(inMap)map().show();
+    else mapView?.hide();
   }
   function renderGates(){
     const headers=data.source.new.headers;
@@ -810,28 +842,31 @@ const trace=(()=>{
     }
     const origin=row.Origin?.trim()||(traceIds(row["Source refs"]).length||traceIds(row["Derived from"]).length?"":"No origin recorded");
     const notes=[row.Requirement,row.Definition,row.Reference,type==="Requirement"?origin:"",row.Rationale].filter(Boolean);
-    detail.innerHTML=reveal+`<h3 tabindex="-1">${escapeHtml(caption(record))}</h3><p class="meta">${escapeHtml(type)}</p>`
+    const onMap=mapLanes[type]?`<button type="button" data-trace-map="${escapeHtml(id)}">Show on trace map</button>`:"";
+    detail.innerHTML=reveal+`<h3 tabindex="-1">${escapeHtml(caption(record))}</h3><p class="meta">${escapeHtml(type)}</p>${onMap}`
       +notes.map(note=>`<p class="trace-note">${escapeHtml(note)}</p>`).join("")+sections.join("");
   }
   function syncSelection(id,force=false){
     if(view==="systems")id=selectedSystem;
+    else if(view==="map")id=mapSelected;
     if(id===selected&&!force)return;
     selected=id;
-    if(ready&&!guard&&!force&&id&&id!==recordId){recordId=id;writeHistory(false);}
+    if(ready&&!guard&&!force&&id&&id!==recordId&&view!=="map"){recordId=id;writeHistory(false);}
     selectedLinks.disabled=!index.records.has(id);
     selectedLinks.title=selectedLinks.disabled?"Select a current record to see its links":`Links and trace findings for ${id}`;
     selectedLinks.setAttribute("aria-label",selectedLinks.disabled?"Links and trace findings":`Links and trace findings for ${id}`);
     pending=null;
     renderDetail();
   }
-  function viewForType(type){
+  function viewForType(type){return view==="map"&&mapLanes[type]?"map":homeView(type);}
+  function homeView(type){
     if(type==="System")return "systems";
     if(type==="Term"||type==="Value"||type==="Field")return "glossary";
     if(type==="Requirement")return listViews[view]?.systemScope?view:"requirements";
     return Object.keys(listViews).find(name=>listViews[name].types.includes(type))??"all";
   }
   const recordView=id=>viewForType(index.records.get(id)?.type);
-  const linksTarget=()=>view==="systems"?selectedSystem:view==="gates"||matrixShown()?null:selectedRequirementId();
+  const linksTarget=()=>view==="systems"?selectedSystem:view==="map"?mapSelected:view==="gates"||matrixShown()?null:selectedRequirementId();
   function openPanel(id){
     closeReview();
     closeQuality();
@@ -861,14 +896,18 @@ const trace=(()=>{
       }
       selectedSystem=id;
       renderTree();
+    }else if(view==="map"){
+      mapSelected=id;
+      map().focus(id);
+      if(!guard)writeHistory(false);
     }else focusRequirement(id,data.meta.idColumn);
     syncSelection(id,true);
-    (detail.querySelector("h3")??$("#trace-title")).focus({preventScroll:true});
+    if(view==="map"&&panel.hidden)map().focusNode();
+    else (detail.querySelector("h3")??$("#trace-title")).focus({preventScroll:true});
   }
-  function navigate(id){
+  function navigate(id,destination=recordView(id)){
     if(!canNavigate())return;
-    const destination=recordView(id);
-    if(destination===view&&!visible(id)&&view!=="systems"){
+    if(destination===view&&!visible(id)&&!ownPage()){
       pending=id;
       renderDetail();
       $("#trace-reveal").focus();
@@ -876,7 +915,7 @@ const trace=(()=>{
     }
     step(()=>{
       switchView(destination,null,kindOf(id));
-      if(view!=="systems"&&!visible(id)){revealed=id;render();}
+      if(!ownPage()&&!visible(id)){revealed=id;render();}
       focusRecord(id);
     },id);
   }
@@ -885,7 +924,13 @@ const trace=(()=>{
   const paintBack=()=>{$("#trace-back").hidden=!(histIndex>0);};
   function place(){
     const modes=listViews[view]?.modes,mode=viewMode();
-    return {view,kind:glossaryKind,mode:modes&&mode!==Object.keys(modes)[0]?mode:"",system,unallocated,descendants,record:recordId};
+    return {view,kind:glossaryKind,mode:modes&&mode!==Object.keys(modes)[0]?mode:"",system,unallocated,descendants,
+      record:view==="map"&&mapView?mapView.place().focus??"":recordId,map:view==="map"&&mapView?mapView.place():null};
+  }
+  // Map expansions and filters change the place without changing the address, so they rewrite the current entry.
+  function saveHistory(){
+    if(!ready||guard)return;
+    try{history.replaceState({reqtable:true,index:histIndex,place:place()},"",location.href);}catch{}
   }
   function writeHistory(push){
     if(!ready)return;
@@ -914,10 +959,11 @@ const trace=(()=>{
       descendants=target.descendants;
       const modes=listViews[next]?.modes;
       if(modes)viewModes.set(next,target.mode in modes?target.mode:Object.keys(modes)[0]);
+      if(next==="map")map().apply(target.map);
       if(!switchView(next,null,target.kind))render();
       recordId=index.records.has(target.record)?target.record:"";
       if(recordId){
-        if(view!=="systems"&&!visible(recordId)){revealed=recordId;render();}
+        if(!ownPage()&&!visible(recordId)){revealed=recordId;render();}
         focusRecord(recordId);
       }
     }finally{guard=false;}
@@ -1100,6 +1146,11 @@ const trace=(()=>{
     clone.querySelector("#trace-gates").hidden=true;
     clone.querySelector("#trace-gates").replaceChildren();
     clone.querySelector("#trace-matrix").hidden=true;
+    clone.querySelector("#trace-map").hidden=true;
+    clone.querySelector("#trace-map .map-menu").hidden=true;
+    for(const part of clone.querySelectorAll("#trace-map .map-world>g,#trace-map .map-ruler,#trace-map .map-chips,#trace-map .map-menu,#trace-map .map-status,#trace-map-layers,#trace-map-highlight")){
+      part.replaceChildren();
+    }
     clone.querySelector("#trace-matrix-table").replaceChildren();
     clone.querySelector("#open-trace").setAttribute("aria-expanded","false");
     clone.querySelector("#trace-selected-links").setAttribute("aria-expanded","false");
@@ -1216,9 +1267,10 @@ const trace=(()=>{
   panel.addEventListener("click",event=>{
     const button=event.target.closest("button");
     if(!button)return;
-    const {traceJump,tracePick,traceRemove,traceTarget}=button.dataset;
+    const {traceJump,tracePick,traceRemove,traceTarget,traceMap}=button.dataset;
     const record=index.records.get(selected);
     if(traceJump!==undefined)navigate(traceJump);
+    else if(traceMap&&canNavigate())step(()=>{switchView("map");focusRecord(traceMap);},traceMap);
     else if(tracePick)editLink(tracePick);
     else if(traceRemove&&record)updateLink(record,traceRemove,traceIds(record.row[traceRemove])
       .filter(id=>id!==traceTarget).join("; "));
@@ -1315,7 +1367,7 @@ const trace=(()=>{
     const destination=viewForType(type);
     if(type==="System")selectedSystem=id;
     if(!switchView(destination,null,type==="Value"?"values":"terms"))render();
-    if(view!=="systems"&&!visible(id)){revealed=id;render();}
+    if(!ownPage()&&!visible(id)){revealed=id;render();}
     focusRecord(id);
     if(panel.hidden&&view==="systems")focusControl(tree,"data-trace-system",id);
   });
@@ -1369,14 +1421,15 @@ const trace=(()=>{
       return record&&listViews[view]?.cells?.[column]?.(record)||null;
     },
     paintStrip,
-    revealed:id=>view!=="systems"&&id===revealed,
-    scoped:()=>view==="systems"||view==="glossary"||!!listViews[view]||(view==="requirements"&&(!!system||unallocated))||!!revealed,
+    revealed:id=>!ownPage()&&id===revealed,
+    scoped:()=>ownPage()||view==="glossary"||!!listViews[view]||(view==="requirements"&&(!!system||unallocated))||!!revealed,
     rowOrderIds:()=>view==="requirements"?state.currentRows.filter(row=>traceType(row)==="Requirement").map(rowId):null,
     entry:()=>view==="requirements"||view==="all",
     pageView:()=>view==="systems"||view==="gates",
     recordNoun:()=>view==="requirements"?"requirements":view==="all"?"records":view==="changes"?"change requests":"records",
     gridSummary:count=>{
       if(view==="systems")return `${index.systems.length} systems`;
+      if(view==="map")return map().summary();
       if(listViews[view])return listViews[view].summary(count);
       if(view==="glossary")return glossaryKinds[glossaryKind].summary(count);
       if(view==="all")return `${count} of ${data.rows.length} records`;
@@ -1398,7 +1451,7 @@ const trace=(()=>{
     isRequirement:row=>traceType(row)==="Requirement",
     allocate:row=>{if(view==="requirements"&&system)row["Allocated to"]=system;},
     reveal:(id,column)=>{
-      const destination=recordView(id);
+      const destination=homeView(index.records.get(id)?.type);
       if(view!=="all"&&(view!==destination||(destination==="glossary"&&glossaryKind!==kindOf(id))))
         switchView(destination==="systems"?"all":destination,null,kindOf(id));
       if(view==="systems"||(column&&!columnAvailable(column)))switchView("all");
@@ -1411,7 +1464,8 @@ const trace=(()=>{
 
 TRACE_MENU = '<button id="open-trace" aria-expanded="false" aria-controls="trace-panel" aria-label="Links and trace findings">Links</button>'
 
-TRACE_WORKSPACE = """
+TRACE_WORKSPACE = (
+    """
 <section id="trace-workspace" aria-label="Traceability workspace">
   <nav id="trace-views" aria-label="Record views">
     <div role="group" aria-label="Define">
@@ -1426,6 +1480,7 @@ TRACE_WORKSPACE = """
       <button type="button" data-trace-view="changes" aria-pressed="false">Change requests</button>
     </div>
     <div role="group" aria-label="Reference">
+      <button type="button" data-trace-view="map" aria-pressed="false">Trace map</button>
       <button type="button" data-trace-view="glossary" aria-pressed="false">Glossary</button>
       <button type="button" data-trace-view="all" aria-pressed="false">All fields</button>
     </div>
@@ -1457,14 +1512,20 @@ TRACE_WORKSPACE = """
   <span id="trace-change-actions" hidden>
     <button id="trace-change-add" type="button">Add change request…</button>
   </span>
+"""
+    + GRAPH_CONTROLS
+    + """
   <button id="trace-selected-links" type="button" aria-controls="trace-panel" aria-expanded="false" disabled>Links</button>
   </div>
   <p id="trace-status" class="meta" role="status"></p>
   <p id="trace-verification-summary" class="meta" hidden></p>
 </section>
 """
+)
 
-TRACE_SYSTEMS = """
+TRACE_SYSTEMS = (
+    GRAPH_HTML
+    + """
 <section id="trace-matrix" aria-label="Verification cross-reference matrix" hidden>
   <div class="trace-matrix-actions">
     <button type="button" id="trace-matrix-print">Print…</button>
@@ -1498,6 +1559,7 @@ TRACE_SYSTEMS = """
   </div>
 </section>
 """
+)
 
 TRACE_HTML = """
 <aside id="trace-panel" class="review-panel" hidden aria-labelledby="trace-title">
@@ -1549,7 +1611,8 @@ TRACE_HTML = """
 </dialog>
 """
 
-TRACE_CSS = """
+TRACE_CSS = (
+    """
 #trace-workspace {display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:5px 12px;background:var(--panel);border-bottom:1px solid var(--line);flex:none}
 #trace-views,#trace-scope,#trace-glossary-kind,#trace-view-mode,.trace-actions {display:flex;flex-wrap:wrap;align-items:center;gap:5px}
 #trace-views button[aria-pressed="true"],#trace-glossary-kind button[aria-pressed="true"],#trace-view-mode button[aria-pressed="true"],#trace-tree button[aria-pressed="true"] {background:var(--selected);border-color:var(--accent)}
@@ -1670,3 +1733,5 @@ TRACE_CSS = """
 }
 @media print {#trace-workspace,#trace-panel,.trace-row-marker,.trace-marker,#trace-system-edit,#trace-system-add,.trace-actions {display:none}}
 """
+    + GRAPH_CSS
+)

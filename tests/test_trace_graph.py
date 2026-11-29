@@ -290,6 +290,13 @@ assert.deepEqual(["overview","compact","card"],[0.2,0.5,1].map(detailFor));
             uat_rows(),
         )
 
+    def test_map_view_shows_scope_map_filters_and_links(self):
+        self.run_js(r"""
+const bar=options=>workspaceControls({view:"map",develop:true,systemScope:true,modes:false,matrix:false,system:"",glossaryKind:"terms",...options});
+assert.deepEqual(bar({}),["trace-scope","trace-map-filters","trace-selected-links"]);
+assert.deepEqual(bar({system:"SYS"}),["trace-scope","trace-descendants","trace-map-filters","trace-selected-links"]);
+""")
+
     def test_layout_of_five_thousand_rows_stays_fast(self):
         self.run_js(
             r"""
