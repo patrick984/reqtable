@@ -5,7 +5,7 @@ A gate baseline freezes the requirements approved at a review gate such as SRR, 
 Gates come from the `gates` list in the configuration. The default list is SRR, SFR, PDR, DDR, CDR, TRR, SVR, FCA and PCA, and a project's own list replaces it. Each gate sets:
 
 - `scope`: `table` for the whole table, or `system` for one system and its subsystems, chosen with `--system` when the baseline is created.
-- `includes`: the record types the baseline covers, by default `Requirement` and `System`. TRR also includes `Test` and `Test plan`.
+- `includes`: the record types the baseline covers, by default `Requirement` and `System`. TRR also includes `Test`, `Test plan` and `Verification activity`. In a system-scoped baseline, a test plan or verification activity is in scope when a test in scope cites it. A test cites an activity by ID or Name in a column whose Field has `Values from: Verification activity`.
 - `captures_status`: whether status columns (`baselines.status_columns`, by default Compliance and Result) are part of the baseline. Only SVR, FCA and PCA capture them.
 
 Create, list and compare baselines from the CLI:

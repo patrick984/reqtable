@@ -63,7 +63,8 @@ class ConfigTests(unittest.TestCase):
         by_id = {g.id: g for g in gates}
         self.assertEqual(by_id["DDR"].scope, "system")
         self.assertEqual(
-            by_id["TRR"].includes, ("Requirement", "System", "Test", "Test plan")
+            by_id["TRR"].includes,
+            ("Requirement", "System", "Test", "Test plan", "Verification activity"),
         )
         self.assertEqual(
             [g.id for g in gates if g.captures_status], ["SVR", "FCA", "PCA"]

@@ -199,7 +199,13 @@ PRESET_GATES = [
             _no_findings("trr"),
             _change_control("trr"),
         ],
-        includes=["Requirement", "System", "Test", "Test plan"],
+        includes=[
+            "Requirement",
+            "System",
+            "Test",
+            "Test plan",
+            "Verification activity",
+        ],
     ),
     _preset_gate(
         "SVR",

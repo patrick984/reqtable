@@ -1,5 +1,5 @@
 {
- "description": "Shared baseline scope cases. Python (hash content) and the report's JavaScript (comparison) must both select exactly 'expected', in table order. Type blank means Requirement. Link cells are semicolon-separated IDs.",
+ "description": "Shared baseline scope cases. Python (hash content) and the report's JavaScript (comparison) must both select exactly 'expected', in table order. Type blank means Requirement. Link cells are semicolon-separated IDs. A test cites a Verification activity by ID or Name in any column whose Field has Values from: Verification activity.",
  "id_column": "ID",
  "rows": [
   {
@@ -9,7 +9,9 @@
    "Part of": "",
    "Allocated to": "",
    "Verified by": "",
-   "Test plan": ""
+   "Test plan": "",
+   "Values from": "",
+   "Verification Activity": ""
   },
   {
    "ID": "SYS-B",
@@ -18,7 +20,9 @@
    "Part of": "SYS-A",
    "Allocated to": "",
    "Verified by": "",
-   "Test plan": ""
+   "Test plan": "",
+   "Values from": "",
+   "Verification Activity": ""
   },
   {
    "ID": "SYS-C",
@@ -27,7 +31,9 @@
    "Part of": "SYS-B",
    "Allocated to": "",
    "Verified by": "",
-   "Test plan": ""
+   "Test plan": "",
+   "Values from": "",
+   "Verification Activity": ""
   },
   {
    "ID": "SYS-D",
@@ -36,7 +42,9 @@
    "Part of": "SYS-A",
    "Allocated to": "",
    "Verified by": "",
-   "Test plan": ""
+   "Test plan": "",
+   "Values from": "",
+   "Verification Activity": ""
   },
   {
    "ID": "R1",
@@ -45,7 +53,9 @@
    "Part of": "",
    "Allocated to": "SYS-C",
    "Verified by": "T1",
-   "Test plan": ""
+   "Test plan": "",
+   "Values from": "",
+   "Verification Activity": ""
   },
   {
    "ID": "R2",
@@ -54,7 +64,9 @@
    "Part of": "",
    "Allocated to": "SYS-D",
    "Verified by": "T2",
-   "Test plan": ""
+   "Test plan": "",
+   "Values from": "",
+   "Verification Activity": ""
   },
   {
    "ID": "R3",
@@ -63,7 +75,9 @@
    "Part of": "",
    "Allocated to": "SYS-B; SYS-D",
    "Verified by": "",
-   "Test plan": ""
+   "Test plan": "",
+   "Values from": "",
+   "Verification Activity": ""
   },
   {
    "ID": "R4",
@@ -72,7 +86,9 @@
    "Part of": "",
    "Allocated to": "",
    "Verified by": "",
-   "Test plan": ""
+   "Test plan": "",
+   "Values from": "",
+   "Verification Activity": ""
   },
   {
    "ID": "T1",
@@ -81,7 +97,9 @@
    "Part of": "",
    "Allocated to": "",
    "Verified by": "",
-   "Test plan": "P1"
+   "Test plan": "P1",
+   "Values from": "",
+   "Verification Activity": "A1"
   },
   {
    "ID": "T2",
@@ -90,7 +108,9 @@
    "Part of": "",
    "Allocated to": "",
    "Verified by": "",
-   "Test plan": "P2"
+   "Test plan": "P2",
+   "Values from": "",
+   "Verification Activity": "Field trial"
   },
   {
    "ID": "P1",
@@ -99,7 +119,9 @@
    "Part of": "",
    "Allocated to": "",
    "Verified by": "",
-   "Test plan": ""
+   "Test plan": "",
+   "Values from": "",
+   "Verification Activity": ""
   },
   {
    "ID": "P2",
@@ -108,7 +130,9 @@
    "Part of": "",
    "Allocated to": "",
    "Verified by": "",
-   "Test plan": ""
+   "Test plan": "",
+   "Values from": "",
+   "Verification Activity": ""
   },
   {
    "ID": "TERM1",
@@ -117,7 +141,53 @@
    "Part of": "",
    "Allocated to": "",
    "Verified by": "",
-   "Test plan": ""
+   "Test plan": "",
+   "Values from": "",
+   "Verification Activity": ""
+  },
+  {
+   "ID": "F-ACT",
+   "Type": "Field",
+   "Name": "Verification Activity",
+   "Part of": "",
+   "Allocated to": "",
+   "Verified by": "",
+   "Test plan": "",
+   "Values from": "Verification activity",
+   "Verification Activity": ""
+  },
+  {
+   "ID": "A1",
+   "Type": "Verification activity",
+   "Name": "Bench run",
+   "Part of": "",
+   "Allocated to": "",
+   "Verified by": "",
+   "Test plan": "",
+   "Values from": "",
+   "Verification Activity": ""
+  },
+  {
+   "ID": "A2",
+   "Type": "Verification activity",
+   "Name": "Field trial",
+   "Part of": "",
+   "Allocated to": "",
+   "Verified by": "",
+   "Test plan": "",
+   "Values from": "",
+   "Verification Activity": ""
+  },
+  {
+   "ID": "A3",
+   "Type": "Verification activity",
+   "Name": "Spare",
+   "Part of": "",
+   "Allocated to": "",
+   "Verified by": "",
+   "Test plan": "",
+   "Values from": "",
+   "Verification Activity": ""
   }
  ],
  "cases": [
@@ -195,6 +265,62 @@
    "expected": [
     "R2",
     "R3"
+   ]
+  },
+  {
+   "system": "SYS-B",
+   "includes": [
+    "Requirement",
+    "System",
+    "Test",
+    "Test plan",
+    "Verification activity"
+   ],
+   "expected": [
+    "SYS-B",
+    "SYS-C",
+    "R1",
+    "R3",
+    "T1",
+    "P1",
+    "A1"
+   ]
+  },
+  {
+   "system": "SYS-D",
+   "includes": [
+    "Requirement",
+    "System",
+    "Test",
+    "Verification activity"
+   ],
+   "expected": [
+    "SYS-D",
+    "R2",
+    "R3",
+    "T2",
+    "A2"
+   ]
+  },
+  {
+   "system": null,
+   "includes": [
+    "Requirement",
+    "System",
+    "Verification activity"
+   ],
+   "expected": [
+    "SYS-A",
+    "SYS-B",
+    "SYS-C",
+    "SYS-D",
+    "R1",
+    "R2",
+    "R3",
+    "R4",
+    "A1",
+    "A2",
+    "A3"
    ]
   }
  ]
