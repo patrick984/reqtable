@@ -762,7 +762,7 @@ class RegistryMatchesParserTests(unittest.TestCase):
 
     def test_every_field_has_plain_language_text(self) -> None:
         for workflow in WORKFLOWS:
-            self.assertTrue(workflow.when.startswith("Use this "), workflow.id)
+            self.assertTrue(workflow.summary.endswith("."), workflow.id)
             for field in workflow.fields:
                 self.assertTrue(
                     field.label and field.help.endswith("."),

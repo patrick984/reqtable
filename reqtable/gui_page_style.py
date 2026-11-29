@@ -37,7 +37,7 @@ h3.group { margin: 18px 0 8px; font-size: 12px; text-transform: uppercase; lette
 .jobs { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
 a.tile { display: block; padding: 14px 16px; color: var(--text); text-decoration: none; }
 a.tile:hover { border-color: var(--accent); }
-a.tile .when { display: block; color: var(--muted); font-size: 13px; margin-top: 4px; }
+a.tile .summary { display: block; color: var(--muted); font-size: 13px; margin-top: 4px; }
 a.tile.job { background: var(--accent-soft); border-color: transparent; }
 a.tile.job:hover { border-color: var(--accent); }
 a.tile.job .sum { display: block; color: var(--muted); font-size: 13px; margin: 4px 0 8px; }
