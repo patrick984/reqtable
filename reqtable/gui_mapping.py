@@ -533,8 +533,9 @@ def build_source(draft: SourceDraft, id_column: str) -> dict[str, Any]:
     }
 
 
-def build_mapping(form: Mapping[str, Any]) -> dict[str, Any]:
-    """The JSON configuration a form describes, validated the way the importer validates it."""
+def build_mapping(form: Mapping[str, Any], workbook: str = "") -> dict[str, Any]:
+    """The JSON configuration a form describes, validated the way the importer validates it. A report made from the
+    mapping gets the workbook's name as its title, unless the form already carries a title."""
     if not isinstance(form, Mapping) or not isinstance(form.get("sources"), list):
         raise BadRequest("expected {sources: [...]}")
     id_column = _text(form.get("id_column"), "id_column") or ID_COLUMN
@@ -552,6 +553,7 @@ def build_mapping(form: Mapping[str, Any]) -> dict[str, Any]:
     mapping = {
         "id_column": id_column,
         "traceability": True,
+        **({"title": Path(workbook).stem} if Path(workbook).stem else {}),
         **{
             k: v
             for k, v in extra.items()
