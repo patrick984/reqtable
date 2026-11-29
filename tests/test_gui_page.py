@@ -237,6 +237,37 @@ class AutoTitleTests(unittest.TestCase):
 
 
 @unittest.skipUnless(NODE, "node is not installed")
+class MappedWorkbookTests(unittest.TestCase):
+    SETUP = (
+        "const fields = [{ name: 'input', kind: 'open', required: true }, { name: 'config', kind: 'open' },"
+        " { name: 'table', kind: 'table', xlsx_only: true }, { name: 'sheet', kind: 'sheet', xlsx_only: true },"
+        " { name: 'header_row', kind: 'number', xlsx_only: true, requires: 'sheet' }, { name: 'id_column', kind: 'column' }];"
+        "const w = { id: 'report', table_inputs: ['input'], fields, pages: [] };"
+        "const page = { fields: fields.map((f) => f.name) };"
+        "state.current = 'report'; state.workflows = [w];"
+        "state.values = { report: { input: 'a.xlsx', sheet: '' } };"
+        "state.lookups = freshLookups(); state.lookups.tablesLoaded = true;"
+        "state.lookups.tables = [{ name: 'A', sheet: 'S' }, { name: 'B', sheet: 'S' }];"
+    )
+
+    def seen(self, setup: str = "") -> object:
+        return evaluate(
+            "[fields.map((f) => fieldHidden(f)), formBlocker(w, page)]",
+            self.SETUP + setup,
+        )
+
+    def test_without_a_mapping_two_tables_make_the_user_choose(self) -> None:
+        hidden, blocker = self.seen()
+        self.assertEqual(hidden, [False, False, False, False, True, False])
+        self.assertEqual(blocker, "Choose the table or sheet to read")
+
+    def test_a_mapping_hides_the_table_choices_and_does_not_block_next(self) -> None:
+        hidden, blocker = self.seen("state.lookups.configMaps = true;")
+        self.assertEqual(hidden, [False, False, True, True, True, False])
+        self.assertEqual(blocker, "")
+
+
+@unittest.skipUnless(NODE, "node is not installed")
 class NextTaskTests(unittest.TestCase):
     def test_the_next_task_starts_from_its_defaults_and_what_ran(self) -> None:
         setup = (

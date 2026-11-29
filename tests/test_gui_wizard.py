@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from reqtable.gui import WORKFLOWS, WORKFLOWS_BY_ID, workflow_named
+from reqtable.gui import WORKFLOWS, WORKFLOWS_BY_ID, table_inputs, workflow_named
 from reqtable.gui_wizard import JOURNEYS, NEXT, wizard_pages
 
 FORM_WORKFLOWS = [w for w in WORKFLOWS if w.panel == "form"]
@@ -50,6 +50,22 @@ class WizardPageTests(unittest.TestCase):
         self.assertEqual(field_page("diff", "new"), "files")
         self.assertEqual(field_page("comments", "report"), "files")
         self.assertEqual(field_page("import_decisions", "package"), "files")
+
+    def test_table_tasks_ask_for_a_mapping_or_settings_file_before_the_table(
+        self,
+    ) -> None:
+        for task in ("report", "develop", "diff", "to_csv"):
+            workflow = workflow_named(task)
+            names = list(wizard_pages(workflow)[0].fields)
+            config = next(f for f in workflow.fields if f.name == "config")
+            self.assertEqual(config.label, "Mapping or settings file", task)
+            self.assertFalse(config.advanced, task)
+            self.assertEqual(names.index("config") + 1, names.index("table"), task)
+            sources = [f.name for f in table_inputs(workflow)]
+            self.assertEqual(names[: len(sources)], sources, task)
+        for task in ("check_gate", "create_baseline", "verify_baseline"):
+            config = next(f for f in workflow_named(task).fields if f.name == "config")
+            self.assertEqual(config.label, "Settings file", task)
 
     def test_output_and_report_options_follow_on_an_options_page(self) -> None:
         self.assertEqual(page_ids("report"), ["files", "options"])

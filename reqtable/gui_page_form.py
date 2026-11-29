@@ -101,9 +101,11 @@ function buildField(f) {
   return row;
 }
 
+const TABLE_CHOICES = ["table", "sheet", "header_row"];
+
 function fieldHidden(f) {
   const values = state.values[state.current] || {};
-  return (f.xlsx_only && !workbookPath()) || (!!f.requires && !values[f.requires]) || (f.kind === "system" && !systemNeeded());
+  return (TABLE_CHOICES.includes(f.name) && tableState().kind === "config") || (f.xlsx_only && !workbookPath()) || (!!f.requires && !values[f.requires]) || (f.kind === "system" && !systemNeeded());
 }
 
 function syncVisibility() {
@@ -224,8 +226,9 @@ async function lookupTables() {
     const data = await api("/api/tables?" + query);
     if (id !== state.current || seq !== tablesSeq) return;
     L.tables = data.tables; L.sheets = data.sheets; L.tablesError = data.error || ""; L.tablesLoaded = !data.error; L.configMaps = data.config_maps_workbook;
+    if (L.configMaps) for (const name of TABLE_CHOICES) state.values[id][name] = "";
   } catch (e) { if (seq !== tablesSeq) return; L.tablesError = e.message; L.tables = []; L.sheets = []; L.tablesLoaded = false; L.configMaps = false; }
-  renderTableChoices(); renderColumns(); lookupColumns();
+  syncVisibility(); renderTableChoices(); renderColumns(); lookupColumns();
 }
 
 let columnsSeq = 0;

@@ -186,6 +186,14 @@ HEADER_ROW = Field(
     requires="sheet",
 )
 WHICH_BLOCK = (TABLE, SHEET, HEADER_ROW, ID_COLUMN)
+# A mapping from the import task names the tables, so this sits before the table choices and replaces them.
+MAPPED_CONFIG = replace(
+    CONFIG,
+    label="Mapping or settings file",
+    advanced=False,
+    help="A mapping saved by the import task picks the tables and columns, and other saved settings apply too.",
+)
+READ_BLOCK = (MAPPED_CONFIG, *WHICH_BLOCK)
 DOCUMENT_MODE = Field(
     "document_mode",
     "What is the report for?",
@@ -230,7 +238,7 @@ def _html_output(name: str, help: str) -> Field:
 def _report_fields(*, mode: bool) -> tuple[Field, ...]:
     return (
         _source("input", "Spreadsheet to read", None, "A CSV or Excel (.xlsx) file."),
-        *WHICH_BLOCK,
+        *READ_BLOCK,
         _html_output(
             "requirements-report.html",
             "Where the finished report goes. It is one self-contained file you can email.",
@@ -247,7 +255,6 @@ def _report_fields(*, mode: bool) -> tuple[Field, ...]:
             advanced=True,
         ),
         BASELINES,
-        CONFIG,
         ENCODING,
         DELIMITER,
     )
@@ -306,7 +313,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
             _source(
                 "new", "Newer version", "--new", "The file with the latest changes."
             ),
-            *WHICH_BLOCK,
+            *READ_BLOCK,
             _html_output("requirements-diff.html", "Where the comparison report goes."),
             DOCUMENT_MODE,
             Field(
@@ -334,7 +341,6 @@ WORKFLOWS: tuple[Workflow, ...] = (
             TITLE,
             TRACEABILITY,
             BASELINES,
-            CONFIG,
             ENCODING,
             DELIMITER,
         ),
@@ -437,7 +443,7 @@ WORKFLOWS: tuple[Workflow, ...] = (
                 required=True,
                 extensions=(".xlsx",),
             ),
-            *WHICH_BLOCK,
+            *READ_BLOCK,
             Field(
                 "output",
                 "Save the CSV as",
@@ -448,7 +454,6 @@ WORKFLOWS: tuple[Workflow, ...] = (
                 extensions=(".csv",),
                 default="workbook-table.csv",
             ),
-            CONFIG,
             DELIMITER,
         ),
         group=EXCEL,
