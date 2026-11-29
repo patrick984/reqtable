@@ -175,14 +175,15 @@ function checkTestActivities(records,values,issue){
   const columns=[...values].filter(([,rule])=>rule.source===activityType);
   if(!columns.length||![...records.values()].some(record=>record.type===activityType))return;
   const levels=values.get("Verification Level"),quote=names=>names.map(name=>`“${name}”`).join(", ");
+  const levelsOf=cell=>levels?definedValues(levels,cell).filter(name=>levels.values.has(name)):[];
   for(const record of records.values()){
     if(record.type!=="Test")continue;
-    const own=levels?definedValues(levels,record.row["Verification Level"]):[],reported=new Set();
+    const own=levelsOf(record.row["Verification Level"]),reported=new Set();
     for(const [field,rule] of columns){
       const ids=definedValues(rule,record.row[field]);
       if(!ids.length)issue(record.id,field,"Choose the verification activity this test belongs to.");
       for(const id of own.length?ids:[]){
-        const theirs=levels&&rule.ids.has(id)?definedValues(levels,rule.ids.get(id).row["Verification Level"]):[];
+        const theirs=rule.ids.has(id)?levelsOf(rule.ids.get(id).row["Verification Level"]):[];
         const message=`${record.id} is at ${quote(own)}, but its activity ${id} is at ${quote(theirs)}.`;
         if(theirs.length&&!theirs.some(level=>own.includes(level))&&!reported.has(message)){
           reported.add(message);

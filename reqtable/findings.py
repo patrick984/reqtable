@@ -225,17 +225,18 @@ def check_test_activities(
         return
     levels = values.get("Verification Level")
 
+    def levels_of(cell: str | None) -> list[str]:
+        if not levels:
+            return []
+        return [name for name in defined_values(levels, cell) if name in levels.values]
+
     def quote(names: Iterable[str]) -> str:
         return ", ".join(f"“{name}”" for name in names)
 
     for record in records.values():
         if record.type != "Test":
             continue
-        own = (
-            defined_values(levels, record.row.get("Verification Level"))
-            if levels
-            else []
-        )
+        own = levels_of(record.row.get("Verification Level"))
         reported: set[str] = set()
         for field_name, rule in columns:
             ids = defined_values(rule, record.row.get(field_name))
@@ -246,12 +247,8 @@ def check_test_activities(
                     "Choose the verification activity this test belongs to.",
                 )
             for activity_id in ids if own else []:
-                activity = rule.ids.get(activity_id)
-                theirs = (
-                    defined_values(levels, activity.row.get("Verification Level"))
-                    if levels and activity
-                    else []
-                )
+                found = rule.ids.get(activity_id)
+                theirs = levels_of(found.row.get("Verification Level")) if found else []
                 message = f"{record.id} is at {quote(own)}, but its activity {activity_id} is at {quote(theirs)}."
                 if theirs and not set(theirs) & set(own) and message not in reported:
                     reported.add(message)
