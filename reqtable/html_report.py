@@ -8,6 +8,12 @@ from .quality import QUALITY_JS
 from .theme import BASE, DIALOG, DIALOG_JS, TOKENS
 from .glossary import GLOSSARY_CSS, GLOSSARY_HTML
 from .drafts import DRAFTS_CSS, DRAFTS_HTML, DRAFTS_JS
+from .bulk_links import (
+    BULK_LINKS_CSS,
+    BULK_LINKS_HTML,
+    BULK_LINKS_MODEL_JS,
+    BULK_LINKS_UI_JS,
+)
 from .columns import COLUMN_MODEL_JS, COLUMN_UI_JS
 from .comparison import COMPARISON_JS
 from .gate_checks import GATE_CHECKS_JS
@@ -102,7 +108,7 @@ CSS = (
 .compact-row-ids .row-with-grip{padding:4px 6px 8px}
 .compact-row-ids .row-grip{position:static;display:block;width:20px;margin:0 auto 3px;line-height:16px;text-align:center}
 .moving-column .sort-button{cursor:grabbing}.heading-cell.drop-before{box-shadow:inset 3px 0 0 var(--accent)}.heading-cell.drop-after{box-shadow:inset -3px 0 0 var(--accent)}
-[data-grid-cell].range-selected:not(.selected-cell){background:var(--selected)}
+[data-grid-cell].picked-row:not(.selected-cell),[data-grid-cell].range-selected:not(.selected-cell){background:var(--selected)}
 table.selecting{user-select:none;-webkit-user-select:none}
 [data-grid-cell].whole-row-selected:not(.selected-cell){box-shadow:inset 0 -2px var(--accent)}
 #row-drag-preview{position:fixed;z-index:85;pointer-events:none;width:max-content;max-width:min(280px,calc(100vw - 16px));padding:6px 10px;background:var(--panel);color:var(--text);border:1px solid var(--accent);border-radius:6px;box-shadow:var(--shadow);opacity:.88;overflow-wrap:anywhere}
@@ -264,11 +270,11 @@ function commentCard(c,actions=""){const stamp=displayTimestamp(c.modified||c.cr
 function dataCell(row,column,ri,ci,{canDrag,focus,bounds,wholeRows,firstColumn}){
   const isId=column.name===data.meta.idColumn,tag=isId?"th":"td";
   const grip=isId&&row.id&&developMode();
-  const focused=focus.row===ri&&focus.column===ci;
+  const focused=focus.row===ri&&focus.column===ci,picked=row.id!==""&&pickedRows.has(row.id);
   const ranged=!!bounds&&ri>=bounds.top&&ri<=bounds.bottom&&ci>=bounds.left&&ci<=bounds.right;
-  const classes=[isId&&row.id&&"row-id",grip&&"row-with-grip",focused&&"selected-cell",ranged&&"range-selected",ranged&&wholeRows&&"whole-row-selected"].filter(Boolean).join(" ");
+  const classes=[isId&&row.id&&"row-id",grip&&"row-with-grip",focused&&"selected-cell",ranged&&"range-selected",ranged&&wholeRows&&"whole-row-selected",picked&&"picked-row"].filter(Boolean).join(" ");
   const attributes=(isId?' scope="row" role="rowheader"':' role="gridcell"')+(classes?` class="${classes}"`:"")
-    +` aria-colindex="${firstColumn+ci}" aria-selected="${focused||ranged}"`;
+    +` aria-colindex="${firstColumn+ci}" aria-selected="${focused||ranged||picked}"`;
   const marker=isId?trace?.rowMarker(row.id)??"":"";
   return `<${tag}${attributes} tabindex="${focused?0:-1}" data-grid-cell data-row-index="${ri}" data-column-index="${ci}" data-column="${escapeHtml(column.name)}">${grip?rowGrip(canDrag):""}${renderCell(row,column)}${marker}</${tag}>`;
 }
@@ -283,6 +289,31 @@ function canDragRows(){
 }
 function renderHead(){const cols=visibleColumns();headRow.innerHTML=statusHead()+cols.map((c,i)=>`<th scope="col" role="columnheader" aria-colindex="${firstDataColumn()+i}" class="heading-cell" data-header-column="${escapeHtml(c.name)}"><button class="sort-button" data-sort="${escapeHtml(c.name)}">${escapeHtml(c.label)} <span aria-hidden="true">${state.sort&&state.sort.column===c.name?(state.sort.direction===1?'▲':'▼'):''}</span></button><span class="resize-handle" data-resize="${escapeHtml(c.name)}" role="separator" aria-orientation="vertical" aria-label="Resize ${escapeHtml(c.label)} column" title="Drag to resize; double-click to auto-size"></span></th>`).join("");filterRow.innerHTML=statusFilterHead()+cols.map((c,i)=>{const value=state.filters.get(c.name)||'',selected=state.valueFilters.get(c.name),active=value||selected?.size;return `<th role="gridcell" aria-colindex="${firstDataColumn()+i}"><label class="sr-only" for="filter-${escapeHtml(c.name)}">Filter ${escapeHtml(c.label)}</label><div class="filter-control"><input id="filter-${escapeHtml(c.name)}" data-filter="${escapeHtml(c.name)}" value="${escapeHtml(value)}" placeholder="${selected?.size?`${selected.size} selected`:'Filter…'}"><button class="clear-filter" data-clear-filter="${escapeHtml(c.name)}" aria-label="Clear ${escapeHtml(c.label)} filter" ${active?'':'hidden'}>×</button></div></th>`;}).join("");}
 let rangeSelection=null;
+// Rows picked one at a time. A range and picked rows never exist together.
+const pickedRows=new Set();
+function clearPickedRows(){
+  if(!pickedRows.size)return;
+  pickedRows.clear();
+  for(const cell of tableBody.querySelectorAll(".picked-row")){cell.classList.remove("picked-row");syncAriaSelected(cell);}
+}
+function selectedRowIds(){
+  const current=byId(state.currentRows);
+  const {top,bottom}=selectionBounds();
+  return (pickedRows.size?grid.display.filter(row=>pickedRows.has(row.id)):grid.display.slice(top,bottom+1))
+    .map(row=>row.id).filter(id=>current.has(id));
+}
+function togglePickedRow(id){
+  if(!pickedRows.size&&rangeSelection?.wholeRows)for(const picked of selectedRowIds())pickedRows.add(picked);
+  rangeSelection=null;
+  if(!pickedRows.delete(id))pickedRows.add(id);
+  paintSelection();
+  for(const row of tableBody.querySelectorAll("tr[data-row-id]")){
+    for(const cell of row.querySelectorAll("[data-grid-cell]")){
+      cell.classList.toggle("picked-row",pickedRows.has(row.dataset.rowId));
+      syncAriaSelected(cell);
+    }
+  }
+}
 function selectionBounds(){
   const {anchor,extent,wholeRows}=rangeSelection??{anchor:state.focus,extent:state.focus,wholeRows:false};
   return {
@@ -305,7 +336,7 @@ function paintRange(range,on){
   }
 }
 function syncAriaSelected(cell){
-  cell.setAttribute("aria-selected",cell.classList.contains("selected-cell")||cell.classList.contains("range-selected"));
+  cell.setAttribute("aria-selected",["selected-cell","range-selected","picked-row"].some(name=>cell.classList.contains(name)));
 }
 function paintSelection(){
   if(paintedRange)paintRange(paintedRange,false);
@@ -313,6 +344,7 @@ function paintSelection(){
   if(paintedRange)paintRange(paintedRange,true);
 }
 function extendSelection(position){
+  clearPickedRows();
   rangeSelection={anchor:rangeSelection?.anchor??{...state.focus},
     extent:{...position},
     wholeRows:rangeSelection?.wholeRows??false};
@@ -436,7 +468,7 @@ function safeJson(value){return JSON.stringify(value).replace(/</g,"\\u003c").re
 function downloadBlob(blob,filename){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function showHelp(){closeHeaderPopups();closeQuick();if(typeof help.showModal==="function")help.showModal();else help.setAttribute("open","");}$("#show-help").addEventListener("click",showHelp);$("#close-help").addEventListener("click",()=>help.close());
 
-function focusGridCell(row,column,keepRange=false){if(!keepRange)rangeSelection=null;if(!grid.display.length)return;row=Math.max(0,Math.min(grid.display.length-1,row));column=Math.max(0,Math.min(visibleColumns().length-1,column));revealRow(row);const cell=cellElement(row,column);if(cell){state.focus={row,column};setRovingFocus();cell.focus({preventScroll:true});ensureCellVisible(cell);}}function restoreSelectedCell(){requestAnimationFrame(()=>focusGridCell(state.focus.row,state.focus.column));}function focusSelectedFilter(){const column=visibleColumns()[state.focus.column],input=column&&[...document.querySelectorAll("[data-filter]")].find(x=>x.dataset.filter===column.name);if(input){input.focus();input.select();}}function enterTableFromFilter(input){const column=visibleColumns().findIndex(c=>c.name===input.dataset.filter);clearTimeout(filterTimer);closeValueFilter();renderBodyOnly();requestAnimationFrame(()=>focusGridCell(0,Math.max(0,column)));}
+function focusGridCell(row,column,keepRange=false){if(!keepRange){rangeSelection=null;clearPickedRows();}if(!grid.display.length)return;row=Math.max(0,Math.min(grid.display.length-1,row));column=Math.max(0,Math.min(visibleColumns().length-1,column));revealRow(row);const cell=cellElement(row,column);if(cell){state.focus={row,column};setRovingFocus();cell.focus({preventScroll:true});ensureCellVisible(cell);}}function restoreSelectedCell(){requestAnimationFrame(()=>focusGridCell(state.focus.row,state.focus.column));}function focusSelectedFilter(){const column=visibleColumns()[state.focus.column],input=column&&[...document.querySelectorAll("[data-filter]")].find(x=>x.dataset.filter===column.name);if(input){input.focus();input.select();}}function enterTableFromFilter(input){const column=visibleColumns().findIndex(c=>c.name===input.dataset.filter);clearTimeout(filterTimer);closeValueFilter();renderBodyOnly();requestAnimationFrame(()=>focusGridCell(0,Math.max(0,column)));}
 const arrowSteps={
   ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]
 };
@@ -866,7 +898,7 @@ function renderLayout(){
   useLayoutHeights([state.view,status,trace?.viewKey()??"",...columns.map((column,i)=>`${column.name}:${Math.round(widths[i])}`)].join("\u0000"));
   positionCellEditor();
 }
-function renderBody(){trace?.refresh();scanQuality();const activeFilters=renderActiveFilters();if(!cellDrag)rangeSelection=null;const rows=sortedRows(),cols=visibleColumns();grid.filteredEmpty=filteredToEmpty(activeFilters,rows.length,data.rows.length);grid.canDrag=canDragRows();grid.display=developMode()&&(!trace||trace.entry())?[...rows,{id:"",status:"unchanged",cells:Object.fromEntries(data.columns.map(c=>[c.name,{old:null,new:""}]))}]:rows;indexComments();drawRows();resultCount.textContent=trace?.gridSummary(rows.length)??`${cols.length} of ${data.columns.length} columns · ${rows.length} of ${data.rows.length} requirements`;$("#comments-only-rows").setAttribute("aria-pressed",String(state.commentsOnly));setRovingFocus();trace?.syncSelection(selectedRequirementId(),true);trace?.paintStrip();renderQualityPanel();positionCellEditor();}
+function renderBody(){trace?.refresh();scanQuality();const activeFilters=renderActiveFilters();if(!cellDrag){rangeSelection=null;pickedRows.clear();}const rows=sortedRows(),cols=visibleColumns();grid.filteredEmpty=filteredToEmpty(activeFilters,rows.length,data.rows.length);grid.canDrag=canDragRows();grid.display=developMode()&&(!trace||trace.entry())?[...rows,{id:"",status:"unchanged",cells:Object.fromEntries(data.columns.map(c=>[c.name,{old:null,new:""}]))}]:rows;indexComments();drawRows();resultCount.textContent=trace?.gridSummary(rows.length)??`${cols.length} of ${data.columns.length} columns · ${rows.length} of ${data.rows.length} requirements`;$("#comments-only-rows").setAttribute("aria-pressed",String(state.commentsOnly));setRovingFocus();trace?.syncSelection(selectedRequirementId(),true);trace?.paintStrip();renderQualityPanel();positionCellEditor();}
 const tableWrap=$(".table-wrap");
 tableWrap.tabIndex=-1;
 function windowed(){return !grid.printing&&grid.display.length>WINDOW_THRESHOLD;}
@@ -1704,11 +1736,12 @@ function openTableContext(cell,x,y){
   closeHeaderPopups();
   closeQuick();
   closeValueFilter();
-  focusGridCell(+cell.dataset.rowIndex,+cell.dataset.columnIndex);
+  const inside=selectedRowIds().includes(cell.parentElement.dataset.rowId)&&(pickedRows.size||rangeSelection);
+  focusGridCell(+cell.dataset.rowIndex,+cell.dataset.columnIndex,inside);
   const index=state.currentRows.findIndex(row=>rowId(row)===selectedRequirementId());
   const actions=[];
   if(index>=0){
-    if(trace)actions.push("trace-selected-links");
+    if(trace){syncBulkLinks();actions.push("trace-selected-links","set-links");}
     actions.push("add-above","add-below");
     if(index>0)actions.push("move-up");
     if(index<state.currentRows.length-1)actions.push("move-down");
@@ -2054,6 +2087,13 @@ tableBody.addEventListener("click",event=>{
       extendSelection(cellPosition(cell));
       return;
     }
+    const isRow=cell.dataset.column===data.meta.idColumn&&cell.parentElement.dataset.rowId;
+    if(isRow&&(event.ctrlKey||event.metaKey)){
+      event.stopPropagation();
+      togglePickedRow(cell.parentElement.dataset.rowId);
+      return;
+    }
+    clearPickedRows();
     const position=cellPosition(cell);
     rangeSelection=cell.dataset.column===data.meta.idColumn&&cell.parentElement.dataset.rowId
       ?{anchor:position,extent:position,wholeRows:true}:null;
@@ -2478,7 +2518,7 @@ __DRAFTS_HTML__
 __PACKAGE_HTML__
 <section class="toolbar" aria-label="Table controls">
 <details class="popup-menu"><summary>File</summary><div class="popover"><button id="save-csv" class="develop-only">Save CSV</button><button id="save-as" class="develop-only">Save CSV as…</button><button id="save-copy">Save report copy</button><button id="export-review" class="develop-only">Export for review</button><button id="export-review-changes" class="develop-only">Export changes for review</button><label class="develop-only"><input id="autosave" type="checkbox" checked> Autosave</label></div></details>
-<details id="edit-menu" class="popup-menu develop-only"><summary>Edit</summary><div class="popover"><button id="undo-edit" disabled>Undo <kbd data-shortcut="Mod Z"></kbd></button><button id="redo-edit" disabled>Redo <kbd data-shortcut="Mod Shift Z"></kbd></button><div class="menu-section"><button id="copy-cells" disabled>Copy <kbd data-shortcut="Mod C"></kbd></button><button id="paste-cells" disabled>Paste <kbd data-shortcut="Mod V"></kbd></button><button id="clear-cells" disabled>Clear cells <kbd data-shortcut="Delete" data-vim-shortcut=""></kbd></button><button id="select-column">Select column <kbd data-shortcut="Ctrl Space"></kbd></button></div><div class="menu-section"><button id="add-end">Add requirement…</button><button id="add-above">Add above… <kbd data-shortcut="Mod Shift ↑" data-vim-shortcut="O"></kbd></button><button id="add-below">Add below… <kbd data-shortcut="Mod Shift ↓" data-vim-shortcut="o"></kbd></button><button id="move-up">Move up <kbd data-shortcut="Alt Shift ↑" data-vim-shortcut=""></kbd></button><button id="move-down">Move down <kbd data-shortcut="Alt Shift ↓" data-vim-shortcut=""></kbd></button><button id="rename-requirement">Rename ID…</button><button id="delete-requirement"><span id="delete-record-label">Delete requirement</span> <kbd data-shortcut="Mod Backspace" data-vim-shortcut=""></kbd></button></div><div class="menu-section diff-only"><button id="revert-selected-cell" disabled>Revert selected cell</button><button id="restore-deleted-requirement" disabled>Restore deleted requirement</button></div></div></details>
+<details id="edit-menu" class="popup-menu develop-only"><summary>Edit</summary><div class="popover"><button id="undo-edit" disabled>Undo <kbd data-shortcut="Mod Z"></kbd></button><button id="redo-edit" disabled>Redo <kbd data-shortcut="Mod Shift Z"></kbd></button><div class="menu-section"><button id="copy-cells" disabled>Copy <kbd data-shortcut="Mod C"></kbd></button><button id="paste-cells" disabled>Paste <kbd data-shortcut="Mod V"></kbd></button><button id="clear-cells" disabled>Clear cells <kbd data-shortcut="Delete" data-vim-shortcut=""></kbd></button><button id="select-column">Select column <kbd data-shortcut="Ctrl Space"></kbd></button></div><div class="menu-section"><button id="add-end">Add requirement…</button><button id="add-above">Add above… <kbd data-shortcut="Mod Shift ↑" data-vim-shortcut="O"></kbd></button><button id="add-below">Add below… <kbd data-shortcut="Mod Shift ↓" data-vim-shortcut="o"></kbd></button><button id="move-up">Move up <kbd data-shortcut="Alt Shift ↑" data-vim-shortcut=""></kbd></button><button id="move-down">Move down <kbd data-shortcut="Alt Shift ↓" data-vim-shortcut=""></kbd></button>__BULK_LINKS_BUTTON__<button id="rename-requirement">Rename ID…</button><button id="delete-requirement"><span id="delete-record-label">Delete requirement</span> <kbd data-shortcut="Mod Backspace" data-vim-shortcut=""></kbd></button></div><div class="menu-section diff-only"><button id="revert-selected-cell" disabled>Revert selected cell</button><button id="restore-deleted-requirement" disabled>Restore deleted requirement</button></div></div></details>
 <details class="popup-menu"><summary>View</summary><div class="popover"><div id="compare-menu" class="compare-group" role="group" aria-labelledby="compare-label" hidden><div id="compare-label" class="menu-label">Compare with</div><button id="compare-nothing" data-compare="none">Nothing</button><button id="unsaved-diff" class="develop-only" data-compare="saved">Last save</button><button id="compare-old" data-compare="old" hidden></button><div id="compare-baselines"></div></div><button id="review-comparison" hidden>Show current requirements</button><button id="view-toggle" class="diff-only">Diff view</button><button id="reset-view">Reset view</button><button id="browse-comments" class="comments-only" aria-expanded="false" aria-controls="review-panel">Browse comments</button>__TRACE_MENU__<button id="check-quality" class="develop-only">Check requirement quality</button><button id="open-settings" class="develop-only">Settings…</button></div></details>
 <details id="filter-menu" class="popup-menu"><summary>Filter</summary><div class="popover"><button id="comments-only-rows" class="comments-only" aria-pressed="false">Comments only</button><button id="clear-filters">Clear filters</button><div class="diff-only menu-section"><button id="changes-only">Changes only</button><label><input type="checkbox" data-status="added"> Added</label><label><input type="checkbox" data-status="removed"> Removed</label><label><input type="checkbox" data-status="changed"> Changed</label><label><input type="checkbox" data-status="unchanged"> Unchanged</label></div></div></details>
 <details id="columns-menu" class="popup-menu"><summary>Columns</summary><div class="popover"><div id="column-list"></div><div class="menu-section"><button id="auto-fit-columns">Auto-fit columns</button><button id="show-all-columns">Show all</button><button id="default-columns">Show defaults</button></div><div id="hidden-filter-warning" class="meta"></div></div></details>
@@ -2574,10 +2614,21 @@ def render_report(data: dict[str, Any]) -> str:
         embedded["diffStatus"] = {row["id"]: row["status"] for row in data["rows"]}
     traceability = data["options"].get("traceability", False)
     has_package = bool(data.get("package"))
-    trace_js = TRACE_MODEL_JS + TRACE_UI_JS if traceability else "const trace=null;\n"
+    trace_js = (
+        TRACE_MODEL_JS + TRACE_UI_JS + BULK_LINKS_MODEL_JS + BULK_LINKS_UI_JS
+        if traceability
+        else "const trace=null;\n"
+    )
     return (
         TEMPLATE.replace("__TRACE_MENU__", TRACE_MENU if traceability else "")
-        .replace("__TRACE_HTML__", TRACE_HTML + GLOSSARY_HTML if traceability else "")
+        .replace(
+            "__TRACE_HTML__",
+            TRACE_HTML + GLOSSARY_HTML + BULK_LINKS_HTML if traceability else "",
+        )
+        .replace(
+            "__BULK_LINKS_BUTTON__",
+            '<button id="set-links">Set links…</button>' if traceability else "",
+        )
         .replace("__TRACE_WORKSPACE__", TRACE_WORKSPACE if traceability else "")
         .replace("__TRACE_SYSTEMS__", TRACE_SYSTEMS if traceability else "")
         .replace("__TRACE_HELP__", TRACE_HELP if traceability else "")
@@ -2599,7 +2650,7 @@ def render_report(data: dict[str, Any]) -> str:
             CSS
             + DRAFTS_CSS
             + (PACKAGE_CSS if has_package else "")
-            + (TRACE_CSS + GLOSSARY_CSS if traceability else ""),
+            + (TRACE_CSS + GLOSSARY_CSS + BULK_LINKS_CSS if traceability else ""),
         )
         .replace("__DATA__", _safe_json(embedded))
         .replace(

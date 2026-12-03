@@ -141,6 +141,7 @@ function selectColumn(){
   const last=grid.display.findLastIndex(row=>row.id!=="");
   if(last<0||state.editingCell)return;
   const {column}=state.focus;
+  clearPickedRows();
   rangeSelection={anchor:{row:0,column},extent:{row:last,column},wholeRows:false};
   paintSelection();
 }
