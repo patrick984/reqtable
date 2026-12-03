@@ -6,6 +6,7 @@ from functools import cached_property
 from typing import Any, Callable, Sequence
 
 from .baselines import links, record_type, select_scope
+from .checks import Checks
 from .core import RECORD_TYPES, ConfigError, validate_enforcement
 from .findings import trace_findings
 
@@ -23,6 +24,7 @@ class Table:
     all_rows: list[dict[str, str]]
     id_column: str
     findings: Sequence[Finding]
+    checks: Checks
 
     def rid(self, row: dict[str, str]) -> str:
         return row[self.id_column].strip()
@@ -55,6 +57,7 @@ class Condition:
     validate: Callable[[Any, str], None]
     columns: Callable[[Any], list[str]]
     passes: Callable[[Any, dict[str, Any], dict[str, str], Table], bool]
+    excuses: Callable[[Any, dict[str, str], Checks], bool] = lambda v, row, c: False
 
 
 def _validate_column(value: Any, where: str) -> None:
@@ -86,7 +89,9 @@ def _validate_true(value: Any, where: str) -> None:
 def _filled(
     column: str, check: dict[str, Any], row: dict[str, str], table: Table
 ) -> bool:
-    return bool(row.get(column, "").strip())
+    return bool(row.get(column, "").strip()) and not table.checks.says_not_applicable(
+        row, column
+    )
 
 
 def _in(
@@ -107,12 +112,26 @@ def _linked(
     return any(target in valid for target in links(row.get(column, "")))
 
 
+def _excuses_filled(column: str, row: dict[str, str], checks: Checks) -> bool:
+    return checks.is_advisory(row) or not checks.unanswered(row, column)
+
+
+def _excuses_in(value: dict[str, list[str]], row: dict[str, str], c: Checks) -> bool:
+    ((column, _),) = value.items()
+    blank = not row.get(column, "").strip() or c.says_not_applicable(row, column)
+    return c.is_advisory(row) and (blank or column == "Compliance")
+
+
+def _excuses_linked(column: str, row: dict[str, str], checks: Checks) -> bool:
+    return checks.is_advisory(row)
+
+
 CONDITIONS: dict[str, Condition] = {
     condition.key: condition
     for condition in (
-        Condition("filled", _validate_column, lambda v: [v], _filled),
-        Condition("in", _validate_in, lambda v: list(v), _in),
-        Condition("linked", _validate_column, lambda v: [v], _linked),
+        Condition("filled", _validate_column, lambda v: [v], _filled, _excuses_filled),
+        Condition("in", _validate_in, lambda v: list(v), _in, _excuses_in),
+        Condition("linked", _validate_column, lambda v: [v], _linked, _excuses_linked),
         Condition(
             "no_findings", _validate_true, lambda v: [], lambda v, c, row, t: True
         ),
@@ -244,6 +263,7 @@ def evaluate_check(
     system: str | None,
     findings: Sequence[Finding],
     controls: dict[str, Any] | None = None,
+    checks: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     result: dict[str, Any] = {
         "id": check["id"],
@@ -263,23 +283,28 @@ def evaluate_check(
     scoped = (
         select_scope(rows, id_column, system, RECORD_TYPES) if system else list(rows)
     )
-    table = Table(scoped, list(rows), id_column, findings)
+    table = Table(
+        scoped, list(rows), id_column, findings, Checks(checks, rows, id_column)
+    )
     records = [row for row in scoped if _applies(check, row)]
+    excused: list[str] = []
     if key == "no_findings":
         outcome = _no_findings(records, table)
     elif key == "unchanged_since":
         outcome = _unchanged_since(records, table, controls, system, id_column)
     else:
-        failing = [
-            table.rid(row)
-            for row in records
-            if not condition.passes(check[key], check, row, table)
-        ]
+        failing = []
+        for row in records:
+            if condition.passes(check[key], check, row, table):
+                continue
+            answer = condition.excuses(check[key], row, table.checks)
+            (excused if answer else failing).append(table.rid(row))
         outcome = Outcome(failing, len(records), [])
     return {
         **result,
         "total": outcome.total,
         "failing": outcome.failing,
+        "excused": excused,
         "global": outcome.global_messages,
     }
 
@@ -292,9 +317,12 @@ def evaluate_gate(
     system: str | None,
     findings: Sequence[Finding],
     controls: dict[str, Any] | None = None,
+    check_settings: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     checks = [
-        evaluate_check(check, rows, headers, id_column, system, findings, controls)
+        evaluate_check(
+            check, rows, headers, id_column, system, findings, controls, check_settings
+        )
         for check in gate.get("checks", [])
     ]
     failed = [
@@ -317,10 +345,11 @@ def table_findings(
     headers: Sequence[str],
     id_column: str,
     controls: dict[str, Any] | None = None,
+    checks: dict[str, Any] | None = None,
 ) -> list[Finding]:
     return [
         (f.id, f.field, f.message)
-        for f in trace_findings(list(rows), list(headers), id_column, controls)
+        for f in trace_findings(list(rows), list(headers), id_column, controls, checks)
     ]
 
 
@@ -332,6 +361,8 @@ def format_result(result: dict[str, Any]) -> list[str]:
     ]
     for check in result["checks"]:
         level = f"({check['enforcement']})"
+        excused = check.get("excused")
+        note = f" ({len(excused)} passed as N/A or advice)" if excused else ""
         if check["error"]:
             lines.append(f"  ERROR {level} {check['id']}  {check['error']}")
         elif check["failing"]:
@@ -341,8 +372,8 @@ def format_result(result: dict[str, Any]) -> list[str]:
             more = ", …" if len(check["failing"]) > MAX_LISTED else ""
             lines.append(
                 f"  FAIL {level} {check['id']}  {check['description']}: "
-                f"{len(check['failing'])} of {check['total']} records: {shown}{more}"
+                f"{len(check['failing'])} of {check['total']} records: {shown}{more}{note}"
             )
         else:
-            lines.append(f"  pass {check['id']}  {check['description']}")
+            lines.append(f"  pass {check['id']}  {check['description']}{note}")
     return lines

@@ -1,5 +1,6 @@
 """Offline traceability model and report controls for opted-in CSVs."""
 
+from .checks import CHECKS_JS
 from .glossary import GLOSSARY_COLUMNS, GLOSSARY_MODEL_JS, GLOSSARY_UI_JS
 from .trace_graph import (
     GRAPH_CONTROLS,
@@ -34,6 +35,7 @@ TRACE_COLUMNS = (
 TRACE_MODEL_JS = (
     GLOSSARY_MODEL_JS
     + VALUE_MODEL_JS
+    + CHECKS_JS
     + r"""
 const traceFields={
   "Part of": {from:["System"],to:["System"],single:true},
@@ -131,31 +133,58 @@ function verificationMatrixCsvRows(matrix){
     ...matrix.rows.map(row=>[row.id,row.requirement,...marks(row,"methods",matrix.methods),...marks(row,"levels",matrix.levels),
       row.tests.map(verificationMatrixTest).join("; "),row.compliance])];
 }
-function checkVerification(records,values,issue){
+function verificationCounts(records,values,checks,hasCompliance){
+  const count=test=>records.filter(test).length;
+  const compliance=record=>verificationState(values,"Compliance",record.row.Compliance);
+  const open=record=>!checks.isAdvisory(record.row);
+  const missing=column=>record=>open(record)&&checks.unanswered(record.row,column);
+  const methods=values.get("Verification Method"),advisory=records.length-count(open);
+  const named=record=>methods?definedValues(methods,record.row["Verification Method"]):[];
+  return [
+    ["Method",[...(methods?.values.keys()??[])].map(name=>[name,count(record=>named(record).includes(name))])
+      .concat([["No method",count(missing("Verification Method"))]])],
+    ["Compliance",(hasCompliance?verificationStates.Compliance.states:[])
+      .map(name=>[name,count(record=>compliance(record)===name)]).concat([["No compliance",count(missing("Compliance"))]])],
+    ["Tests",[["No linked tests",count(record=>open(record)&&!(record.outgoing.get("Verified by")??[]).length)]]],
+    ["Advice",advisory?[["Advisory",advisory]]:[]]
+  ].filter(([,items])=>items.length);
+}
+function checkVerification(records,values,checks,issue){
   const state=(record,column)=>verificationState(values,column,record.row[column]);
   const sentence=parts=>parts.length>1?`${parts.slice(0,-1).join(", ")} and ${parts.at(-1)}`:parts[0];
   for(const record of records.values()){
     for(const [column,{appliesTo,plural}] of Object.entries(verificationStates)){
       if(record.type!==appliesTo&&String(record.row[column]??"").trim())issue(record.id,column,`${column} applies to ${plural}.`);
     }
-    if(record.type!=="Requirement"||state(record,"Compliance")!=="Compliant")continue;
+    if(record.type!=="Requirement"||checks.isAdvisory(record.row)||state(record,"Compliance")!=="Compliant")continue;
     const unmet=(record.outgoing.get("Verified by")??[]).map(test=>[test.id,state(test,"Result")]).filter(([,result])=>result!=="Passed");
     if(unmet.length){
       issue(record.id,"Compliance",`Compliant, but ${sentence(unmet.map(([id,result])=>result?`${id} is “${result}”`:`${id} has no result`))}.`);
     }
   }
 }
-function checkTestCoverage(records,values,issue){
+function checkTestCoverage(records,values,checks,issue){
+  const answers=(rule,row,field)=>definedValues(rule,row[field]).filter(name=>!checks.isWord(name));
   const quote=names=>names.map(name=>`“${name}”`).join(", ");
   for(const record of records.values()){
+    if(checks.isAdvisory(record.row))continue;
     const tests=record.outgoing.get("Verified by")??[];
     for(const [field,rule] of tests.length?values:[]){
-      const planned=definedValues(rule,record.row[field]);
-      const covered=new Set(tests.flatMap(test=>definedValues(rule,test.row[field])));
+      const planned=answers(rule,record.row,field);
+      const covered=new Set(tests.flatMap(test=>answers(rule,test.row,field)));
       const missing=planned.filter(name=>!covered.has(name));
       if(covered.size&&missing.length){
         issue(record.id,field,`No test in Verified by covers ${quote(missing)}. Its tests have ${quote([...covered])}.`);
       }
+    }
+  }
+}
+// Link columns and columns with defined values report N/A where they read it.
+function checkNotApplicable(records,values,headers,checks,issue){
+  const columns=headers.filter(name=>!traceFields[name]&&!values.has(name));
+  for(const {id,row} of records.values())for(const column of columns){
+    if(checks.saysNotApplicable(row,column)&&!checks.accepts(row,column,row[column])){
+      issue(id,column,checks.unansweredMessage(String(row[column]).trim()));
     }
   }
 }
@@ -231,6 +260,7 @@ function buildTraceIndex(rows,identify,schema={}){
     const id=identify(row);
     return [id,{id,row,type:traceType(row),outgoing:new Map(),incoming:[]}];
   }));
+  const checks=buildChecks(schema.checks,rows,schema.idColumn);
   const issues=[];
   const issue=(id,field,message)=>issues.push({id,field,message});
   const systems=[];
@@ -243,11 +273,18 @@ function buildTraceIndex(rows,identify,schema={}){
       issue(id,"Rationale","Explain why this self-derived requirement is needed.");
     }
     for(const [field,rule] of Object.entries(traceFields)){
-      const ids=traceIds(row[field]);
+      let ids=traceIds(row[field]);
       if(!ids.length)continue;
       if(!rule.from.includes(type)){
         issue(id,field,`${field} does not apply to ${type} records.`);
         continue;
+      }
+      const links=ids.filter(target=>records.has(target)||!checks.isWord(target));
+      if(links.length<ids.length){
+        const word=ids.find(target=>!links.includes(target));
+        if(ids.length>1)issue(id,field,checks.mixedMessage(word));
+        else if(!checks.accepts(row,field,word))issue(id,field,checks.unansweredMessage(word));
+        ids=links;
       }
       if(rule.single&&ids.length>1)issue(id,field,"Select at most one target.");
       const seen=new Set(),targets=[];
@@ -272,7 +309,7 @@ function buildTraceIndex(rows,identify,schema={}){
       record.outgoing.set(field,targets);
     }
   }
-  const roots=systems.filter(({row})=>!traceIds(row["Part of"]).length);
+  const roots=systems.filter(({row})=>traceIds(row["Part of"]).every(id=>checks.isWord(id)&&!records.has(id)));
   if(roots.length!==1)issue(null,"Part of",`Expected one top-level system. Found ${roots.length}.`);
 
   for(const field of ["Part of","Derived from"]){
@@ -298,19 +335,21 @@ function buildTraceIndex(rows,identify,schema={}){
     }
   }
   const glossary=buildGlossary(records.values(),issue);
-  const values=buildValueRules(records.values(),headers,schema.idColumn,issue);
-  checkTestCoverage(records,values,issue);
+  const values=buildValueRules(records.values(),headers,schema.idColumn,checks,issue);
+  checkNotApplicable(records,values,headers,checks,issue);
+  checkTestCoverage(records,values,checks,issue);
   checkTestActivities(records,values,issue);
-  checkVerification(records,values,issue);
+  checkVerification(records,values,checks,issue);
   if(schema.controls)checkChanges(rows,identify,records,values,headers,schema,issue);
-  return {records,systems,roots,issues,glossary,values};
+  return {records,systems,roots,issues,glossary,values,checks};
 }
 // The columns buildTraceIndex reads, or null when it reads every column (change controls compare whole rows).
-// An edit confined to other columns leaves the index's links, findings, glossary and value rules as they were.
-function traceIndexColumns(values,idColumn,controlled){
+// N/A words are looked for in every column; renderChanges handles edits to and from them.
+// Any other edit confined to other columns leaves the index's links, findings, glossary and value rules as they were.
+function traceIndexColumns(values,idColumn,controlled,advisoryColumns=[]){
   if(controlled)return null;
   return new Set([idColumn,"Type","Name","Origin","Rationale","Definition","Aliases","Auto Link","Field","Multiple","Values from",
-    ...Object.keys(traceFields),...Object.keys(verificationStates),...values.keys()]);
+    ...Object.keys(traceFields),...Object.keys(verificationStates),...values.keys(),...advisoryColumns]);
 }
 function groupFindingsByCell(issues){
   const cells=new Map();
@@ -386,7 +425,7 @@ const listViewForType=type=>Object.keys(listViewTypes).find(name=>listViewTypes[
 function configuredViewColumns(config,idColumn){
   if(!config)return null;
   const listed=key=>(config[key]??[]).filter(name=>name!==idColumn);
-  return {order:[idColumn,...listed("visible"),...listed("optional")],
+  return {order:[...new Set([idColumn,...listed("order"),...listed("visible"),...listed("optional")])],
     hidden:new Set(listed("optional")),
     showsId:(config.visible??[]).includes(idColumn)};
 }
@@ -501,7 +540,7 @@ const trace=(()=>{
   let index,indexVersion=null,view="requirements",glossaryKind="terms",system="",unallocated=false,descendants=true;
   const syncIndex=()=>{
     if(indexVersion!==dataVersion){
-      index=buildTraceIndex(state.currentRows,rowId,{headers:data.source.new.headers,idColumn:data.meta.idColumn,controls:data.controls});
+      index=buildTraceIndex(state.currentRows,rowId,{headers:data.source.new.headers,idColumn:data.meta.idColumn,controls:data.controls,checks:data.options.checks});
       indexVersion=dataVersion;
     }
     return index;
@@ -568,13 +607,7 @@ const trace=(()=>{
     }).join("");
   }
   function verificationStrip(records){
-    const compliance=record=>verificationState(index.values,"Compliance",record.row.Compliance);
-    const count=test=>records.filter(test).length;
-    const states=data.source.new.headers.includes("Compliance")?verificationStates.Compliance.states:[];
-    return [...states.map(name=>[name,count(record=>compliance(record)===name)]),
-      ["No compliance",count(record=>!compliance(record))],
-      ["No method",count(record=>!record.row["Verification Method"]?.trim())],
-      ["No linked tests",count(record=>!(record.outgoing.get("Verified by")??[]).length)]];
+    return verificationCounts(records,index.values,index.checks,data.source.new.headers.includes("Compliance"));
   }
   function paintMatrix(){
     const matrix=buildVerificationMatrix(matrixRecords,index.values,data.meta.idColumn);
@@ -609,10 +642,16 @@ const trace=(()=>{
     matrixRecords=records;
     if(matrixShown())paintMatrix();
     box.hidden=!items;
-    box.replaceChildren(...(items??[]).map(([name,count])=>{
-      const item=document.createElement("span");
-      item.textContent=`${name} ${count}`;
-      return item;
+    box.replaceChildren(...(items??[]).map(([group,counts])=>{
+      const line=document.createElement("span"),label=document.createElement("b");
+      line.className="summary-group";
+      label.textContent=group;
+      line.append(label,...counts.map(([name,count])=>{
+        const item=document.createElement("span");
+        item.textContent=`${name} ${count}`;
+        return item;
+      }));
+      return line;
     }));
   }
 
@@ -781,7 +820,7 @@ const trace=(()=>{
   function renderGates(){
     const headers=data.source.new.headers;
     gateEvaluations=gates.map(gate=>gate.scope==="system"&&!system?null
-      :gate.checks.map(check=>evaluateGateCheck(check,state.currentRows,data.meta.idColumn,headers,gate.scope==="system"?system:null,index.issues,data.controls??null)));
+      :gate.checks.map(check=>evaluateGateCheck(check,state.currentRows,data.meta.idColumn,headers,gate.scope==="system"?system:null,index.issues,data.controls??null,index.checks)));
     gatesList.innerHTML=gates.length?gates.map((gate,gateIndex)=>{
       const results=gateEvaluations[gateIndex];
       const badge=results?(({tone,mark})=>`<span class="gate-badge ${tone}">${mark}</span>`)(gateBadgeLabel(results)):"";
@@ -796,7 +835,7 @@ const trace=(()=>{
   function gateCheckItem(result,gateIndex,checkIndex){
     const {tone,mark}=gateCheckLabel(result);
     const records=result.error?[]:result.failing.filter(Boolean);
-    const count=result.error?escapeHtml(result.error):`${result.failing.length} of ${result.total} failing`;
+    const count=result.error?escapeHtml(result.error):`${result.failing.length} of ${result.total} failing`+(result.excused.length?` · ${result.excused.length} passed as N/A or advice`:"");
     const show=records.length?` <button type="button" data-gate-show="${gateIndex}:${checkIndex}">Show records</button>`:"";
     const table=result.global?.length?`<ul class="gate-table-findings"><li><strong>Table-level findings</strong> (${result.global.length}): ${result.global.map(escapeHtml).join(" ")}</li></ul>`:"";
     return `<li data-check="${escapeHtml(result.id)}"><span class="gate-mark ${tone}">${mark}</span> ${escapeHtml(result.description||result.id)} <span class="meta">${count}</span>${show}${table}</li>`;
@@ -1486,11 +1525,12 @@ const trace=(()=>{
 
   return {recordType:id=>index.records.get(id)?.type,refresh,followValueRename,paintMarkers,valueRule:column=>index.values.get(column),matches,filters,reset,syncSelection,close,clearCopy,columnAvailable,defaultHidden,openDeletion,
     // Null (every column) unless the index was built from the data as of `since`.
-    indexColumns:since=>indexVersion===since?traceIndexColumns(index.values,data.meta.idColumn,Boolean(data.controls)):null,
+    indexColumns:since=>indexVersion===since?traceIndexColumns(index.values,data.meta.idColumn,Boolean(data.controls),index.checks.columns):null,
     // Records keep their identity through edits and undo, so an index current at `since` stays current after
     // a change confined to columns outside indexColumns(since).
     keepIndex:since=>{if(indexVersion===since)indexVersion=dataVersion;},
     records:()=>index.records,
+    checks:()=>index.checks,
     caption,
     columnView:()=>view==="glossary"?glossaryKind:view,
     columnLayout:()=>listViews[view]?.layout??null,
@@ -1736,7 +1776,8 @@ TRACE_CSS = (
 #trace-tree [data-trace-system] {flex:1;min-width:0;text-align:start;overflow-wrap:anywhere}
 #trace-tree [data-trace-collapse],.trace-tree-leaf {width:26px;flex:none}
 #trace-tree .meta {white-space:nowrap;text-align:end;font-variant-numeric:tabular-nums}
-#trace-verification-summary {display:flex;flex-wrap:wrap;gap:2px 14px;flex-basis:100%;margin:0}
+#trace-verification-summary {display:flex;flex-wrap:wrap;gap:2px 28px;flex-basis:100%;margin:0}
+.summary-group {display:flex;flex-wrap:wrap;gap:2px 14px}
 #trace-verification-summary[hidden] {display:none}
 .vcrm-methods {display:inline-flex;gap:3px;vertical-align:middle}
 .vcrm-slot {display:inline-grid;place-items:center;width:20px;height:20px;border:1px dashed var(--line);border-radius:4px;color:var(--muted);font-size:.8em;font-weight:700}

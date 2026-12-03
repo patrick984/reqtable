@@ -1,7 +1,7 @@
 """Page script for the "Import several tables" task: choose a workbook, say what each table holds, preview and save, then make the report."""
 
 MAPPING_JS = r"""
-const mp = { workbook: "", book: "", sources: [], idColumn: "ID", activityRule: true, selected: 0, views: {}, openViews: new Set(), extra: {}, xlsxExtra: {}, notes: [], loadPath: "", loaded: new Set(), loadError: "", savePath: "mapping.json",
+const mp = { workbook: "", book: "", sources: [], idColumn: "ID", activityRule: true, selected: 0, views: {}, checks: {}, checksOpen: false, openViews: new Set(), extra: {}, xlsxExtra: {}, notes: [], loadPath: "", loaded: new Set(), loadError: "", savePath: "mapping.json",
   preview: null, saved: "", savedForm: "", exists: false, follow: null, bookError: "" };
 
 const MAPPING_PAGES = {
@@ -29,6 +29,7 @@ function enterMapping() {
 }
 
 function openBook(path) {
+  adviceColumn = "";
   const draft = state.drafts[path] || { form: { id_column: "ID", extra: {}, xlsx_extra: {}, sources: [] }, savePath: "mapping.json", saved: "", savedForm: "" };
   Object.assign(mp, { workbook: path, book: path, bookError: "", loadError: "", notes: [], sources: [], savePath: draft.savePath, saved: draft.saved, savedForm: draft.savedForm });
   applyForm(draft.form, "");
@@ -129,7 +130,7 @@ async function loadSaved() {
 }
 
 function applyForm(form, unknownWhere) {
-  mp.idColumn = form.id_column; mp.activityRule = form.activity_rule !== false; mp.views = form.views || {}; mp.extra = form.extra; mp.xlsxExtra = form.xlsx_extra;
+  mp.idColumn = form.id_column; mp.activityRule = form.activity_rule !== false; mp.views = form.views || {}; mp.checks = form.checks || {}; mp.extra = form.extra; mp.xlsxExtra = form.xlsx_extra;
   const wanted = new Set(form.sources.map((fs) => fs.kind + ":" + fs.name));
   mp.sources = mp.sources.filter((s) => !s.dup);
   for (const s of mp.sources) if (!wanted.has(mpKey(s))) { s.role = ""; s.columns = []; s.raw = null; s.headings = null; }
@@ -377,7 +378,7 @@ function drawSources() {
 
 function buildForm() {
   return {
-    id_column: mp.idColumn, activity_rule: mp.activityRule, views: mp.views, extra: mp.extra, xlsx_extra: mp.xlsxExtra,
+    id_column: mp.idColumn, activity_rule: mp.activityRule, views: mp.views, checks: mp.checks, extra: mp.extra, xlsx_extra: mp.xlsxExtra,
     sources: mp.sources.filter((s) => s.raw || s.role).map((s) => s.raw ? { kind: s.kind, name: s.name, raw: s.raw } : {
       kind: s.kind, name: s.name, role: s.role, header_row: s.header_row === "" ? null : Number(s.header_row), field: s.field, id_prefix: s.id_prefix, extra: s.extra, headings: headingsForm(s),
       columns: s.columns.map((c) => ({ header: c.header, action: c.action, to: c.to, separator: c.separator })),
@@ -442,21 +443,27 @@ function headingSummary(src) {
 }
 
 const viewById = (id) => state.mapping.views.find((v) => v.id === id);
-const viewRows = (id) => [...(mp.views[id].visible || []).map((name) => ({ name, show: "visible" })), ...(mp.views[id].optional || []).map((name) => ({ name, show: "optional" }))];
+function viewRows(id) {
+  const { visible = [], optional = [], order = [] } = mp.views[id];
+  return [...new Set([...order, ...visible, ...optional])].map((name) => ({ name, show: visible.includes(name) ? "visible" : "optional" }));
+}
 function setView(id, rows) {
-  mp.views[id] = { visible: rows.filter((r) => r.show === "visible").map((r) => r.name), optional: rows.filter((r) => r.show === "optional").map((r) => r.name) };
+  const names = (show) => rows.filter((r) => r.show === show).map((r) => r.name);
+  const visible = names("visible"), optional = names("optional"), order = rows.map((r) => r.name);
+  // Without an order, hidden columns come last.
+  const natural = order.every((name, i) => name === [...visible, ...optional][i]);
+  mp.views[id] = { visible, optional, ...(natural ? {} : { order }) };
   schedulePreview(); drawSave();
 }
 function startView(id, headers) {
   const have = (name) => headers.includes(name) && name !== mp.idColumn;
-  mp.views[id] = { visible: viewById(id).starts_with.filter(have), optional: [] };
+  const starts = viewById(id).starts_with;
+  mp.views[id] = { visible: (starts.length ? starts : headers).filter(have), optional: [] };
 }
 function moveViewColumn(id, from, to) {
   const rows = viewRows(id);
   if (to < 0 || to >= rows.length) return;
   const [row] = rows.splice(from, 1);
-  const next = rows[to], before = rows[to - 1];
-  if (next && before ? next.show === before.show : next || before) row.show = (next || before).show;
   rows.splice(to, 0, row);
   setView(id, rows);
 }
@@ -492,9 +499,52 @@ function viewEditor(view, headers) {
 
 function viewsSection(p) {
   if (!p || !p.headers) return null;
-  const views = state.mapping.views.filter((v) => mp.views[v.id] || v.types.some((t) => p.types[t]));
+  const views = state.mapping.views.filter((v) => mp.views[v.id] || !v.types.length || v.types.some((t) => p.types[t]));
   return h("div", { style: "margin-top:14px" }, h("h2", {}, "Columns in each view"),
-    h("p", { class: "help" }, "A view you leave alone keeps its usual columns."), h("div", { class: "viewgrid" }, views.map((v) => viewEditor(v, p.headers))));
+    h("p", { class: "help" }, "A view you leave alone keeps its usual columns."), h("div", { class: "viewgrid" }, views.map((v) => viewEditor(v, p.columns))));
+}
+
+const sameWord = (a, b) => a.replace(/\s+/g, "").toLowerCase() === b.replace(/\s+/g, "").toLowerCase();
+function setChecks(change) {
+  const next = { ...mp.checks, ...change };
+  if (next.advisory && !Object.keys(next.advisory).length) delete next.advisory;
+  if (next.not_applicable && JSON.stringify(next.not_applicable) === JSON.stringify(state.mapping.not_applicable)) delete next.not_applicable;
+  mp.checks = next;
+  schedulePreview(); drawSave();
+}
+// A column with no value chosen yet is not a setting, so it stays out of the mapping.
+let adviceColumn = "";
+function setAdvice(column, values) {
+  const advisory = { ...(mp.checks.advisory || {}) };
+  if (values.length) advisory[column] = values; else delete advisory[column];
+  setChecks({ advisory });
+}
+function adviceEditor(column, choice) {
+  const chosen = (mp.checks.advisory || {})[column] || [];
+  const offered = [...choice.defined];
+  for (const value of [...choice.used, ...chosen]) if (!offered.some((x) => sameWord(x, value))) offered.push(value);
+  const boxes = offered.map((value, i) => h("label", { class: "check", for: "adv-" + column + "-" + i },
+    h("input", { type: "checkbox", id: "adv-" + column + "-" + i, checked: chosen.some((x) => sameWord(x, value)), onchange: (e) => setAdvice(column, e.target.checked ? [...chosen, value] : chosen.filter((x) => !sameWord(x, value))) }), value));
+  const other = h("input", { type: "text", id: "adv-other-" + column, "aria-label": "Another value of " + column, placeholder: "Another value", spellcheck: "false", onchange: (e) => { const value = e.target.value.trim(); if (value && !chosen.some((x) => sameWord(x, value))) setAdvice(column, [...chosen, value]); } });
+  const undefinedValues = choice.defined.length ? chosen.filter((value) => !choice.defined.includes(value)) : [];
+  return h("fieldset", { class: "advice" }, h("legend", {}, column), boxes, other,
+    undefinedValues.length ? h("div", { class: "banner warn", role: "status" }, undefinedValues.join(", ") + (undefinedValues.length === 1 ? " is" : " are") + " not in the defined values of " + column + ", so each use gets a finding. Add it to that list in the workbook.") : null);
+}
+function checksSection(p) {
+  if (!p || !p.choices) return null;
+  const advisory = mp.checks.advisory || {}, columns = Object.keys(advisory);
+  if (adviceColumn && !advisory[adviceColumn] && p.choices[adviceColumn]) columns.push(adviceColumn);
+  const rest = Object.keys(p.choices).filter((name) => !columns.includes(name));
+  const add = rest.length ? h("select", { id: "adv-add", "aria-label": "Column that marks advice", onchange: (e) => { adviceColumn = e.target.value; drawSave(); } },
+    h("option", { value: "" }, "Choose a column…"), rest.map((name) => h("option", { value: name }, name))) : null;
+  const words = h("textarea", { id: "adv-words", rows: "4", spellcheck: "false", onchange: (e) => setChecks({ not_applicable: e.target.value.split("\n").map((x) => x.trim()).filter(Boolean) }) });
+  words.value = (mp.checks.not_applicable || state.mapping.not_applicable).join("\n");
+  return h("details", { class: "viewcols", style: "margin-top:14px", open: mp.checksOpen, ontoggle: (e) => { mp.checksOpen = e.target.open; } },
+    h("summary", {}, "Advice and N/A", Object.keys(mp.checks).length ? h("span", { class: "badge" }, "chosen") : null),
+    h("p", { class: "help" }, "Requirements marked as advice need no “shall”, tests, method or compliance, and can say N/A. Tick the values that mean advice."),
+    columns.map((name) => adviceEditor(name, p.choices[name] || { used: [], defined: [] })), add || "",
+    h("div", { class: "field", style: "margin-top:10px" }, h("label", { for: "adv-words" }, "Words that mean not applicable, one per line"), words,
+      h("p", { class: "help" }, "Outside advice, these count as unanswered unless the column defines them. Leave this empty to turn it off.")));
 }
 
 function importStatus(p) {
@@ -526,7 +576,7 @@ function drawSave() {
     h("div", { class: "savegrid" }, h("div", {}, status, warnings),
     json ? h("div", {}, h("div", { class: "commandbar" }, h("strong", {}, "mapping.json"), h("button", { class: "small", type: "button", onclick: (e) => copyText(json, e.target) }, "Copy JSON")),
       h("pre", { class: "json", tabindex: "0", "aria-label": "Mapping JSON" }, json)) : null),
-    viewsSection(p),
+    viewsSection(p), checksSection(p),
     h("div", { class: "field", style: "margin-top:14px" }, h("label", { for: "mp-save" }, "Save the mapping as"),
       h("div", { class: "pathrow" }, pathInput, h("button", { type: "button", onclick: () => pickPath({ kind: "save", label: "mapping", extensions: [".json"], default: "mapping.json" }, pathInput, setSavePath) }, "Choose location…")),
       h("p", { class: "help" }, "Saving never replaces an existing file without asking.")),

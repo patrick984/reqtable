@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Sequence
 
+from .checks import DEFAULT_CHECKS
 from .markdown import render_markdown
 from .traceability import TRACE_COLUMNS
 
@@ -305,6 +306,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "required_columns": [],
         "obligation": "shall",
     },
+    "checks": DEFAULT_CHECKS,
     "xlsx": {"sources": [], "records": []},
     "baselines": {
         "store": "git",
@@ -392,6 +394,21 @@ def load_config(
     return config
 
 
+def validate_checks(checks: dict[str, Any]) -> None:
+    def words(value: Any) -> bool:
+        return isinstance(value, list) and all(
+            isinstance(item, str) and item.strip() for item in value
+        )
+
+    if not words(checks["not_applicable"]):
+        raise ConfigError("checks.not_applicable must be an array of non-empty strings")
+    for column, values in checks["advisory"].items():
+        if not column.strip() or not words(values) or not values:
+            raise ConfigError(
+                f"checks.advisory.{column} must be a non-empty array of strings"
+            )
+
+
 def validate_config(config: dict[str, Any]) -> None:
     if not isinstance(config["traceability"], bool):
         raise ConfigError("traceability must be true or false")
@@ -409,6 +426,7 @@ def validate_config(config: dict[str, Any]) -> None:
         raise ConfigError(
             "quality.required_columns must be an array of non-empty column names"
         )
+    validate_checks(config["checks"])
     if config["id_column"] is not None and not isinstance(config["id_column"], str):
         raise ConfigError("id_column must be null or a string")
     if not isinstance(config["title"], str):
@@ -605,19 +623,29 @@ def validate_column_views(views: Any) -> None:
             raise ConfigError(
                 f"{where}: unknown view; use one of {', '.join(COLUMN_VIEWS)}"
             )
-        if not isinstance(view, dict) or set(view) - {"visible", "optional"}:
-            raise ConfigError(f"{where} must hold only 'visible' and 'optional'")
+        if not isinstance(view, dict) or set(view) - {"visible", "optional", "order"}:
+            raise ConfigError(
+                f"{where} must hold only 'visible', 'optional' and 'order'"
+            )
         listed: list[str] = []
-        for key in ("visible", "optional"):
+        for key in ("visible", "optional", "order"):
             value = view.get(key, [])
             if not isinstance(value, list) or not all(
                 isinstance(x, str) and x.strip() for x in value
             ):
                 raise ConfigError(f"{where}.{key} must be an array of column names")
-            listed += value
-        repeated = [x for x, count in Counter(listed).items() if count > 1]
-        if repeated:
-            raise ConfigError(f"{where} lists {repeated[0]!r} more than once")
+            if key != "order":
+                listed += value
+        order = view.get("order", [])
+        for names, place in ((listed, where), (order, f"{where}.order")):
+            repeated = [x for x, count in Counter(names).items() if count > 1]
+            if repeated:
+                raise ConfigError(f"{place} lists {repeated[0]!r} more than once")
+        unlisted = [x for x in order if x not in listed]
+        if unlisted:
+            raise ConfigError(
+                f"{where}.order: {unlisted[0]!r} is not in 'visible' or 'optional'"
+            )
 
 
 def validate_xlsx_records(records: Any) -> None:
@@ -1309,6 +1337,7 @@ def build_report_data(
             "commentsFormat": config["comments"]["csv_format"],
             "csvDelimiter": config["csv"]["delimiter"],
             "quality": quality,
+            "checks": config["checks"],
             "traceability": traceability,
             "columnViews": views,
         },

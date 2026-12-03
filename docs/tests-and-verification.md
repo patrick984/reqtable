@@ -43,3 +43,7 @@ Two trace findings check the link. Both apply to every column that takes its val
 Open **Activities**, after **Test plans**, to list every activity with ID, Name, Verification Level, any other constrained columns the activities use, Reference and Requirement. The summary reads `1 activity` or `N activities`. In Develop mode, **Add activity…** appears in this view and takes an ID, Name and description.
 
 In **Verification**, the **Verified by** cell lists each test by name, then its activity in muted text, then its result, for example `Core parsing tests · CI unit test run · Passed`. A test with no activity shows only its name and result. Matrix mode lists tests by ID, so it does not show activities.
+
+## Verification summary
+
+The line above the **Verification** grid counts the requirements shown, by verification method and compliance, and those with no linked tests. It follows the System selector and filters. A requirement with two methods counts under both. Advice is counted separately and never counts as missing a method, compliance or tests.

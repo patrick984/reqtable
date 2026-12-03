@@ -57,7 +57,7 @@ function definedProblem(rule,field,part){
   }
   return `“${part}” is not a defined ${field} value.`+(!rule.multiple&&part.includes(";")?` ${field} allows one value.`:"");
 }
-function buildValueRules(records,headers,idColumn,issue){
+function buildValueRules(records,headers,idColumn,checks,issue){
   const names=valueFieldNames(headers,idColumn),rules=new Map();
   const all=[...records],fieldRecords=all.filter(record=>record.type==="Field");
   const column=record=>record.row.Field?.trim()??"";
@@ -142,7 +142,12 @@ function buildValueRules(records,headers,idColumn,issue){
         const key=part.toLowerCase();
         if(seen.has(key))issue(record.id,field,`“${part}” is listed more than once.`);
         seen.add(key);
-        const problem=rule.source?sourceProblem(rule,field,part):definedProblem(rule,field,part);
+        let problem=rule.source?sourceProblem(rule,field,part):definedProblem(rule,field,part);
+        if(checks.isWord(part)){
+          if(parts.length>1)problem=checks.mixedMessage(part);
+          else if(checks.accepts(record.row,field,part)){if(checks.isAdvisory(record.row))problem=null;}
+          else if(problem)problem=checks.unansweredMessage(part);
+        }
         if(problem)issue(record.id,field,problem);
       }
     }

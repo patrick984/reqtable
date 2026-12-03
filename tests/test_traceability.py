@@ -200,6 +200,9 @@ const view=configuredViewColumns({visible:["Compliance","Requirement"],optional:
 assert.deepEqual(view.order,["ID","Compliance","Requirement","Priority"]);
 assert.deepEqual([...view.hidden],["Priority"]);
 assert.equal(view.showsId,false);
+const placed=configuredViewColumns({visible:["A","B"],optional:["P","Q"],order:["P","B"]},"ID");
+assert.deepEqual(placed.order,["ID","P","B","A","Q"]);
+assert.deepEqual([...placed.hidden],["P","Q"]);
 assert.equal(configuredViewColumns({visible:["Name","ID"]},"ID").showsId,true);
 """)
 
@@ -232,9 +235,10 @@ rows.push({ID:"BAD-1",Type:"Requirement",Origin:"Self-derived",Compliance:"Compl
   {ID:"BAD-T",Type:"Test",Result:"Failed"},{ID:"BAD-X",Type:"Weird",Compliance:"Compliant"});
 const read=new Set();
 const watched=rows.map(row=>new Proxy(row,{get(target,key){if(typeof key==="string")read.add(key);return target[key];}}));
-const index=buildTraceIndex(watched,row=>String(row.ID??"").trim(),{headers,idColumn:"ID"});
+const index=buildTraceIndex(watched,row=>String(row.ID??"").trim(),{headers,idColumn:"ID",
+  checks:{not_applicable:[],advisory:{Advice:["Yes"]}}});
 assert.ok(index.values.size>0&&index.issues.length>=6);
-const declared=traceIndexColumns(index.values,"ID",false);
+const declared=traceIndexColumns(index.values,"ID",false,index.checks.columns);
 assert.deepEqual([...read].filter(column=>!declared.has(column)),[]);
 assert.ok(!declared.has("Requirement")&&!declared.has("Acceptance Criteria"));
 assert.equal(traceIndexColumns(index.values,"ID",true),null);

@@ -9,16 +9,20 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from .checks import DEFAULT_CHECKS
 from .core import (
     ConfigError,
     ReqtableError,
     atomic_write_text,
+    validate_checks,
     validate_column_views,
     validate_headings,
     validate_xlsx_records,
     validate_xlsx_sources,
 )
+from .findings import TRACE_FIELDS, trace_ids
 from .gui import BadRequest, GuiError, guess_id_column
+from .traceability import TRACE_COLUMNS
 from .xlsx import SourceStats, XlsxSelection, import_workbook
 
 ID_COLUMN = "ID"
@@ -27,6 +31,8 @@ SEPARATORS = ((",", "Comma"), (";", "Semicolon"), ("newline", "New line"))
 LIST_SEPARATOR = ","
 DEFAULT_CATEGORY = "Category"
 SAMPLE_ROWS = 5
+MAX_CHOICES = 30
+MAX_CHOICE_LENGTH = 60
 KEEP, MAP, EXCLUDE = "keep", "map", "exclude"
 FIELD_CHOICES = (
     ("Priority", "Priority"),
@@ -382,6 +388,7 @@ VIEWS = (
             "Reference",
         ),
     ),
+    ColumnView("all", "All fields", (), ()),
 )
 
 
@@ -403,6 +410,7 @@ def mapping_json() -> dict[str, Any]:
         "fields": [{"value": value, "label": label} for value, label in FIELD_CHOICES],
         "id_column": ID_COLUMN,
         "views": [asdict(view) for view in VIEWS],
+        "not_applicable": DEFAULT_CHECKS["not_applicable"],
     }
 
 
@@ -689,6 +697,18 @@ def links_activities(drafts: Sequence[SourceDraft]) -> bool:
     )
 
 
+def _parse_checks(checks: object) -> dict[str, Any]:
+    if not isinstance(checks, Mapping) or set(checks) - set(DEFAULT_CHECKS):
+        raise GuiError("checks must hold only 'advisory' and 'not_applicable'.")
+    if not isinstance(checks.get("advisory", {}), Mapping):
+        raise GuiError("checks.advisory must be an object.")
+    try:
+        validate_checks({**DEFAULT_CHECKS, **checks})
+    except ConfigError as exc:
+        raise GuiError(str(exc)) from exc
+    return dict(checks)
+
+
 def build_mapping(form: Mapping[str, Any]) -> dict[str, Any]:
     """The JSON configuration a form describes, validated the way the importer validates it."""
     if not isinstance(form, Mapping) or not isinstance(form.get("sources"), list):
@@ -706,6 +726,7 @@ def build_mapping(form: Mapping[str, Any]) -> dict[str, Any]:
         )
     sources = [build_source(draft, id_column) for draft in chosen]
     views = form.get("views") or {}
+    checks = _parse_checks(form.get("checks") or {})
     columns = extra.get("columns", {})
     if not isinstance(columns, Mapping):
         raise BadRequest("columns must be an object")
@@ -721,6 +742,7 @@ def build_mapping(form: Mapping[str, Any]) -> dict[str, Any]:
             if k not in ("id_column", "traceability", "xlsx")
         },
         **({"columns": {**columns, "views": views}} if views else {}),
+        **({"checks": checks} if checks else {}),
         "xlsx": {
             **{k: v for k, v in xlsx_extra.items() if k != "sources"},
             "sources": sources,
@@ -767,6 +789,7 @@ def form_from_mapping(mapping: object) -> tuple[dict[str, Any], list[str]]:
         extra["columns"] = {k: v for k, v in columns.items() if k != "views"}
         if not extra["columns"]:
             del extra["columns"]
+    checks = _parse_checks(extra.pop("checks", {}))
     records = xlsx_extra.get("records")
     has_rule = isinstance(records, list) and activity_rule(id_column) in records
     if has_rule:
@@ -790,6 +813,7 @@ def form_from_mapping(mapping: object) -> tuple[dict[str, Any], list[str]]:
         "id_column": mapping.get("id_column") or ID_COLUMN,
         "sources": form_sources,
         "views": views,
+        "checks": checks,
         "activity_rule": has_rule
         or not {"activities", "tests"} <= {s.get("role") for s in form_sources},
         "extra": extra,
@@ -921,6 +945,42 @@ def _heading_summary(headings: Mapping[str, Any], stats: SourceStats) -> dict[st
     }
 
 
+def _choices(
+    headers: Sequence[str], rows: Sequence[Sequence[str]], id_column: str
+) -> dict[str, dict[str, list[str]]]:
+    """Per column that holds a short list of values: the values requirements use and the values defined for it."""
+    records = [dict(zip(headers, row)) for row in rows]
+    used: dict[str, dict[str, None]] = {}
+    defined: dict[str, dict[str, None]] = {}
+    long: set[str] = set()
+    skipped = {id_column, "Type", *TRACE_FIELDS}
+    for record in records:
+        kind = record.get("Type", "").strip() or "Requirement"
+        if kind == "Value" and record.get(FIELD_COLUMN, "").strip():
+            names = defined.setdefault(record[FIELD_COLUMN].strip(), {})
+            name = record.get("Name", "").strip()
+            names.update({name: None} if name else {})
+        if kind != "Requirement":
+            continue
+        for column, cell in record.items():
+            if column in skipped or not cell.strip():
+                continue
+            values = used.setdefault(column, {})
+            if len(cell) > MAX_CHOICE_LENGTH or len(values) > MAX_CHOICES:
+                long.add(column)
+            else:
+                values.update(dict.fromkeys(trace_ids(cell)))
+    return {
+        column: {
+            "used": list(used.get(column, {})),
+            "defined": list(defined.get(column, {})),
+        }
+        for column in headers
+        if column in defined
+        or (column in used and column not in long and len(used[column]) <= MAX_CHOICES)
+    }
+
+
 def preview_mapping(workbook: Path, mapping: Mapping[str, Any]) -> dict[str, Any]:
     """Run the importer on the draft once: rows per source, record types and warnings, or the error the CLI would give."""
     sources = mapping["xlsx"]["sources"]
@@ -962,6 +1022,9 @@ def preview_mapping(workbook: Path, mapping: Mapping[str, Any]) -> dict[str, Any
         "types": dict(types),
         "total": len(rows) - 1,
         "headers": rows[0],
+        # A report with traceability adds the columns it needs that the workbook lacks.
+        "columns": [*rows[0], *(c for c in TRACE_COLUMNS if c not in rows[0])],
+        "choices": _choices(rows[0], rows[1:], mapping["id_column"]),
         "warnings": list(imported.warnings),
     }
 

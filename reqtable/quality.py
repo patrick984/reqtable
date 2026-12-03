@@ -35,8 +35,9 @@ const qualityPhrases=[
   ["ambiguous-timing",/\b(?:quickly|promptly|as soon as possible|in a timely manner)\b/gi],
   ["open-ended-list",/\b(?:etc\.|including but not limited to)/gi]
 ];
-function lintRequirementField(value,isStatement){
-  if(!value.trim())return disabledQualityRules.has("missing-content")
+function lintRequirementField(value,isStatement,{advisory=false,unanswered=!value.trim()}={}){
+  if(unanswered&&advisory&&!isStatement)return [];
+  if(unanswered)return disabledQualityRules.has("missing-content")
     ?[]:[{rule:"missing-content",phrase:"",start:0}];
   // Keep source offsets while masking examples and link destinations.
   const prose=value.replace(/```[\s\S]*?```|`[^`\n]*`|\]\([^\n)]*\)|https?:\/\/[^\s<>]+/g,
@@ -48,7 +49,7 @@ function lintRequirementField(value,isStatement){
       findings.push({rule,phrase:match[0],start:match.index});
     }
   }
-  if(isStatement&&obligationPattern){
+  if(isStatement&&obligationPattern&&!advisory){
     const matches=[...prose.matchAll(obligationPattern)];
     if(matches.length===0&&!disabledQualityRules.has("missing-obligation")){
       findings.push({rule:"missing-obligation",phrase:"",start:0});
@@ -70,7 +71,7 @@ function scanQuality(){
   if(!quality.checked||qualityScanVersion===dataVersion)return;
   qualityScanVersion=dataVersion;
   configureQuality();
-  const findings=new Map();
+  const findings=new Map(),checks=buildChecks(data.options.checks,state.currentRows,data.meta.idColumn);
   quality.dismissed=[];
   for(const row of state.currentRows){
     if(data.options?.traceability&&!trace.isRequirement(row))continue;
@@ -78,7 +79,7 @@ function scanQuality(){
     for(const column of qualityColumns){
       const value=String(row[column]??"");
       const issues=[];
-      for(const issue of lintRequirementField(value,column===requirementColumn)){
+      for(const issue of lintRequirementField(value,column===requirementColumn,{advisory:checks.isAdvisory(row),unanswered:checks.unanswered(row,column)})){
         const dismissal=qualityDismissal(id,column,value,issue);
         if(dismissal)quality.dismissed.push(dismissal);
         else issues.push(issue);
