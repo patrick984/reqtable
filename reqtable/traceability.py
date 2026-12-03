@@ -710,12 +710,12 @@ const trace=(()=>{
 
   const viewColumns=()=>configuredViewColumns(data.options.columnViews?.[view==="glossary"?glossaryKind:view],data.meta.idColumn);
   // A test's own columns are offered for requirements only where the table already fills them there.
-  const usedCache=new WeakMap();
+  // Keyed on the data, since an edit to these columns can leave the index as it was.
+  let used=new Map(),usedVersion=null;
   function usedByRequirements(name){
-    const current=syncIndex(),cache=usedCache.get(current)??new Map();
-    usedCache.set(current,cache);
-    if(!cache.has(name))cache.set(name,[...current.records.values()].some(({type,row})=>type==="Requirement"&&row[name]?.trim()));
-    return cache.get(name);
+    if(usedVersion!==dataVersion){used=new Map();usedVersion=dataVersion;}
+    if(!used.has(name))used.set(name,[...syncIndex().records.values()].some(({type,row})=>type==="Requirement"&&row[name]?.trim()));
+    return used.get(name);
   }
   function columnAvailable(name){
     const configured=viewColumns();
