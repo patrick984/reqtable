@@ -260,6 +260,26 @@ assert.deepEqual(choose(true,["Test; Analysis"],"N/A"),["N/A"]);
 assert.deepEqual(choose(true,["T"],"Analysis"),["Test; Analysis"]);
 """)
 
+    def test_a_new_test_starts_from_what_its_requirements_share(self):
+        self.run_js(r"""
+const rows=[{ID:"F",Type:"Field",Name:"Verification Method",Multiple:"Yes",Definition:"d"},
+  ...["Test","Analysis"].map(Name=>({ID:"V-"+Name,Type:"Value",Field:"Verification Method",Name,Definition:"d"})),
+  {ID:"V-P",Type:"Value",Field:"Priority",Name:"Must",Definition:"d"},
+  {ID:"F2",Type:"Field",Name:"Verification Activity","Values from":"Verification activity",Definition:"d"},
+  {ID:"A1",Type:"Verification activity",Name:"Bench"},
+  {ID:"T7",Type:"Test"},{ID:"T9",Type:"Test"},{ID:"CHECK-1",Type:"Test"},{ID:"LAST",Type:"Test"}];
+const {values,records}=buildTraceIndex(rows,row=>row.ID,{headers:["ID","Verification Method","Priority","Verification Activity"],idColumn:"ID"});
+assert.deepEqual(newTestColumns(values).map(({name,multiple,options})=>[name,multiple,options.map(({value,label})=>value+"="+label).join()]),
+  [["Verification Method",true,"Test=Test,Analysis=Analysis"],["Verification Activity",false,"A1=Bench"]]);
+const shared=(...cells)=>sharedValue(values.get("Verification Method"),cells.map(M=>({"Verification Method":M})),"Verification Method",text=>text==="N/A");
+assert.equal(shared("Test","Test"),"Test");
+assert.equal(shared("Test","","N/A"),"Test");
+assert.equal(shared("Test","Analysis"),"");
+assert.equal(shared("Test; Analysis"),"");
+assert.equal(testIdPrefix(records.values()),"T");
+assert.equal(testIdPrefix([]),"TEST-");
+""")
+
     def test_a_chosen_link_replaces_not_applicable(self):
         self.run_js(r"""
 const records=new Map([["T1",{}],["NA",{}]]),isWord=text=>["N/A","NA"].includes(text);

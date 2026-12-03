@@ -95,6 +95,25 @@ function valueChoiceChanges(rule,rows,field,name,isWord){
     return value===String(row[field]??"")?[]:[{row,value}];
   });
 }
+// The columns of a new test that its requirements and the checks on tests go by.
+function newTestColumns(values){
+  return [...values].filter(([name,rule])=>name==="Verification Method"||name==="Verification Level"||rule.source===activityType)
+    .map(([name,rule])=>({name,multiple:rule.multiple,
+      options:rule.source?rule.records.map(record=>({value:record.id,label:record.row.Name?.trim()||record.id})):[...rule.values.keys()].map(value=>({value,label:value}))}));
+}
+// What every requirement agrees on is a fair first guess for the test that verifies them.
+function sharedValue(rule,rows,field,isWord){
+  const found=new Set(rows.flatMap(row=>definedValues(rule,row[field]).filter(name=>!isWord(name))));
+  return found.size===1?[...found][0]:"";
+}
+function testIdPrefix(records){
+  const counts=new Map();
+  for(const {id,type} of records){
+    const prefix=type==="Test"?id.match(/^(.*?)[0-9]+$/)?.[1]:undefined;
+    if(prefix!==undefined)counts.set(prefix,(counts.get(prefix)??0)+1);
+  }
+  return [...counts].sort((a,b)=>b[1]-a[1])[0]?.[0]??"TEST-";
+}
 // A chosen target replaces N/A, and N/A words that are not records are not links.
 function chosenLinks(ids,records,isWord){
   const links=ids.filter(id=>records.has(id)||!isWord(id));
@@ -980,7 +999,8 @@ const trace=(()=>{
         return `<div class="trace-card-row">${target?link(targetId,caption(target)):`<span>${escapeHtml(targetId)}${absent}</span>`}${remove}</div>`;
       });
       const edit=writable()&&rule.from.includes(type)?` <button type="button" data-trace-pick="${escapeHtml(field)}">${action}</button>`:"";
-      outgoing.push(card(heading,targets,edit));
+      const create=field==="Verified by"&&edit?'<button type="button" id="trace-new-test">New test…</button>':"";
+      outgoing.push(card(heading,targets,create?`<span class="trace-card-actions">${create}${edit}</span>`:edit));
     }
     for(const [field,heading] of Object.entries(incomingLabels)){
       const links=record.incoming.filter(edge=>edge.field===field);
@@ -1177,6 +1197,51 @@ const trace=(()=>{
     if(!panel.hidden)focusControl(detail,"data-trace-pick",field);
     else if(view==="systems")focusControl(tree,"data-trace-system",record.id);
   }
+  function newTestAction(records,column){
+    if(!records.length||records.some(({type})=>type!=="Requirement"))return [];
+    return [{label:records.length>1?`New test for ${records.length} requirements…`:"New test…",
+      run:()=>newTest(records.map(({id})=>id),column)}];
+  }
+  // Links replaces what the single requirement links to, such as ticks not yet applied in the picker.
+  function newTest(ids,column=null,links=null){
+    editRecord("Test",{link:{ids,column,links}});
+  }
+  function fillTestFields(link){
+    const rows=(link?.ids??[]).map(id=>index.records.get(id).row),requirementOf=row=>String(row.Requirement??"").trim();
+    const about=$("#trace-test-about");
+    about.hidden=!rows.length;
+    about.innerHTML=rows.length?`<h3>Verifies</h3>`+rows.map(row=>`<p><strong>${escapeHtml(rowId(row))}</strong> ${escapeHtml(requirementOf(row))}</p>`
+      +(rows.length===1&&row["Acceptance Criteria"]?.trim()?`<p class="meta">Acceptance criteria: ${escapeHtml(row["Acceptance Criteria"].trim())}</p>`:"")).join(""):"";
+    $("#trace-test-fields").innerHTML=newTestColumns(index.values).map(({name,multiple,options})=>{
+      const guess=rows.length?sharedValue(index.values.get(name),rows,name,index.checks.isWord):"",attribute=`data-test-column="${escapeHtml(name)}"`;
+      return multiple?`<fieldset ${attribute}><legend>${escapeHtml(columnLabel(name))}</legend>${options.map(({value,label})=>
+          `<label><input type="checkbox" value="${escapeHtml(value)}" ${value===guess?"checked":""}> ${escapeHtml(label)}</label>`).join("")}</fieldset>`
+        :`<label>${escapeHtml(columnLabel(name))} <select ${attribute}><option value=""></option>${options.map(({value,label})=>
+          `<option value="${escapeHtml(value)}" ${value===guess?"selected":""}>${escapeHtml(label)}</option>`).join("")}</select></label>`;
+    }).join("");
+  }
+  function readTestFields(row){
+    for(const control of $("#trace-test-fields").querySelectorAll("[data-test-column]")){
+      row[control.dataset.testColumn]=control.matches("select")?control.value
+        :[...control.querySelectorAll("input:checked")].map(input=>input.value).join("; ");
+    }
+  }
+  function linkNewTest(id,{ids,column,links}){
+    for(const requirement of ids){
+      const row=index.records.get(requirement).row;
+      row["Verified by"]=chosenLinks([...(links??traceIds(row["Verified by"])),id],
+        {has:other=>other===id||index.records.has(other)},index.checks.isWord).join("; ");
+    }
+    updateDirty();
+    render();
+    const [first]=ids;
+    if(column!==null)restoreCell(first,column);
+    else{
+      syncSelection(first,true);
+      if(!panel.hidden)focusControl(detail,"data-trace-pick","Verified by");
+    }
+    $("#save-status").textContent=`Created ${id} and linked it to ${ids.length===1?first:`${ids.length} requirements`}`;
+  }
   const menuLimit=8;
   function linkActions(record,field){
     const ids=[...new Set(traceIds(record.row[field]))].filter(id=>index.records.has(id)||!index.checks.isWord(id));
@@ -1209,10 +1274,11 @@ const trace=(()=>{
     if(!writable()||!record)return [];
     const records=ids.map(other=>index.records.get(other)).filter(Boolean),rule=index.values.get(column);
     if(rule)return valueActions(records,column,rule);
-    if(records.length>1)return [];
-    if(traceFields[column]?.from.includes(record.type))return linkActions(record,column);
+    const tests=newTestAction(records,column);
+    if(records.length>1)return column==="Verified by"||column===data.meta.idColumn?tests:[];
+    if(traceFields[column]?.from.includes(record.type))return [...linkActions(record,column).slice(0,1),...column==="Verified by"?tests:[],...linkActions(record,column).slice(1)];
     if(column!==data.meta.idColumn)return [];
-    return [...record.type==="Requirement"?[{label:"Add child requirement…",run:()=>editRecord("Requirement",{parent:id})}]:[],
+    return [...tests,...record.type==="Requirement"?[{label:"Add child requirement…",run:()=>editRecord("Requirement",{parent:id})}]:[],
       ...mapLanes[record.type]?[{label:"Show on trace map",run:()=>{if(canNavigate())step(()=>{switchView("map");focusRecord(id);},id);}}]:[]];
   }
   function showCandidates(){
@@ -1255,14 +1321,15 @@ const trace=(()=>{
       ?`Sources of ${id}`:`${traceLinkLabels[field][0]}: ${id}`;
     $("#trace-query").value="";
     $("#trace-picker-apply").hidden=!checked;
+    $("#trace-picker-new").hidden=field!=="Verified by";
     showCandidates();
     picker.showModal();
     $("#trace-query").focus();
   }
-  function editRecord(type,{record=null,parent=null}={}){
+  function editRecord(type,{record=null,parent=null,link=null}={}){
     if(!writable())return;
-    recordEdit={type,record,parent};
-    $("#trace-editor-title").textContent=record?"Rename system":parent?(type==="System"?"Add subsystem":"Add child requirement"):`Add ${type.toLowerCase()}`;
+    recordEdit={type,record,parent,link};
+    $("#trace-editor-title").textContent=record?"Rename system":link?"New test":parent?(type==="System"?"Add subsystem":"Add child requirement"):`Add ${type.toLowerCase()}`;
     const idInput=$("#trace-record-id");
     const generatedId=type==="Term"||type==="Value";
     $("#trace-record-id-field").hidden=idInput.disabled=generatedId;
@@ -1270,7 +1337,7 @@ const trace=(()=>{
     $("#trace-value-aliases-label").hidden=type!=="Value";
     $("#trace-value-aliases").value="";
     if(type==="Value")fillValueFields();
-    idInput.value=record?.id??(type==="Requirement"?nextRecordId():"");
+    idInput.value=record?.id??(type==="Requirement"?nextRecordId():link?nextRecordId(testIdPrefix(index.records.values())):"");
     idInput.readOnly=!!record;
     $("#trace-record-name").value=record?.row.Name??"";
     $("#trace-record-name").required=type!=="Requirement";
@@ -1278,6 +1345,9 @@ const trace=(()=>{
     $("#trace-record-content").value="";
     $("#trace-record-content").required=type==="Requirement"||type==="Term"||type==="Value";
     $("#trace-test-plan-label").hidden=type!=="Test";
+    $("#trace-test-about").hidden=true;
+    $("#trace-test-fields").replaceChildren();
+    if(type==="Test")fillTestFields(link);
     if(type==="Test")optionList($("#trace-test-plan"),[...index.records.values()].filter(({type})=>type==="Test plan"),"No test plan");
     $("#trace-record-content-field").hidden=type==="System";
     $("#trace-record-content-label").textContent=type==="Term"||type==="Value"?"Definition":type==="Source"?"Citation":type==="Need"?"Need statement":type==="Test"||type==="Test plan"||type==="Verification activity"||type==="Change request"?"Description":"Requirement statement";
@@ -1285,7 +1355,8 @@ const trace=(()=>{
     $("#trace-term-aliases").value="";
     $("#trace-term-single-word").checked=false;
     editor.showModal();
-    if(type==="Value")$("#trace-value-field").focus();
+    if(link)$("#trace-record-name").focus();
+    else if(type==="Value")$("#trace-value-field").focus();
     else if(!$("#trace-record-id").disabled&&!$("#trace-record-id-field").hidden)$("#trace-record-id").focus();
     else $("#trace-record-name").focus();
   }
@@ -1356,7 +1427,7 @@ const trace=(()=>{
     clone.querySelector("#trace-matrix-table").replaceChildren();
     clone.querySelector("#open-trace").setAttribute("aria-expanded","false");
     clone.querySelector("#trace-selected-links").setAttribute("aria-expanded","false");
-    for(const id of ["trace-tree","trace-record","trace-issues","trace-candidates","trace-status","trace-system","trace-gates-list","trace-gates-system",
+    for(const id of ["trace-tree","trace-record","trace-issues","trace-test-about","trace-test-fields","trace-candidates","trace-status","trace-system","trace-gates-list","trace-gates-system",
       "trace-system-name","trace-system-parent","trace-verification-summary","trace-delete-impact","trace-delete-other"]){
       clone.querySelector("#"+id).replaceChildren();
     }
@@ -1477,6 +1548,7 @@ const trace=(()=>{
     else if(tracePick)editLink(tracePick);
     else if(traceRemove&&record)updateLink(record,traceRemove,traceIds(record.row[traceRemove])
       .filter(id=>id!==traceTarget).join("; "));
+    else if(button.id==="trace-new-test")newTest([selected]);
     else if(button.id==="trace-add-child")editRecord("Requirement",{parent:selected});
     else if(button.id==="trace-reveal"&&pending&&canNavigate()){
       const id=pending;
@@ -1511,6 +1583,11 @@ const trace=(()=>{
     else options[Math.min(next,options.length-1)]?.focus();
   });
   $("#trace-picker-cancel").addEventListener("click",()=>picker.close());
+  $("#trace-picker-new").addEventListener("click",()=>{
+    const {id,checked,column}=linkEdit;
+    picker.close();
+    newTest([id],column,[...checked]);
+  });
   $("#trace-picker-apply").addEventListener("click",()=>{
     const {id,field,checked,column}=linkEdit;
     picker.close();
@@ -1535,7 +1612,7 @@ const trace=(()=>{
   $("#trace-record-form").addEventListener("submit",event=>{
     event.preventDefault();
     if(!writable())return;
-    const {type,record,parent}=recordEdit;
+    const {type,record,parent,link}=recordEdit;
     const name=$("#trace-record-name").value.trim(),content=$("#trace-record-content").value.trim();
     const valueField=$("#trace-value-field").value;
     if(type==="Value"&&!valueField){
@@ -1565,7 +1642,10 @@ const trace=(()=>{
         if(system)row["Allocated to"]=system;
       }
       if(type!=="System")row[{Term:"Definition",Value:"Definition",Source:"Reference"}[type]??"Requirement"]=content;
-      if(type==="Test")row["Test plan"]=$("#trace-test-plan").value;
+      if(type==="Test"){
+        row["Test plan"]=$("#trace-test-plan").value;
+        readTestFields(row);
+      }
       if(type==="Change request"&&"Change status" in row)row["Change status"]="Proposed";
       if(type==="Value"){
         row.Field=valueField;
@@ -1577,6 +1657,7 @@ const trace=(()=>{
       }
       state.currentRows.push(row);
     }
+    if(link){linkNewTest(id,link);return;}
     updateDirty();
     const destination=viewForType(type);
     if(type==="System")selectedSystem=id;
@@ -1800,7 +1881,7 @@ TRACE_HTML = """
   </div>
 </aside>
 <dialog id="trace-picker" class="help-dialog sized" aria-labelledby="trace-picker-title">
-  <div class="help-head"><h2 id="trace-picker-title">Choose target</h2><button type="button" id="trace-picker-apply" class="primary" hidden>Apply</button><button type="button" id="trace-picker-cancel">Cancel</button></div>
+  <div class="help-head"><h2 id="trace-picker-title">Choose target</h2><button type="button" id="trace-picker-new" hidden>New test…</button><button type="button" id="trace-picker-apply" class="primary" hidden>Apply</button><button type="button" id="trace-picker-cancel">Cancel</button></div>
   <div class="help-body"><label for="trace-query">Search by ID, name or text</label>
     <input type="search" id="trace-query" autofocus><ul id="trace-candidates" aria-label="Eligible targets"></ul>
   </div>
@@ -1809,12 +1890,14 @@ TRACE_HTML = """
   <form id="trace-record-form">
     <div class="help-head"><h2 id="trace-editor-title">Add record</h2><button type="button" id="trace-editor-cancel">Cancel</button></div>
     <div class="help-body">
+      <div id="trace-test-about" hidden></div>
       <label id="trace-value-field-label" hidden>Field <select id="trace-value-field"></select></label>
       <label id="trace-record-id-field">ID <input id="trace-record-id" required></label>
       <label id="trace-record-name-field">Name <input id="trace-record-name"></label>
       <label id="trace-record-content-field"><span id="trace-record-content-label"></span>
         <textarea id="trace-record-content" rows="3"></textarea></label>
       <label id="trace-test-plan-label" hidden>Test plan <select id="trace-test-plan"></select></label>
+      <div id="trace-test-fields"></div>
       <label id="trace-value-aliases-label" hidden>Aliases (separated by semicolons) <input id="trace-value-aliases"></label>
       <div id="trace-term-options" hidden>
         <label>Aliases (separated by semicolons) <input id="trace-term-aliases"></label>
@@ -1931,6 +2014,12 @@ TRACE_CSS = (
 }
 .quality-marker~.trace-marker {right:22px}
 #trace-picker .help-head {gap:8px}
+.trace-card-actions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
+#trace-test-about {border-inline-start:4px solid var(--accent);padding-inline-start:10px;margin-bottom:12px;max-height:30vh;overflow:auto}
+#trace-test-about h3 {font-size:inherit;margin:0}
+#trace-test-about p {margin:4px 0;white-space:pre-wrap}
+#trace-test-fields fieldset {display:flex;flex-wrap:wrap;gap:4px 16px;border:1px solid var(--line);border-radius:6px;margin:0 0 10px}
+#trace-test-fields fieldset label {display:block;margin:0}
 #trace-query {display:block;width:100%}
 #trace-picker {--dialog-width:min(1000px,calc(100vw - 24px))}
 #trace-candidates button,#trace-candidates label {display:flex;align-items:baseline;gap:12px;width:100%;text-align:start;margin-top:4px}
