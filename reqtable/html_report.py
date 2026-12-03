@@ -14,6 +14,7 @@ from .bulk_links import (
     BULK_LINKS_MODEL_JS,
     BULK_LINKS_UI_JS,
 )
+from .checks import CHECKS_JS
 from .columns import COLUMN_MODEL_JS, COLUMN_UI_JS
 from .comparison import COMPARISON_JS
 from .gate_checks import GATE_CHECKS_JS
@@ -751,6 +752,11 @@ function rowModel(id,oldRow,newRow,sourceOrder,source,moved){
 // Anything another row, a filter, the sort, a comparison or the trace index could read renders in full instead.
 function renderChanges(changes){
   const since=dataVersion-1,modelsCurrent=rowModelKey?.[0]===since&&rowModelKey[1]===state.compareWith&&rowModelKey[2]===state.savedRows;
+  // The trace index reads N/A in every column, so an edit to or from it is not confined.
+  if(changes?.some(({index,id,columns})=>{
+    const checks=trace?.checks(),row=state.currentRows[index],before=rowModels.get(id);
+    return checks&&[...columns].some(name=>checks.isWord(row[name])||checks.isWord(before?.cells[name]?.new));
+  }))return render();
   if(!changes||!modelsCurrent||!confinedToRows(changes,{comparing:diffActive(),qualityOnly:quality.only,ranged:!!rangeSelection,
     idColumn:data.meta.idColumn,sortColumn:state.sort?.column??null,filtered:filterActive,traceColumns:trace?trace.indexColumns(since):new Set()}))return render();
   rowModelKey=[dataVersion,state.compareWith,state.savedRows];
@@ -2617,7 +2623,7 @@ def render_report(data: dict[str, Any]) -> str:
     trace_js = (
         TRACE_MODEL_JS + TRACE_UI_JS + BULK_LINKS_MODEL_JS + BULK_LINKS_UI_JS
         if traceability
-        else "const trace=null;\n"
+        else CHECKS_JS + "const trace=null;\n"
     )
     return (
         TEMPLATE.replace("__TRACE_MENU__", TRACE_MENU if traceability else "")

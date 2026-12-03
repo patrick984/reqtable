@@ -26,3 +26,20 @@ In a report with traceability, `columns.views` chooses the columns of a view and
 ```
 
 The views are `requirements`, `verification`, `tests`, `test-plans`, `activities`, `sources`, `changes`, `terms`, `values` and `all`. A view you leave out keeps its usual columns. The report warns about a listed column that the table does not have. The GUI's **Import several tables from one workbook** task writes these settings from its **Columns in each view** section.
+
+## Advice and N/A
+
+`checks` says which requirements are advice and which words mean not applicable:
+
+```json
+"checks": {
+  "advisory": {"Priority": ["Advice"]},
+  "not_applicable": ["N/A", "NA", "n/a", "Not applicable"]
+}
+```
+
+`advisory` names columns and the values that make a requirement advice. Nothing is advice until you set it. If the column has defined values, also add the value there. Advice needs no obligation keyword, method, linked tests or compliance, and can say N/A in any column. Broken links, undefined values and wording are still checked.
+
+`not_applicable` lists the words, ignoring case and spaces. The list above is the default, and `[]` turns the rule off. In other records, N/A is accepted only where it is a defined value of the column. Anywhere else it counts as unanswered and gets a finding. Name, Type, the ID column, and Value and Field records are not checked. N/A cannot be combined with other values in one cell. A record whose ID is one of the words is still a link target. A defined N/A in Compliance or Result does not mean Compliant or Passed.
+
+The settings are read from the configuration file and cannot be changed in the report.

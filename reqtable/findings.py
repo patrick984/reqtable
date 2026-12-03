@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .baselines import select_scope
+from .checks import MIXED, UNANSWERED, Checks
 
 # String.prototype.trim strips this set, which differs from str.strip() (\x1c-\x1f, \x85, \ufeff).
 _JS_WHITESPACE = (
@@ -154,7 +155,10 @@ def verification_state(
 
 
 def check_verification(
-    records: dict[str, Record], values: dict[str, ValueRule], issue: Issue
+    records: dict[str, Record],
+    values: dict[str, ValueRule],
+    checks: Checks,
+    issue: Issue,
 ) -> None:
     def sentence(parts: list[str]) -> str:
         return (
@@ -167,6 +171,7 @@ def check_verification(
                 issue(record.id, column, f"{column} applies to {plural}.")
         if (
             record.type != "Requirement"
+            or checks.is_advisory(record.row)
             or verification_state(values, "Compliance", record.row.get("Compliance"))
             != "Compliant"
         ):
@@ -185,22 +190,31 @@ def check_verification(
 
 
 def check_test_coverage(
-    records: dict[str, Record], values: dict[str, ValueRule], issue: Issue
+    records: dict[str, Record],
+    values: dict[str, ValueRule],
+    checks: Checks,
+    issue: Issue,
 ) -> None:
     def quote(names: Iterable[str]) -> str:
         return ", ".join(f"“{name}”" for name in names)
 
+    def answers(rule: ValueRule, row: dict[str, str], field_name: str) -> list[str]:
+        found = defined_values(rule, row.get(field_name))
+        return [name for name in found if not checks.is_word(name)]
+
     for record in records.values():
+        if checks.is_advisory(record.row):
+            continue
         tests = record.outgoing.get("Verified by", [])
         if not tests:
             continue
         for field_name, rule in values.items():
-            planned = defined_values(rule, record.row.get(field_name))
+            planned = answers(rule, record.row, field_name)
             covered = list(
                 dict.fromkeys(
                     name
                     for test in tests
-                    for name in defined_values(rule, test.row.get(field_name))
+                    for name in answers(rule, test.row, field_name)
                 )
             )
             missing = [name for name in planned if name not in covered]
@@ -390,7 +404,11 @@ def defined_problem(rule: ValueRule, field_name: str, part: str) -> str | None:
 
 
 def build_value_rules(
-    records: Iterable[Record], headers: list[str], id_column: str, issue: Issue
+    records: Iterable[Record],
+    headers: list[str],
+    id_column: str,
+    checks: Checks,
+    issue: Issue,
 ) -> dict[str, ValueRule]:
     header_set, reserved = (
         set(headers),
@@ -499,7 +517,8 @@ def build_value_rules(
             if not cell:
                 continue
             seen = set()
-            for part in trace_ids(cell) if rule.multiple else [cell]:
+            parts = trace_ids(cell) if rule.multiple else [cell]
+            for part in parts:
                 key = part.lower()
                 if key in seen:
                     issue(record.id, field_name, f"“{part}” is listed more than once.")
@@ -509,13 +528,42 @@ def build_value_rules(
                     if rule.source
                     else defined_problem(rule, field_name, part)
                 )
+                if checks.is_word(part):
+                    if len(parts) > 1:
+                        problem = MIXED.format(part)
+                    elif checks.accepts(record.row, field_name, part):
+                        if checks.is_advisory(record.row):
+                            problem = None
+                    elif problem:
+                        problem = UNANSWERED.format(part)
                 if problem:
                     issue(record.id, field_name, problem)
     return rules
 
 
+def check_not_applicable(
+    records: dict[str, Record],
+    values: dict[str, ValueRule],
+    headers: list[str],
+    checks: Checks,
+    issue: Issue,
+) -> None:
+    """Link columns and columns with defined values report N/A where they read it."""
+    columns = [c for c in headers if c not in TRACE_FIELDS and c not in values]
+    for record in records.values():
+        for column in columns:
+            if checks.says_not_applicable(record.row, column) and not checks.accepts(
+                record.row, column, record.row.get(column)
+            ):
+                text = _trim(_cell(record.row, column))
+                issue(record.id, column, UNANSWERED.format(text))
+
+
 def link_records(
-    records: dict[str, Record], issue: Issue, controlled: Container[str] = frozenset()
+    records: dict[str, Record],
+    checks: Checks,
+    issue: Issue,
+    controlled: Container[str] = frozenset(),
 ) -> list[Record]:
     systems = []
     for record in records.values():
@@ -547,6 +595,14 @@ def link_records(
                     f"{field_name} does not apply to {record_type} records.",
                 )
                 continue
+            links = [i for i in ids if i in records or not checks.is_word(i)]
+            if len(links) < len(ids):
+                word = next(i for i in ids if i not in links)
+                if len(ids) > 1:
+                    issue(record_id, field_name, MIXED.format(word))
+                elif not checks.accepts(row, field_name, word):
+                    issue(record_id, field_name, UNANSWERED.format(word))
+                ids = links
             if single and len(ids) > 1:
                 issue(record_id, field_name, "Select at most one target.")
             seen, targets = set(), []
@@ -679,6 +735,7 @@ def trace_findings(
     headers: list[str],
     id_column: str,
     controls: Controls | None = None,
+    check_settings: dict[str, Any] | None = None,
 ) -> list[Finding]:
     """Return the findings buildTraceIndex reports for these rows, in the same order.
 
@@ -693,19 +750,28 @@ def trace_findings(
     for row in rows:
         record_id = _trim(_cell(row, id_column))
         records[record_id] = Record(record_id, row, trace_type(row))
+    checks = Checks(check_settings, rows, id_column)
     systems = link_records(
-        records, issue, controls["records"] if controls else frozenset()
+        records, checks, issue, controls["records"] if controls else frozenset()
     )
-    roots = [system for system in systems if not trace_ids(system.row.get("Part of"))]
+    roots = [
+        system
+        for system in systems
+        if all(
+            checks.is_word(i) and i not in records
+            for i in trace_ids(system.row.get("Part of"))
+        )
+    ]
     if len(roots) != 1:
         issue(None, "Part of", f"Expected one top-level system. Found {len(roots)}.")
     for field_name in ("Part of", "Derived from"):
         find_cycles(records, field_name, issue)
     build_glossary(records.values(), issue)
-    values = build_value_rules(records.values(), headers, id_column, issue)
-    check_test_coverage(records, values, issue)
+    values = build_value_rules(records.values(), headers, id_column, checks, issue)
+    check_not_applicable(records, values, headers, checks, issue)
+    check_test_coverage(records, values, checks, issue)
     check_test_activities(records, values, issue)
-    check_verification(records, values, issue)
+    check_verification(records, values, checks, issue)
     if controls is not None:
         check_changes(rows, id_column, records, values, headers, controls, issue)
     return findings

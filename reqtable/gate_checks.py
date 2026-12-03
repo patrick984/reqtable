@@ -3,13 +3,16 @@
 GATE_CHECKS_JS = r"""
 const gateFindingIds=new WeakMap();
 const gateConditions={
-  filled:{columns:spec=>[spec],passes:(row,spec,context)=>context.cell(row,spec)!==""},
+  filled:{columns:spec=>[spec],passes:(row,spec,context)=>context.cell(row,spec)!==""&&!context.checks.saysNotApplicable(row,spec),
+    excuses:(row,spec,checks)=>checks.isAdvisory(row)||!checks.unanswered(row,spec)},
   in:{columns:spec=>Object.keys(spec),passes:(row,spec,context)=>Object.entries(spec).every(([column,allowed])=>{
     const parts=context.parts(context.cell(row,column));
     return parts.length>0&&parts.every(part=>allowed.includes(part));
-  })},
+  }),excuses:(row,spec,checks)=>checks.isAdvisory(row)&&Object.keys(spec).every(column=>column==="Compliance"
+    ||!String(row[column]??"").trim()||checks.saysNotApplicable(row,column))},
   linked:{columns:spec=>[spec],passes:(row,spec,context,check)=>context.parts(context.cell(row,spec)).some(target=>
-    check.leaf?context.leaves.has(target):context.records.has(target))},
+    check.leaf?context.leaves.has(target):context.records.has(target)),
+    excuses:(row,spec,checks)=>checks.isAdvisory(row)},
   no_findings:{columns:()=>[],passes:(row,spec,context)=>!context.findingIds.has(context.id(row))},
   unchanged_since:{columns:()=>[]},
 };
@@ -27,13 +30,13 @@ function gateAppliesTo(check,context){
       accepted(value).includes(key==="type"?context.cell(row,"Type")||"Requirement":context.cell(row,key))),
   };
 }
-function evaluateGateCheck(check,rows,idColumn,headers,system,findings,controls=null){
+function evaluateGateCheck(check,rows,idColumn,headers,system,findings,controls=null,checks=buildChecks(null,rows,idColumn)){
   const cell=(row,column)=>String(row[column]??"").trim(),parts=text=>text.split(";").map(part=>part.trim()).filter(Boolean);
   const id=row=>cell(row,idColumn);
   const base={id:check.id,description:check.description,enforcement:check.enforcement??"advisory"};
   const condition=gateCondition(check);
   if(!condition)return {...base,error:"The check has no condition."};
-  const context={cell,parts,id};
+  const context={cell,parts,id,checks};
   const applies=gateAppliesTo(check,context);
   const missing=[...applies.columns,...gateConditions[condition.name].columns(condition.spec)].find(column=>!headers.includes(column));
   if(missing!==undefined)return {...base,error:`The table has no “${missing}” column.`};
@@ -58,11 +61,13 @@ function evaluateGateCheck(check,rows,idColumn,headers,system,findings,controls=
     }
     const counted=new Set([...applicable.map(id),...removed]);
     const changed=[...new Set(findings.filter(finding=>changeFindingMessage.test(finding.message)).map(finding=>finding.id))];
-    return {...base,total:applicable.length+removed.length,failing:changed.filter(changedId=>counted.has(changedId)),global:[],error:null};
+    return {...base,total:applicable.length+removed.length,failing:changed.filter(changedId=>counted.has(changedId)),excused:[],global:[],error:null};
   }
-  const failing=applicable.filter(row=>!passes(row,condition.spec,context,check)).map(id),messages=[];
+  const unmet=applicable.filter(row=>!passes(row,condition.spec,context,check)),messages=[];
+  const excuses=row=>gateConditions[condition.name].excuses?.(row,condition.spec,checks)??false;
+  const failing=unmet.filter(row=>!excuses(row)).map(id),excused=unmet.filter(excuses).map(id);
   if(condition.name==="no_findings")messages.push(...findings.filter(finding=>finding.id==null).map(finding=>finding.message));
-  return {...base,total:applicable.length+(messages.length?1:0),failing:messages.length?[...failing,""]:failing,global:messages,error:null};
+  return {...base,total:applicable.length+(messages.length?1:0),failing:messages.length?[...failing,""]:failing,excused,global:messages,error:null};
 }
 function gateCheckFailed(result){
   return !!result.error||result.failing.length>0;

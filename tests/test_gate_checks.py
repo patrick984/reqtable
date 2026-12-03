@@ -3,6 +3,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
+from reqtable.checks import CHECKS_JS
 from reqtable.comparison import COMPARISON_JS
 from reqtable.gate_checks import GATE_CHECKS_JS
 
@@ -18,6 +19,7 @@ class GateCheckTests(unittest.TestCase):
             ["node"],
             input='const assert=require("node:assert/strict");\n'
             + COMPARISON_JS
+            + CHECKS_JS
             + GATE_CHECKS_JS
             + f"const fixture={FIXTURE.read_text()};\n"
             + assertions,

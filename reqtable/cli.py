@@ -447,7 +447,9 @@ def evaluate_input(
         table, _ = prepare_trace_table(table, config)
     require_system_record(table, system)
     controls = build_controls(store, config)
-    findings = table_findings(table.rows, table.headers, config["id_column"], controls)  # type: ignore[arg-type]
+    findings = table_findings(
+        table.rows, table.headers, config["id_column"], controls, config["checks"]
+    )  # type: ignore[arg-type]
     configured = next(entry for entry in config["gates"] if entry["id"] == gate.id)  # type: ignore[attr-defined]
     resolved = resolve_gate_enforcement(configured, config["baselines"]["enforcement"])  # type: ignore[index]
     return evaluate_gate(
@@ -458,6 +460,7 @@ def evaluate_input(
         system,
         findings,
         controls,
+        config["checks"],  # type: ignore[arg-type]
     )  # type: ignore[arg-type]
 
 

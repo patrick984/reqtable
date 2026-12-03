@@ -24,7 +24,7 @@ Baselines are stored according to `baselines.store`:
 - `git` (default): an annotated tag such as `baseline/SRR` or `baseline/DDR/SYS-REPORT` on `HEAD`, with the manifest in the tag message. The input must be committed first. ReqTable never pushes the tag.
 - `files`: a folder under `baselines/` beside the input, holding `manifest.json`, the frozen `requirements.csv` and an unchanged copy of the source file. This suits workbooks in a synced SharePoint library. Existing folders are never overwritten.
 
-In the report, **View → Compare with** lists Nothing, Last save, the old file of a diff report, and each embedded baseline. Comparing with a baseline marks added, removed and changed records within its scope and record types, and leaves everything else unchanged. Against a baseline that does not capture status, a changed status shows a muted `was <old value>` note but does not mark the row changed. The line above the grid names the baseline, its date and hash, and warns if the embedded content no longer matches its recorded hash.
+In the report, **View → Compare with** lists Nothing, When opened, Last save, a comparison point you set, the old file of a diff report, and each embedded baseline. Comparing with a baseline marks added, removed and changed records within its scope and record types, and leaves everything else unchanged. Against a baseline that does not capture status, a changed status shows a muted `was <old value>` note but does not mark the row changed. The line above the grid names the baseline, its date and hash, and warns if the embedded content no longer matches its recorded hash.
 
 ## Gate readiness checks
 
@@ -37,6 +37,8 @@ Each gate in the configuration can list `checks`, declarative conditions that sa
 | `linked: "Column"` | At least one listed ID is a record in the table. Add `"leaf": true` to require a System with no subsystems. |
 | `no_findings: true` | No record in scope has a trace finding, and the table has no table-level findings. |
 | `unchanged_since: true` | No record in scope changed, was added or was removed since its baseline without an approved change request (see Change control). |
+
+A record that is advice (see `checks` in [Configuration](configuration.md#advice-and-na)) passes `filled` and `linked`, and passes `in` when the cell is blank or N/A or the column is Compliance. Elsewhere an N/A cell counts as blank, unless N/A is a defined value of that column. Each result says how many records passed this way.
 
 `applies_to` selects the records a check covers. It defaults to `{"type": "Requirement"}` (or every record for `no_findings`). `type` takes a record type or a list, and any other key is a column whose value must equal the given text or be one of a list. A check that names a column the table lacks reports an error rather than passing. For a system-scoped gate such as DDR, checks cover only that system's scope.
 
