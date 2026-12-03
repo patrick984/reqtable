@@ -258,12 +258,12 @@ def check_test_activities(
                 issue(
                     record.id,
                     field_name,
-                    "Choose the verification activity this test belongs to.",
+                    "Choose the verification event this test belongs to.",
                 )
             for activity_id in ids if own else []:
                 found = rule.ids.get(activity_id)
                 theirs = levels_of(found.row.get("Verification Level")) if found else []
-                message = f"{record.id} is at {quote(own)}, but its activity {activity_id} is at {quote(theirs)}."
+                message = f"{record.id} is at {quote(own)}, but its event {activity_id} is at {quote(theirs)}."
                 if theirs and not set(theirs) & set(own) and message not in reported:
                     reported.add(message)
                     issue(record.id, "Verification Level", message)

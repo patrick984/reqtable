@@ -85,7 +85,7 @@ BASE = [
     activity("ACT-U", "CI unit tests", "Unit; Integration"),
     activity("ACT-A", "UAT session", "Acceptance"),
 ]
-CHOOSE = "Choose the verification activity this test belongs to."
+CHOOSE = "Choose the verification event this test belongs to."
 
 
 class TestActivityTests(unittest.TestCase):
@@ -126,7 +126,7 @@ class TestActivityTests(unittest.TestCase):
         self.assertEqual(
             messages([*BASE, test("T1", "Unit", "ACT-A")]),
             [
-                "T1|Verification Level|T1 is at “Unit”, but its activity ACT-A is at “Acceptance”."
+                "T1|Verification Level|T1 is at “Unit”, but its event ACT-A is at “Acceptance”."
             ],
         )
 
@@ -135,7 +135,7 @@ class TestActivityTests(unittest.TestCase):
         self.assertEqual(
             messages(rows),
             [
-                "T1|Verification Level|T1 is at “System”, “Acceptance”, but its activity ACT-U is at “Unit”, “Integration”."
+                "T1|Verification Level|T1 is at “System”, “Acceptance”, but its event ACT-U is at “Unit”, “Integration”."
             ],
         )
 
@@ -143,7 +143,7 @@ class TestActivityTests(unittest.TestCase):
         self.assertEqual(
             messages([*BASE, test("T1", "Unit", "UAT session")]),
             [
-                "T1|Verification Level|T1 is at “Unit”, but its activity ACT-A is at “Acceptance”."
+                "T1|Verification Level|T1 is at “Unit”, but its event ACT-A is at “Acceptance”."
             ],
         )
 
@@ -166,7 +166,7 @@ class TestActivityTests(unittest.TestCase):
         self.assertEqual(
             messages(rows),
             [
-                "T1|Verification Level|T1 is at “Unit”, but its activity ACT-A is at “Acceptance”.",
+                "T1|Verification Level|T1 is at “Unit”, but its event ACT-A is at “Acceptance”.",
                 f"T2|Verification Activity|{CHOOSE}",
             ],
         )

@@ -89,7 +89,7 @@ class ControlsFlow:
                 "system": "SYS-B",
                 "includes": ["Requirement", "System"],
                 "capturesStatus": False,
-                "statusColumns": ["Compliance", "Result"],
+                "statusColumns": DEFAULT_CONFIG["baselines"]["status_columns"],
             },
         )
         self.save(table("One third", "Two third"))

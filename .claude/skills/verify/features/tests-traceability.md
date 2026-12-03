@@ -1,12 +1,12 @@
 # Tests traceability
 
-In a traceability report, `Test`, `Test plan` and `Verification activity` records each have their own view in the Verify group: **Tests**, **Test plans** and **Activities**. A requirement lists the tests that verify it in `Verified by`, a test names its plan in `Test plan`, and a test names its activity, by ID or Name, in a column whose Field has `Values from: Verification activity` (`Verification Activity` in the UAT data). A test's Verification Method is checked against the defined Values.
+In a traceability report, `Test`, `Test plan` and `Verification activity` records each have their own view in the Verify group: **Tests**, **Test plans** and **Events**. A requirement lists the tests that verify it in `Verified by`, a test names its plan in `Test plan`, and a test names its activity, by ID or Name, in a column whose Field has `Values from: Verification activity` (`Verification Activity` in the UAT data). A test's Verification Method is checked against the defined Values.
 
 ## Sub-features
 
 - `tests-view` lists only Test records under Tests, with **Add test…** in Develop mode.
 - `test-plans-view` lists only Test plan records under Test plans, with **Add test plan…** in Develop mode.
-- `activities-view` lists only Verification activity records under Activities, with **Add activity…** in Develop mode.
+- `activities-view` lists only Verification activity records under Events, with **Add event…** in Develop mode.
 - `record-routing` sends a followed link, Show in grid and the trace map to the view for the record's type.
 - `verified-by-panel` shows a requirement's Verified by section and a test's Test plan and Verifies sections.
 - `link-test` links a test to a requirement from the picker.
@@ -17,7 +17,7 @@ In a traceability report, `Test`, `Test plan` and `Verification activity` record
 
 ## How to get to it (user POV)
 
-- Open `<URL>uat-develop.html` and choose **Tests**, **Test plans** or **Activities** in the view bar.
+- Open `<URL>uat-develop.html` and choose **Tests**, **Test plans** or **Events** in the view bar.
 - Select a requirement and open **Links**, or select a test and open **Links**.
 - Edit a test's Verification Method, Verification Level or Verification Activity cell.
 
@@ -27,9 +27,9 @@ Preconditions:
 
 - `<URL>uat-develop.html` is loaded fresh and the harness hooks are installed.
 
-- **Tests view.** The Verify group (`[role="group"][aria-label="Verify"]`) reads Tests, Test plans, Activities, Verification, Gates, Change requests. Click `[data-trace-view="tests"]`. The hash is `#view=tests` and `#result-count` reads `7 tests`. Body rows are the seven `TEST-` rows only. Column headers read ID, Name, Test plan, Verification Method, Verification Level, Execution, Verification Activity, Result, Reference, Requirement, with no Type column. `#trace-test-add` is visible and `#trace-test-plan-add` and `#trace-activity-add` are hidden.
-- **Test plans view.** Click `[data-trace-view="test-plans"]`. The hash is `#view=test-plans`, `#result-count` reads `2 test plans`, and the rows are TP-UNIT and TP-UAT. Headers read ID, Name, Reference, Requirement. Only `#trace-test-plan-add` is visible. Adding a plan through it keeps the view on Test plans and adds the row.
-- **Activities view.** Click `[data-trace-view="activities"]`. The hash is `#view=activities` and `#result-count` reads `2 activities`. Rows are ACT-CI-UNIT (Verification Level `Unit; Integration`) and ACT-UAT-RELEASE (`System; Acceptance`). Headers read ID, Name, Verification Level, Reference, Requirement. Only `#trace-activity-add` is visible, and it opens the record form titled `Add verification activity` with a `Description` label.
+- **Tests view.** The Verify group (`[role="group"][aria-label="Verify"]`) reads Tests, Test plans, Events, Verification, Gates, Change requests. Click `[data-trace-view="tests"]`. The hash is `#view=tests` and `#result-count` reads `7 tests`. Body rows are the seven `TEST-` rows only. Column headers read ID, Name, Test plan, Verification Method, Verification Level, Execution, Verification Activity, Result, Reference, Requirement, with no Type column. `#trace-test-add` is visible and `#trace-test-plan-add` and `#trace-activity-add` are hidden.
+- **Test plans view.** Click `[data-trace-view="test-plans"]`. The hash is `#view=test-plans`, `#result-count` reads `2 test plans`, and the rows are TP-UNIT and TP-UAT. Headers read ID, Name, Reference, Description. Only `#trace-test-plan-add` is visible. Adding a plan through it keeps the view on Test plans and adds the row.
+- **Events view.** Click `[data-trace-view="activities"]`. The hash is `#view=activities` and `#result-count` reads `2 events`. Rows are ACT-CI-UNIT (Verification Level `Unit; Integration`) and ACT-UAT-RELEASE (`System; Acceptance`). Headers read ID, Name, Verification Level, Reference, Description. Only `#trace-activity-add` is visible, and it opens the record form titled `Add verification event` with a `Description` label.
 - **Record routing.** In Tests select TEST-CORE, open Links, and click `Automated unit tests (TP-UNIT)`. The view switches to Test plans with `#view=test-plans&record=TP-UNIT`, and TP-UNIT's panel lists five tests under `Tests`. An old `#view=tests` link still opens Tests.
 - **Requirement panel.** Click `[data-trace-view="requirements"]`, select a cell in `tr[data-row-id="REQ-248"]`, click `#trace-selected-links`. `#trace-record section` with `h4` text `Verified by` lists `Traceability tests (TEST-TRACEABILITY)` and holds `[data-trace-pick="Verified by"]`, labelled `Link test…`.
 - **Test panel.** In the Tests view select a cell in `tr[data-row-id="TEST-TRACEABILITY"]` and open Links. Sections `Test plan` (with `Automated unit tests (TP-UNIT)` and `[data-trace-pick="Test plan"]`) and `Verifies` (REQ-248 and others) appear.
@@ -43,7 +43,7 @@ Preconditions:
 ## Gotchas
 
 - **Verified by** and **Test plan** are hidden in the Requirements view like the other link columns. Use All fields to see them as cells.
-- Each of Tests, Test plans and Activities lists only its own record type, so a selector that finds `TP-UNIT` in Tests now fails. A Test never appears in the Systems tree because it has no `Part of`.
+- Each of Tests, Test plans and Events lists only its own record type, so a selector that finds `TP-UNIT` in Tests now fails. A Test never appears in the Systems tree because it has no `Part of`.
 - A test's activity is a Values from column, not a trace link. It has no Links-panel section, and the trace map does not draw activities.
 - Clicking a grid cell by coordinates in a wide table can land on the neighbouring column. Read `document.querySelector('.selected-cell').dataset.column` after the click and move with the arrow keys.
 - **Reference** only becomes a clickable link for HTTP, HTTPS and mailto targets. The UAT data therefore stores repository paths as code spans, such as `` `tests/test_core.py` ``, not as relative Markdown links.

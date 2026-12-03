@@ -12,6 +12,15 @@ from .trace_graph import (
 )
 from .values import VALUE_COLUMNS, VALUE_MODEL_JS
 
+# What a test records beyond its links and constrained columns. Other records may use these names too.
+TEST_COLUMNS = (
+    "Pass Criteria",
+    "Configuration Tested",
+    "Result Date",
+    "Evidence",
+    "Responsible",
+)
+
 TRACE_COLUMNS = (
     "Type",
     "Name",
@@ -28,6 +37,7 @@ TRACE_COLUMNS = (
     "Reference",
     "Origin",
     "Rationale",
+    *TEST_COLUMNS,
     *GLOSSARY_COLUMNS,
     *VALUE_COLUMNS,
 )
@@ -245,10 +255,10 @@ function checkTestActivities(records,values,issue){
     const own=levelsOf(record.row["Verification Level"]),reported=new Set();
     for(const [field,rule] of columns){
       const ids=definedValues(rule,record.row[field]);
-      if(!ids.length)issue(record.id,field,"Choose the verification activity this test belongs to.");
+      if(!ids.length)issue(record.id,field,"Choose the verification event this test belongs to.");
       for(const id of own.length?ids:[]){
         const theirs=rule.ids.has(id)?levelsOf(rule.ids.get(id).row["Verification Level"]):[];
-        const message=`${record.id} is at ${quote(own)}, but its activity ${id} is at ${quote(theirs)}.`;
+        const message=`${record.id} is at ${quote(own)}, but its event ${id} is at ${quote(theirs)}.`;
         if(theirs.length&&!theirs.some(level=>own.includes(level))&&!reported.has(message)){
           reported.add(message);
           issue(record.id,"Verification Level",message);
@@ -453,6 +463,14 @@ function parseTraceLocation(hash){
   return {view:text("view")||"requirements",kind:text("kind")==="values"?"values":"terms",mode:text("mode"),system:text("system"),
     unallocated:flag("unallocated",false),descendants:flag("descendants",true),record:text("record")};
 }
+const describedViews=new Set(["tests","test-plans","activities"]);
+// The heading of a column where its stored name would mislead. A configured label wins, except that
+// a label for requirement text does not fit the descriptions stored in the same column.
+function viewColumnLabel(view,name,label){
+  if(name==="Requirement"&&describedViews.has(view))return "Description";
+  return name==="Verification Activity"&&label===name?"Verification Event":label;
+}
+const typeLabel=type=>type==="Verification activity"?"Verification event":type;
 const listViewTypes={sources:["Need","Source"],tests:["Test"],"test-plans":["Test plan"],activities:["Verification activity"],verification:["Requirement"],
   changes:["Change request"],gates:[]};
 const listViewForType=type=>Object.keys(listViewTypes).find(name=>listViewTypes[name].includes(type));
@@ -515,10 +533,12 @@ const trace=(()=>{
     }
     return cache.get(key);
   };
-  const testColumnOrder=()=>[data.meta.idColumn,"Name","Test plan",...constrainedColumns(["Test"]),"Reference","Requirement"];
+  const testColumnOrder=()=>[...new Set([data.meta.idColumn,"Name","Test plan","Requirement","Pass Criteria",...constrainedColumns(["Test"]).filter(name=>name!=="Result"),
+    "Result","Result Date","Configuration Tested","Evidence","Responsible","Reference"])];
   const testLayout={
-    defaults:new Map([[data.meta.idColumn,110],["Name",168],["Test plan",110],["Reference",220],["Requirement",260]]),
-    flexible:new Set(["Requirement","Reference"]),
+    defaults:new Map([[data.meta.idColumn,110],["Name",168],["Test plan",110],["Reference",220],["Requirement",260],["Pass Criteria",220],["Result Date",110],
+      ["Configuration Tested",140],["Evidence",200],["Responsible",120]]),
+    flexible:new Set(["Requirement","Pass Criteria","Evidence","Reference"]),
     overrides:new Map(),
   };
   const testPlanColumnOrder=()=>[data.meta.idColumn,"Name",...constrainedColumns(["Test plan"]),"Reference","Requirement"];
@@ -534,10 +554,10 @@ const trace=(()=>{
     flexible:new Set(["Requirement","Reference"]),
     overrides:new Map(),
   };
-  const verificationColumns=()=>[data.meta.idColumn,"Requirement","Verification Method","Verification Level","Verified by","Compliance"];
+  const verificationColumns=()=>[data.meta.idColumn,"Requirement","Acceptance Criteria","Verification Method","Verification Level","Verified by","Compliance"];
   const verificationLayout={
-    defaults:new Map([[data.meta.idColumn,110],["Requirement",280],["Verification Method",120],["Verification Level",120],["Verified by",240],["Compliance",130]]),
-    flexible:new Set(["Requirement"]),
+    defaults:new Map([[data.meta.idColumn,110],["Requirement",280],["Acceptance Criteria",240],["Verification Method",120],["Verification Level",120],["Verified by",240],["Compliance",130]]),
+    flexible:new Set(["Requirement","Acceptance Criteria"]),
     overrides:new Map(),
   };
   const changesColumns=()=>[data.meta.idColumn,"Name","Change status","Affects","Requirement","Reference"];
@@ -553,7 +573,7 @@ const trace=(()=>{
     "test-plans":{types:listViewTypes["test-plans"],get columns(){return new Set(testPlanColumnOrder());},layout:testPlanLayout,order:testPlanColumnOrder,
       summary:count=>`${count} test ${count===1?"plan":"plans"}`},
     activities:{types:listViewTypes.activities,get columns(){return new Set(activityColumnOrder());},layout:activityLayout,order:activityColumnOrder,
-      summary:count=>`${count} ${count===1?"activity":"activities"}`},
+      summary:count=>`${count} ${count===1?"event":"events"}`},
     verification:{types:listViewTypes.verification,systemScope:true,get columns(){return new Set(verificationColumns());},order:verificationColumns,
       layout:verificationLayout,summary:count=>`${count} requirements`,modes:{grid:"Grid",matrix:"Matrix"},
       cells:{"Verification Method":methodCell,"Verified by":verifiedByCell},strip:verificationStrip},
@@ -562,6 +582,7 @@ const trace=(()=>{
     gates:{types:listViewTypes.gates,systemScope:true,columns:new Set([data.meta.idColumn]),summary:()=>`${gates.length} ${gates.length===1?"gate":"gates"}`},
   };
   const glossaryFields=["Definition","Aliases","Auto Link"];
+  const testColumns=new Set(["Pass Criteria","Configuration Tested","Result Date","Evidence","Responsible"]);
   const traceMetadata=new Set([...Object.keys(traceFields),"Type","Name","Reference","Origin","Field","Multiple","Values from","Change status",...glossaryFields]);
   const glossaryKinds={
     terms:{types:["Term"],columns:new Set([data.meta.idColumn,"Name",...glossaryFields]),
@@ -691,10 +712,18 @@ const trace=(()=>{
   }
 
   const viewColumns=()=>configuredViewColumns(data.options.columnViews?.[view==="glossary"?glossaryKind:view],data.meta.idColumn);
+  // A test's own columns are offered for requirements only where the table already fills them there.
+  const usedCache=new WeakMap();
+  function usedByRequirements(name){
+    const current=syncIndex(),cache=usedCache.get(current)??new Map();
+    usedCache.set(current,cache);
+    if(!cache.has(name))cache.set(name,[...current.records.values()].some(({type,row})=>type==="Requirement"&&row[name]?.trim()));
+    return cache.get(name);
+  }
   function columnAvailable(name){
     const configured=viewColumns();
     if(configured)return configured.order.includes(name);
-    if(view==="requirements")return !traceMetadata.has(name);
+    if(view==="requirements")return !traceMetadata.has(name)&&(!testColumns.has(name)||usedByRequirements(name));
     if(listViews[view])return listViews[view].columns.has(name);
     if(view==="glossary")return glossaryKinds[glossaryKind].columns.has(name);
     return true;
@@ -1014,7 +1043,7 @@ const trace=(()=>{
     const notes=[row.Requirement,row.Definition,row.Reference,type==="Requirement"?origin:"",row.Rationale].filter(Boolean);
     const onMap=mapLanes[type]?`<button type="button" data-trace-map="${escapeHtml(id)}">Show on trace map</button>`:"";
     const group=(heading,cards)=>cards.length?`<h3 class="trace-group">${heading}</h3>${cards.join("")}`:"";
-    detail.innerHTML=reveal+`<div class="trace-summary"><div class="trace-card-row"><h3 tabindex="-1">${escapeHtml(caption(record))}</h3><span class="badge">${escapeHtml(type)}</span></div>`
+    detail.innerHTML=reveal+`<div class="trace-summary"><div class="trace-card-row"><h3 tabindex="-1">${escapeHtml(caption(record))}</h3><span class="badge">${escapeHtml(typeLabel(type))}</span></div>`
       +notes.map(note=>`<p class="trace-note">${escapeHtml(note)}</p>`).join("")+`${onMap}</div>`
       +group("Links from this record",outgoing)+group("Linked from other records",incoming);
   }
@@ -1329,7 +1358,7 @@ const trace=(()=>{
   function editRecord(type,{record=null,parent=null,link=null}={}){
     if(!writable())return;
     recordEdit={type,record,parent,link};
-    $("#trace-editor-title").textContent=record?"Rename system":link?"New test":parent?(type==="System"?"Add subsystem":"Add child requirement"):`Add ${type.toLowerCase()}`;
+    $("#trace-editor-title").textContent=record?"Rename system":link?"New test":parent?(type==="System"?"Add subsystem":"Add child requirement"):`Add ${typeLabel(type).toLowerCase()}`;
     const idInput=$("#trace-record-id");
     const generatedId=type==="Term"||type==="Value";
     $("#trace-record-id-field").hidden=idInput.disabled=generatedId;
@@ -1712,6 +1741,7 @@ const trace=(()=>{
     caption,
     columnView:()=>view==="glossary"?glossaryKind:view,
     columnLayout:()=>listViews[view]?.layout??null,
+    columnLabel:(name,label)=>viewColumnLabel(view,name,label),
     columnRank:name=>viewColumns()?.order.indexOf(name)??(view==="glossary"&&glossaryKind==="values"?[...glossaryKinds.values.columns].indexOf(name)
       :listViews[view]?.order?.().indexOf(name)??0),
     linkGlossary:rows=>glossaryPopover.decorate(index.glossary,rows),
@@ -1779,7 +1809,7 @@ TRACE_WORKSPACE = (
     <div role="group" aria-label="Verify">
       <button type="button" data-trace-view="tests" aria-pressed="false">Tests</button>
       <button type="button" data-trace-view="test-plans" aria-pressed="false">Test plans</button>
-      <button type="button" data-trace-view="activities" aria-pressed="false">Activities</button>
+      <button type="button" data-trace-view="activities" aria-pressed="false">Events</button>
       <button type="button" data-trace-view="verification" aria-pressed="false">Verification</button>
       <button type="button" data-trace-view="gates" aria-pressed="false">Gates</button>
       <button type="button" data-trace-view="changes" aria-pressed="false">Change requests</button>
@@ -1812,7 +1842,7 @@ TRACE_WORKSPACE = (
   </span>
   <button id="trace-test-add" type="button" hidden>Add test…</button>
   <button id="trace-test-plan-add" type="button" hidden>Add test plan…</button>
-  <button id="trace-activity-add" type="button" hidden>Add activity…</button>
+  <button id="trace-activity-add" type="button" hidden>Add event…</button>
   <span id="trace-change-actions" hidden>
     <button id="trace-change-add" type="button">Add change request…</button>
   </span>
