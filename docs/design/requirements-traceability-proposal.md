@@ -10,7 +10,6 @@ ReqTable should support system breakdown, requirement allocation, and traceabili
 | --- | --- | --- |
 | **Part of** | A subsystem belongs to a parent system element. | One parent per subsystem, with one top-level system in the pilot. |
 | **Allocated to** | A requirement applies to a system element and appears in its view. | One or more allocations when known. |
-| **Owner** | One system element is accountable for the requirement as a whole. | At most one. It may be the common parent of the allocated subsystems. |
 | **Derived from** | A lower-level requirement carries forward an obligation from an upstream requirement. | Zero or more upstream requirements. Derivation forms a directed acyclic graph. |
 | **Source refs** | A requirement traces to an embedded need or a source record, such as a standard or contract clause. A need may also cite a source record. | Zero or more origins. |
 | **Verified by** | A requirement is verified by one or more `Test` records. | Zero or more tests. |
@@ -34,7 +33,6 @@ Traceability is opt-in so existing flat reports, including files with a project-
 | `Requirement` | Requirement statement. A need can use the same column for its wording. |
 | `Part of` | Parent system ID for a subsystem. |
 | `Allocated to` | System IDs on a requirement row. |
-| `Owner` | Optional accountable system ID on a requirement row. |
 | `Derived from` | Parent requirement IDs on a requirement row. |
 | `Source refs` | IDs of in-file origin records. |
 | `Verified by` | `Test` IDs on a requirement row. |
@@ -68,25 +66,25 @@ Record rules: a `Value` needs a `Field` naming an existing, non-reserved column,
 
 Keep existing requirement wording and IDs. The pilot adds a small set of system records, allocations, and clearly labelled proposals to demonstrate a complete trace from an embedded need to distinct subsystem obligations.
 
-| ID | Type | Example | Part of | Owner | Allocated to | Derived from | Source refs |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `SYS-REQTABLE` | System | ReqTable | | | | | |
-| `SYS-GENERATOR` | System | Python generator | `SYS-REQTABLE` | | | | |
-| `SYS-REPORT` | System | Browser report | `SYS-REQTABLE` | | | | |
-| `PILOT-NEED-001` | Need | **Proposed:** Authors and reviewers need to generate and use reports without network access. | | | | | |
-| `REQ-003` | Requirement | Existing offline operation requirement. | | `SYS-REQTABLE` | `SYS-GENERATOR; SYS-REPORT` | | `PILOT-NEED-001` *(proposed trace)* |
-| `PILOT-REQ-001` | Requirement | **Proposed:** The generator shall produce a report from a local requirements CSV while networking is disabled. | | `SYS-GENERATOR` | `SYS-GENERATOR` | `REQ-003` | |
-| `PILOT-REQ-002` | Requirement | **Proposed:** The browser report shall open a generated local HTML report and support review and saving a report copy while networking is disabled. | | `SYS-REPORT` | `SYS-REPORT` | `REQ-003` | |
-| `REQ-124` | Requirement | Existing Python standard-library constraint. | | `SYS-GENERATOR` | `SYS-GENERATOR` | | |
-| `REQ-145` | Requirement | Existing keyboard navigation and offline shortcut help requirement. | | `SYS-REPORT` | `SYS-REPORT` | | |
+| ID | Type | Example | Part of | Allocated to | Derived from | Source refs |
+| --- | --- | --- | --- | --- | --- | --- |
+| `SYS-REQTABLE` | System | ReqTable | | | | |
+| `SYS-GENERATOR` | System | Python generator | `SYS-REQTABLE` | | | |
+| `SYS-REPORT` | System | Browser report | `SYS-REQTABLE` | | | |
+| `PILOT-NEED-001` | Need | **Proposed:** Authors and reviewers need to generate and use reports without network access. | | | | |
+| `REQ-003` | Requirement | Existing offline operation requirement. | | `SYS-REQTABLE` | | `PILOT-NEED-001` *(proposed trace)* |
+| `PILOT-REQ-001` | Requirement | **Proposed:** The generator shall produce a report from a local requirements CSV while networking is disabled. | | `SYS-GENERATOR` | `REQ-003` | |
+| `PILOT-REQ-002` | Requirement | **Proposed:** The browser report shall open a generated local HTML report and support review and saving a report copy while networking is disabled. | | `SYS-REPORT` | `REQ-003` | |
+| `REQ-124` | Requirement | Existing Python standard-library constraint. | | `SYS-GENERATOR` | | |
+| `REQ-145` | Requirement | Existing keyboard navigation and offline shortcut help requirement. | | `SYS-REPORT` | | |
 
-The proposed children have separate verification activities. Run the generator against a local fixture with networking disabled, then open the resulting HTML with networking disabled and exercise the review and save-copy workflows. Retain end-to-end ownership of `REQ-003` at the ReqTable level. The existing source statements are in [requirements-uat.csv](../../requirements-uat.csv).
+The proposed children have separate verification activities. Run the generator against a local fixture with networking disabled, then open the resulting HTML with networking disabled and exercise the review and save-copy workflows. `REQ-003` stays allocated to ReqTable as an end-to-end obligation. The existing source statements are in [requirements-uat.csv](../../requirements-uat.csv).
 
 ## Baseline review
 
-The Python generator owns CLI, configuration and CSV input, diff and HTML generation, and comment extraction. The browser report owns the grid, review and comments, Develop editing and persistence, requirement quality, and the traceability workspace. Report-wide presentation and accessibility stay with the browser report. End-to-end offline operation, shared security and performance obligations, and project verification have an owner at the ReqTable level.
+The Python generator covers CLI, configuration and CSV input, diff and HTML generation, and comment extraction. The browser report covers the grid, review and comments, Develop editing and persistence, requirement quality, and the traceability workspace. Report-wide presentation and accessibility stay with the browser report. End-to-end offline operation, the shared untrusted-input obligation, and project verification are allocated at the ReqTable level. The shared performance obligation stays allocated to both subsystems.
 
-The CSV preserves the original IDs and relative row order. Every requirement has an owner and one or more allocations. A shared requirement has one row and multiple allocations where the same obligation applies. For example, the diff matching requirements apply to both generation and the browser grid because the generated report rebuilds its view from the embedded source data. **Derived from** records how a requirement elaborates an upstream obligation. **Source refs** records provenance, with the original specification sections or implementation commits identified in **Source Section**.
+The CSV preserves the original IDs and relative row order. Every requirement has one or more allocations. A shared requirement has one row and multiple allocations where the same obligation applies. For example, the diff matching requirements apply to both generation and the browser grid because the generated report rebuilds its view from the embedded source data. **Derived from** records how a requirement elaborates an upstream obligation. **Source refs** records provenance, with the original specification sections or implementation commits identified in **Source Section**.
 
 The review corrected requirements that described old behavior, including header metadata, saved filenames, flat versus traceability views, and the distinction between a source CSV comparison and the Develop comparison with the last save. Requirements `REQ-214` to `REQ-259` cover additional behavior identified in Git history.
 
@@ -100,13 +98,13 @@ The review retained these open items:
 ## Report and editing workflow
 
 - Keep the requirements grid as the main editing surface. Add a system tree with a selected-system view and an option to include its descendants. Show a shared requirement once in a combined view.
-- For a selected requirement, show its owner, allocations, sources, upstream requirements, and downstream requirements in a trace panel. Allow users to navigate to linked records and explicitly reveal a target hidden by the current view.
+- For a selected requirement, show its allocations, sources, upstream requirements, and downstream requirements in a trace panel. Allow users to navigate to linked records and explicitly reveal a target hidden by the current view.
 - In Develop mode, provide a system editor for names and containment and a relationship picker that searches targets by ID or name. Restrict picker choices to valid target types. Keep the equivalent CSV fields available for direct editing.
 - Keep report generation, the browser UI, and saved HTML copies self-contained. Save CSV with the canonical rows and reference fields. Derive indexes, tree views, and trace findings when opening a report or after a committed edit.
 
 ## Pilot validation
 
 - Report missing IDs, wrong target types, self-links, duplicate references, and cycles in containment or derivation. Reject new invalid links from the picker. Preserve invalid links imported from a CSV so the author can see and fix them.
-- Distinguish intentionally self-derived requirements from rows awaiting a source. A missing allocation, owner, or origin can be a review finding where the project expects one.
+- Distinguish intentionally self-derived requirements from rows awaiting a source. A missing allocation or origin can be a review finding where the project expects one.
 - Update incoming references atomically on rename. Before deleting a referenced row, show the affected relationships and require a decision about those links.
-- Exercise the pilot by opening `REQ-003` from both subsystem views, editing it once, navigating upstream to the proposed need and downstream to both proposed children, and saving and reopening the single CSV. Confirm existing flat CSVs still open and edit normally.
+- Exercise the pilot by opening `REQ-126` from both subsystem views and editing it once, then from `REQ-003` navigating upstream to the proposed need and downstream to both proposed children, and saving and reopening the single CSV. Confirm existing flat CSVs still open and edit normally.

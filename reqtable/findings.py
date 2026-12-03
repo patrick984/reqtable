@@ -24,7 +24,6 @@ _JS_WHITESPACE = (
 TRACE_FIELDS: dict[str, tuple[tuple[str, ...], tuple[str, ...], bool]] = {
     "Part of": (("System",), ("System",), True),
     "Allocated to": (("Requirement",), ("System",), False),
-    "Owner": (("Requirement",), ("System",), True),
     "Derived from": (("Requirement",), ("Requirement",), False),
     "Source refs": (("Requirement", "Need", "Term"), ("Need", "Source"), False),
     "Verified by": (("Requirement",), ("Test",), False),

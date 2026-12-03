@@ -11,7 +11,7 @@ These columns record how a test was judged and what proves it. All are optional 
 - **Pass Criteria** says what must be observed for the test to pass.
 - **Result Date** and **Configuration Tested** say when the latest run was and on which version or serial number.
 - **Evidence** links to the report that proves the result. **Reference** links to the test itself.
-- **Responsible** names the person or organisation. **Owner** is the owning system of a requirement.
+- **Responsible** names the person or organisation.
 
 Result Date, Configuration Tested and Evidence are status columns like Result, so filling them in does not count as a change to a baseline that leaves status out. A baseline made before they existed keeps the status columns it was recorded with. A requirement may use these column names too, and then they are offered in Requirements.
 

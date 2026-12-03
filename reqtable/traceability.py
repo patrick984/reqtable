@@ -27,7 +27,6 @@ TRACE_COLUMNS = (
     "Requirement",
     "Part of",
     "Allocated to",
-    "Owner",
     "Derived from",
     "Source refs",
     "Verified by",
@@ -50,7 +49,6 @@ TRACE_MODEL_JS = (
 const traceFields={
   "Part of": {from:["System"],to:["System"],single:true},
   "Allocated to": {from:["Requirement"],to:["System"]},
-  "Owner": {from:["Requirement"],to:["System"],single:true},
   "Derived from": {from:["Requirement"],to:["Requirement"]},
   "Source refs": {from:["Requirement","Need","Term"],to:["Need","Source"]},
   "Verified by": {from:["Requirement"],to:["Test"]},
@@ -61,7 +59,6 @@ const recordTypes=["System","Requirement","Need","Source","Term","Value","Field"
 const traceLinkLabels={
   "Part of":["Parent system","Move to…"],
   "Allocated to":["Applies to","Allocate to…"],
-  "Owner":["Owner","Set owner…"],
   "Derived from":["Parent requirements","Link parent requirement…"],
   "Source refs":["Needs and sources","Link need or source…"],
   "Verified by":["Verified by","Link test…"],
@@ -1007,7 +1004,7 @@ const trace=(()=>{
       return;
     }
     const {id,row,type}=record;
-    const incomingLabels={"Part of":"Subsystems","Allocated to":"Allocated requirements","Owner":"Owned requirements",
+    const incomingLabels={"Part of":"Subsystems","Allocated to":"Allocated requirements",
       "Derived from":"Child requirements","Source refs":"Referenced by","Verified by":"Verifies","Test plan":"Tests","Affects":"Change requests"};
     const outgoing=[],incoming=[];
     const card=(heading,items,action)=>`<section class="trace-card"><h4><span>${heading}${items.length>1?` <span class="trace-count">${items.length}</span>`:""}</span>${action}</h4>`
@@ -1404,7 +1401,7 @@ const trace=(()=>{
     const record=index.records.get(id);
     if(record?.type!=="System")return;
     const changes=traceIncomingChanges(state.currentRows,id,null).filter(change=>change.row!==record.row);
-    const fields=["Part of","Allocated to","Owner"];
+    const fields=["Part of","Allocated to"];
     deleteEdit={id,changes};
     $("#trace-delete-title").textContent=`Delete system ${caption(record)}?`;
     const comments=state.comments.filter(comment=>comment.requirementId===id).length;
@@ -1417,8 +1414,8 @@ const trace=(()=>{
       const eligible=index.systems.filter(target=>target!==record&&(
         field!=="Part of"||related.every(change=>traceCanLink(index.records.get(rowId(change.row)),field,target))));
       group.hidden=!related.length;
-      group.querySelector("span").textContent=`${related.length} ${["direct subsystems","requirement allocations","requirement owners"][i]}`;
-      optionList(select,eligible,["Make top-level","Remove this allocation","Clear owner"][i]);
+      group.querySelector("span").textContent=`${related.length} ${["direct subsystems","requirement allocations"][i]}`;
+      optionList(select,eligible,["Make top-level","Remove this allocation"][i]);
       if(field==="Part of"){
         const parent=record.outgoing.get(field)?.[0];
         if(eligible.includes(parent))select.value=parent.id;
@@ -1697,7 +1694,7 @@ const trace=(()=>{
     event.preventDefault();
     if(!writable())return;
     const {id,changes}=deleteEdit;
-    const targets=Object.fromEntries(["Part of","Allocated to","Owner"].map((field,i)=>
+    const targets=Object.fromEntries(["Part of","Allocated to"].map((field,i)=>
       [field,$("#trace-delete-group-"+i+" select").value]));
     const updated=changes.map(change=>{
       const {row,field,value}=change,target=targets[field];
@@ -1941,7 +1938,6 @@ TRACE_HTML = """
       <p id="trace-delete-impact"></p>
       <label id="trace-delete-group-0"><span></span><select></select></label>
       <label id="trace-delete-group-1"><span></span><select></select></label>
-      <label id="trace-delete-group-2"><span></span><select></select></label>
       <p class="meta" id="trace-delete-other"></p>
       <button type="submit" class="primary">Delete system</button>
     </div>

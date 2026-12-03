@@ -4,7 +4,7 @@ GRAPH_MODEL_JS = r"""
 const mapLanes={Need:"origins",Source:"origins",Requirement:"requirements",Test:"tests","Test plan":"plans","Change request":"changes"};
 const mapLaneLabels={origins:"Sources & needs",requirements:"Requirements",tests:"Tests",plans:"Test plans",changes:"Change requests"};
 const mapFields={"Derived from":"up","Source refs":"up","Verified by":"down","Test plan":"down","Affects":"down"};
-const mapMembershipFields=["Part of","Allocated to","Owner"];
+const mapMembershipFields=["Part of","Allocated to"];
 const mapStatusColumns={Requirement:"Compliance",Test:"Result","Change request":"Change status"};
 const mapTones={Compliant:"passed",Passed:"passed",Approved:"passed",Implemented:"passed",
   "Non-compliant":"failed",Failed:"failed",Rejected:"failed","Partially compliant":"blocked",Blocked:"blocked"};
@@ -39,7 +39,7 @@ function mapCategories(index){
   }
   return [...values].sort(mapOrder);
 }
-const mapSystems=record=>[...new Set([...record.outgoing.get("Allocated to")??[],...record.outgoing.get("Owner")??[]])];
+const mapSystems=record=>record.outgoing.get("Allocated to")??[];
 // Lanes, category and system scope take records off the map; status, findings and Find only dim them.
 function mapVisibility(index,record,filter,scope){
   if(filter.lanes.has(mapLanes[record.type]))return "hidden";

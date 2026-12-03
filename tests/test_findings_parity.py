@@ -131,7 +131,7 @@ def fixture_cases() -> list[dict]:
                 {
                     "ID": "P",
                     "Allocated to": " A; B ",
-                    "Owner": "SYS",
+                    "Owner": "Pat; not a record ID",
                     "Source refs": "N",
                 },
                 {"ID": "C", "Derived from": "P"},
@@ -868,7 +868,9 @@ MUTATIONS = {
     "wrong target type": {"REQ-005": {"Allocated to": "REQ-004"}},
     "duplicate reference": {"REQ-005": {"Source refs": "SRC-BASELINE; SRC-BASELINE"}},
     "self link": {"REQ-004": {"Derived from": "REQ-004"}},
-    "single link with two targets": {"REQ-005": {"Owner": "SYS-REVIEW; SYS-GRID"}},
+    "single link with two targets": {
+        "SYS-TRACE": {"Part of": "SYS-REPORT; SYS-GENERATOR"}
+    },
     "link that does not apply": {"SYS-GRID": {"Allocated to": "SYS-REPORT"}},
     "semicolon in ID": {"REQ-005": {"ID": "REQ-005; X"}},
     "two roots": {"SYS-GENERATOR": {"Part of": ""}},
@@ -894,7 +896,7 @@ MUTATIONS = {
     "clashing Value alias": {"VAL-RESULT-FAILED": {"Aliases": "pass"}},
     "Field record with bad Multiple": {"FIELD-PRIORITY": {"Multiple": "Maybe"}},
     "Field record with a long s in Multiple": {"FIELD-PRIORITY": {"Multiple": "yeſ"}},
-    "Field record for a reserved column": {"FIELD-PRIORITY": {"Name": "Owner"}},
+    "Field record for a reserved column": {"FIELD-PRIORITY": {"Name": "Part of"}},
     "two Field records for one column": {"FIELD-EXECUTION": {"Name": "Priority"}},
     "glossary term without a definition": {"TERM-UAT": {"Definition": ""}},
     "shared glossary spelling": {"TERM-HTML": {"Aliases": "CSV"}},
