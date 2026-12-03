@@ -1,7 +1,7 @@
 """Page script for the "Import several tables" task: choose a workbook, say what each table holds, preview and save, then make the report."""
 
 MAPPING_JS = r"""
-const mp = { workbook: "", book: "", sources: [], idColumn: "ID", activityRule: true, extra: {}, xlsxExtra: {}, notes: [], loadPath: "", loaded: new Set(), loadError: "", savePath: "mapping.json",
+const mp = { workbook: "", book: "", sources: [], idColumn: "ID", activityRule: true, views: {}, openViews: new Set(), extra: {}, xlsxExtra: {}, notes: [], loadPath: "", loaded: new Set(), loadError: "", savePath: "mapping.json",
   preview: null, saved: "", savedForm: "", exists: false, follow: null, bookError: "" };
 
 const MAPPING_PAGES = {
@@ -129,7 +129,7 @@ async function loadSaved() {
 }
 
 function applyForm(form, unknownWhere) {
-  mp.idColumn = form.id_column; mp.activityRule = form.activity_rule !== false; mp.extra = form.extra; mp.xlsxExtra = form.xlsx_extra;
+  mp.idColumn = form.id_column; mp.activityRule = form.activity_rule !== false; mp.views = form.views || {}; mp.extra = form.extra; mp.xlsxExtra = form.xlsx_extra;
   const wanted = new Set(form.sources.map((fs) => fs.kind + ":" + fs.name));
   mp.sources = mp.sources.filter((s) => !s.dup);
   for (const s of mp.sources) if (!wanted.has(mpKey(s))) { s.role = ""; s.columns = []; s.raw = null; s.headings = null; }
@@ -344,7 +344,7 @@ function drawSources() {
 
 function buildForm() {
   return {
-    id_column: mp.idColumn, activity_rule: mp.activityRule, extra: mp.extra, xlsx_extra: mp.xlsxExtra,
+    id_column: mp.idColumn, activity_rule: mp.activityRule, views: mp.views, extra: mp.extra, xlsx_extra: mp.xlsxExtra,
     sources: mp.sources.filter((s) => s.raw || s.role).map((s) => s.raw ? { kind: s.kind, name: s.name, raw: s.raw } : {
       kind: s.kind, name: s.name, role: s.role, header_row: s.header_row === "" ? null : Number(s.header_row), field: s.field, id_prefix: s.id_prefix, extra: s.extra, headings: headingsForm(s),
       columns: s.columns.map((c) => ({ header: c.header, action: c.action, to: c.to, separator: c.separator })),
@@ -408,8 +408,65 @@ function headingSummary(src) {
     ". " + hd.removed + " heading row" + (hd.removed === 1 ? " is" : "s are") + " removed.");
 }
 
+const viewById = (id) => state.mapping.views.find((v) => v.id === id);
+const viewRows = (id) => [...(mp.views[id].visible || []).map((name) => ({ name, show: "visible" })), ...(mp.views[id].optional || []).map((name) => ({ name, show: "optional" }))];
+function setView(id, rows) {
+  mp.views[id] = { visible: rows.filter((r) => r.show === "visible").map((r) => r.name), optional: rows.filter((r) => r.show === "optional").map((r) => r.name) };
+  schedulePreview(); drawSave();
+}
+function startView(id, headers) {
+  const have = (name) => headers.includes(name) && name !== mp.idColumn;
+  mp.views[id] = { visible: viewById(id).starts_with.filter(have), optional: [] };
+}
+function moveViewColumn(id, from, to) {
+  const rows = viewRows(id);
+  if (to < 0 || to >= rows.length) return;
+  const [row] = rows.splice(from, 1);
+  const next = rows[to], before = rows[to - 1];
+  if (next && before ? next.show === before.show : next || before) row.show = (next || before).show;
+  rows.splice(to, 0, row);
+  setView(id, rows);
+}
+
+let draggedColumn = null;
+function viewEditor(view, headers) {
+  const custom = !!mp.views[view.id];
+  const on = h("input", { type: "checkbox", id: "vw-" + view.id, checked: custom, onchange: (e) => { if (e.target.checked) startView(view.id, headers); else delete mp.views[view.id]; schedulePreview(); drawSave(); } });
+  const box = h("details", { class: "viewcols", open: mp.openViews.has(view.id), ontoggle: (e) => { if (e.target.open) mp.openViews.add(view.id); else mp.openViews.delete(view.id); } },
+    h("summary", {}, view.label, custom ? h("span", { class: "badge" }, "chosen") : null),
+    h("label", { class: "check toggle", for: on.id }, on, "Choose the columns of this view"));
+  if (!custom) return box;
+  const rows = viewRows(view.id);
+  const items = rows.map((row, i) => {
+    const key = "vw-" + view.id + "-" + row.name;
+    const show = h("select", { id: key, "aria-label": "How " + row.name + " is shown", onchange: (e) => setView(view.id, e.target.value ? rows.map((r) => (r === row ? { ...r, show: e.target.value } : r)) : rows.filter((r) => r !== row)) },
+      h("option", { value: "visible" }, "Shown"), h("option", { value: "optional" }, "Hidden until chosen"), h("option", { value: "" }, "Leave out of this view"));
+    show.value = row.show;
+    const move = (d, label, arrow) => h("button", { class: "small", type: "button", id: key + d, "aria-label": label + " " + row.name, disabled: i + d < 0 || i + d >= rows.length, onclick: () => moveViewColumn(view.id, i, i + d) }, arrow);
+    return h("li", { draggable: "true", ondragstart: (e) => { draggedColumn = { view: view.id, i }; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", row.name); },
+      ondragend: () => { draggedColumn = null; },
+      ondragover: (e) => { if (draggedColumn && draggedColumn.view === view.id) e.preventDefault(); },
+      ondrop: (e) => { if (draggedColumn && draggedColumn.view === view.id) { e.preventDefault(); moveViewColumn(view.id, draggedColumn.i, i); } } },
+      h("span", { class: "grip", "aria-hidden": "true" }, "⠿"), h("span", { class: "name" }, row.name, headers.includes(row.name) ? null : h("span", { class: "badge" }, "not in this data")), show, move(-1, "Move up", "↑"), move(1, "Move down", "↓"));
+  });
+  const used = new Set(rows.map((r) => r.name));
+  const rest = headers.filter((name) => name !== mp.idColumn && !used.has(name));
+  const add = rest.length ? h("select", { id: "vw-add-" + view.id, "aria-label": "Add a column to " + view.label, onchange: (e) => { if (e.target.value) setView(view.id, [...rows, { name: e.target.value, show: "visible" }]); } },
+    h("option", { value: "" }, "Add a column…"), rest.map((name) => h("option", { value: name }, name))) : null;
+  box.append(h("p", { class: "help" }, mp.idColumn + " always comes first."), h("ul", {}, items), add || "");
+  return box;
+}
+
+function viewsSection(p) {
+  if (!p || !p.headers) return null;
+  const views = state.mapping.views.filter((v) => mp.views[v.id] || v.types.some((t) => p.types[t]));
+  return h("div", { style: "margin-top:14px" }, h("h2", {}, "Columns in each view"),
+    h("p", { class: "help" }, "A view you leave alone keeps its usual columns."), h("div", { class: "viewgrid" }, views.map((v) => viewEditor(v, p.headers))));
+}
+
 function drawSave() {
   updateFooter();
+  const focused = document.activeElement && document.activeElement.id;
   const box = $("mp-save-box"); if (!box) return;
   const p = mp.preview;
   const pathInput = h("input", { type: "text", id: "mp-save", spellcheck: "false", onchange: (e) => setSavePath(e.target.value.trim()) });
@@ -429,7 +486,7 @@ function drawSave() {
   const saved = mp.saved ? h("div", { class: "banner ok", role: "status" }, h("strong", {}, "Saved " + mp.saved + "."),
     mp.stepAdded ? "The report command was added to your workflow, with a note that it needs " + baseName(mp.saved) + ". " : "", "Press Next to make the report.") : null;
   fill(box,
-    status, warnings,
+    status, warnings, viewsSection(p),
     json ? h("div", {}, h("div", { class: "commandbar" }, h("strong", {}, "mapping.json"), h("button", { class: "small", type: "button", onclick: (e) => copyText(json, e.target) }, "Copy JSON")),
       h("pre", { class: "json", tabindex: "0", "aria-label": "Mapping JSON" }, json)) : null,
     h("div", { class: "field", style: "margin-top:14px" }, h("label", { for: "mp-save" }, "Save the mapping as"),
@@ -437,6 +494,7 @@ function drawSave() {
       h("p", { class: "help" }, "Saving never replaces an existing file without asking.")),
     confirm, saved,
     h("div", { class: "actions" }, h("button", { class: "primary", id: "mp-savebtn", type: "button", disabled: !ready, onclick: () => saveMapping(false) }, "Save mapping")));
+  if (focused && $(focused) && box.contains($(focused))) $(focused).focus({ preventScroll: true });
 }
 
 function drawFollow() {

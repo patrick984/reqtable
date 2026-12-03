@@ -69,6 +69,14 @@ a.tile.job ol { margin: 0; padding-left: 20px; font-size: 13px; }
 .preview th, .preview td, table.grid th, table.grid td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .preview th, table.grid th { background: var(--head); color: var(--headText); font-weight: 600; }
 .preview .count { color: var(--muted); margin: 0 0 4px; } .preview .count strong { color: var(--text); }
+.viewgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 10px; align-items: start; }
+.viewcols { border: 1px solid var(--line); border-radius: 7px; padding: 8px 12px; }
+.viewcols summary { cursor: pointer; font-weight: 600; }
+.viewcols ul { list-style: none; margin: 8px 0; padding: 0; }
+.viewcols li { display: flex; gap: 6px; align-items: center; padding: 3px 0; border-top: 1px solid var(--line); }
+.viewcols li .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.viewcols li select { width: auto; max-width: 45%; }
+.viewcols .grip { cursor: grab; color: var(--muted); }
 .xscroll { overflow-x: auto; }
 .check { display: flex; gap: 8px; align-items: baseline; margin: 2px 0; font-weight: 400; }
 .check input { width: auto; }

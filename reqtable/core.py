@@ -8,6 +8,7 @@ import json
 import os
 import re
 import tempfile
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -93,6 +94,18 @@ def _change_control(prefix: str) -> dict[str, Any]:
 _COMPLIANT = {"Compliance": ["Compliant", "Waived"]}
 _TESTS = {"type": "Test"}
 
+COLUMN_VIEWS = (
+    "requirements",
+    "sources",
+    "tests",
+    "test-plans",
+    "activities",
+    "verification",
+    "changes",
+    "terms",
+    "values",
+    "all",
+)
 PRESET_GATES = [
     _preset_gate(
         "SRR",
@@ -272,6 +285,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "labels": {},
         "widths": {},
         "markdown": None,
+        "views": {},
     },
     "diff": {
         "initial_view": "unified",
@@ -417,6 +431,7 @@ def validate_config(config: dict[str, Any]) -> None:
         value = config["columns"][field]
         if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
             raise ConfigError(f"columns.{field} must be an array of strings")
+    validate_column_views(config["columns"]["views"])
     markdown = config["columns"]["markdown"]
     if markdown is not None and (
         not isinstance(markdown, list) or not all(isinstance(x, str) for x in markdown)
@@ -579,6 +594,30 @@ _XLSX_SOURCE_KEYS = {
     "headings",
     "merge",
 }
+
+
+def validate_column_views(views: Any) -> None:
+    if not isinstance(views, dict):
+        raise ConfigError("columns.views must be an object")
+    for name, view in views.items():
+        where = f"columns.views.{name}"
+        if name not in COLUMN_VIEWS:
+            raise ConfigError(
+                f"{where}: unknown view; use one of {', '.join(COLUMN_VIEWS)}"
+            )
+        if not isinstance(view, dict) or set(view) - {"visible", "optional"}:
+            raise ConfigError(f"{where} must hold only 'visible' and 'optional'")
+        listed: list[str] = []
+        for key in ("visible", "optional"):
+            value = view.get(key, [])
+            if not isinstance(value, list) or not all(
+                isinstance(x, str) and x.strip() for x in value
+            ):
+                raise ConfigError(f"{where}.{key} must be an array of column names")
+            listed += value
+        repeated = [x for x, count in Counter(listed).items() if count > 1]
+        if repeated:
+            raise ConfigError(f"{where} lists {repeated[0]!r} more than once")
 
 
 def validate_xlsx_records(records: Any) -> None:
@@ -1226,6 +1265,19 @@ def build_report_data(
         warnings.append(
             "configured optional column(s) not found: " + ", ".join(unknown_optional)
         )
+    views = config["columns"]["views"]
+    if views and not traceability:
+        warnings.append("columns.views applies only to a report with traceability")
+    for name, view in views.items() if traceability else ():
+        absent = [
+            column
+            for column in (*view.get("visible", []), *view.get("optional", []))
+            if column not in columns
+        ]
+        if absent:
+            warnings.append(
+                f"column(s) of the {name} view not found: {', '.join(absent)}"
+            )
     if config["id_column"] in config["columns"]["hidden"]:
         warnings.append("the requirement ID column is initially hidden")
     stem = Path(output_name).stem
@@ -1258,6 +1310,7 @@ def build_report_data(
             "csvDelimiter": config["csv"]["delimiter"],
             "quality": quality,
             "traceability": traceability,
+            "columnViews": views,
         },
         "columns": column_data,
         "rows": rows,

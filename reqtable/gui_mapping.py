@@ -13,6 +13,7 @@ from .core import (
     ConfigError,
     ReqtableError,
     atomic_write_text,
+    validate_column_views,
     validate_headings,
     validate_xlsx_records,
     validate_xlsx_sources,
@@ -292,6 +293,97 @@ ROLES += (
 ROLES_BY_ID = {role.id: role for role in ROLES}
 
 
+@dataclass(frozen=True)
+class ColumnView:
+    """A report view whose columns the import can choose. `starts_with` is what the choice starts from."""
+
+    id: str
+    label: str
+    types: tuple[str, ...]
+    starts_with: tuple[str, ...]
+
+
+VIEWS = (
+    ColumnView(
+        "requirements",
+        "Requirements",
+        ("Requirement",),
+        (
+            "Category",
+            "Requirement",
+            "Priority",
+            "Acceptance Criteria",
+            "Verification Method",
+            "Verification Level",
+        ),
+    ),
+    ColumnView(
+        "verification",
+        "Verification",
+        ("Requirement",),
+        (
+            "Requirement",
+            "Verification Method",
+            "Verification Level",
+            "Verified by",
+            "Compliance",
+        ),
+    ),
+    ColumnView(
+        "tests",
+        "Tests",
+        ("Test",),
+        (
+            "Name",
+            "Test plan",
+            "Verification Method",
+            "Verification Level",
+            ACTIVITY_COLUMN,
+            "Execution",
+            "Result",
+            "Reference",
+            "Requirement",
+        ),
+    ),
+    ColumnView(
+        "test-plans", "Test plans", ("Test plan",), ("Name", "Reference", "Requirement")
+    ),
+    ColumnView(
+        "activities",
+        "Activities",
+        (ACTIVITY_TYPE,),
+        ("Name", "Verification Level", "Reference", "Requirement"),
+    ),
+    ColumnView(
+        "sources",
+        "Needs and sources",
+        ("Need", "Source"),
+        ("Type", "Name", "Requirement", "Reference"),
+    ),
+    ColumnView(
+        "terms",
+        "Glossary terms",
+        ("Term",),
+        ("Name", "Definition", "Aliases", "Auto Link"),
+    ),
+    ColumnView(
+        "values",
+        "Glossary values",
+        ("Value", "Field"),
+        (
+            "Type",
+            "Field",
+            "Name",
+            "Definition",
+            "Multiple",
+            "Values from",
+            "Aliases",
+            "Reference",
+        ),
+    ),
+)
+
+
 def role_named(role_id: str) -> Role:
     try:
         return ROLES_BY_ID[role_id]
@@ -309,6 +401,7 @@ def mapping_json() -> dict[str, Any]:
         "separators": [{"value": value, "label": label} for value, label in SEPARATORS],
         "fields": [{"value": value, "label": label} for value, label in FIELD_CHOICES],
         "id_column": ID_COLUMN,
+        "views": [asdict(view) for view in VIEWS],
     }
 
 
@@ -611,6 +704,10 @@ def build_mapping(form: Mapping[str, Any]) -> dict[str, Any]:
             "Choose at least one table or sheet to import, and say what it holds."
         )
     sources = [build_source(draft, id_column) for draft in chosen]
+    views = form.get("views") or {}
+    columns = extra.get("columns", {})
+    if not isinstance(columns, Mapping):
+        raise BadRequest("columns must be an object")
     records = list(xlsx_extra.get("records", []))
     if form.get("activity_rule") and links_activities(drafts):
         records.append(activity_rule(id_column))
@@ -622,6 +719,7 @@ def build_mapping(form: Mapping[str, Any]) -> dict[str, Any]:
             for k, v in extra.items()
             if k not in ("id_column", "traceability", "xlsx")
         },
+        **({"columns": {**columns, "views": views}} if views else {}),
         "xlsx": {
             **{k: v for k, v in xlsx_extra.items() if k != "sources"},
             "sources": sources,
@@ -629,6 +727,7 @@ def build_mapping(form: Mapping[str, Any]) -> dict[str, Any]:
         },
     }
     try:
+        validate_column_views(views)
         validate_xlsx_sources(sources)
         validate_xlsx_records(records)
     except ConfigError as exc:
@@ -656,6 +755,17 @@ def form_from_mapping(mapping: object) -> tuple[dict[str, Any], list[str]]:
     }
     id_column = mapping.get("id_column") or ID_COLUMN
     xlsx_extra = {k: v for k, v in xlsx.items() if k != "sources"}  # type: ignore[union-attr]
+    views: Any = {}
+    columns = extra.get("columns")
+    if isinstance(columns, Mapping) and "views" in columns:
+        try:
+            validate_column_views(columns["views"])
+        except ConfigError as exc:
+            raise GuiError(str(exc)) from exc
+        views = columns["views"]
+        extra["columns"] = {k: v for k, v in columns.items() if k != "views"}
+        if not extra["columns"]:
+            del extra["columns"]
     records = xlsx_extra.get("records")
     has_rule = isinstance(records, list) and activity_rule(id_column) in records
     if has_rule:
@@ -678,6 +788,7 @@ def form_from_mapping(mapping: object) -> tuple[dict[str, Any], list[str]]:
     return {
         "id_column": mapping.get("id_column") or ID_COLUMN,
         "sources": form_sources,
+        "views": views,
         "activity_rule": has_rule
         or not {"activities", "tests"} <= {s.get("role") for s in form_sources},
         "extra": extra,
@@ -840,6 +951,7 @@ def preview_mapping(workbook: Path, mapping: Mapping[str, Any]) -> dict[str, Any
         "sources": counts,
         "types": dict(types),
         "total": len(rows) - 1,
+        "headers": rows[0],
         "warnings": list(imported.warnings),
     }
 

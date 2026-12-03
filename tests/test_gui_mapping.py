@@ -7,11 +7,12 @@ import unittest
 from unittest import mock
 from pathlib import Path
 
-from reqtable.core import RECORD_TYPES
+from reqtable.core import COLUMN_VIEWS, RECORD_TYPES
 from reqtable.gui import BadRequest, GuiError
 from reqtable.gui_mapping import (
     FIELD_CHOICES,
     ROLES,
+    VIEWS,
     HeadingRows,
     build_mapping,
     form_from_mapping,
@@ -827,6 +828,47 @@ class ActivityImportTests(unittest.TestCase):
             self.assertEqual(notes, [])
             self.assertIs(form["activity_rule"], choice)
             self.assertEqual(build_mapping(form), mapping)
+
+
+class ColumnViewTests(unittest.TestCase):
+    VIEWS = {
+        "verification": {
+            "visible": ["Compliance", "Requirement"],
+            "optional": ["Priority"],
+        }
+    }
+
+    def form(self, views: object) -> dict[str, object]:
+        return {
+            "sources": [
+                source("table", "Reqs", "requirements", [("ID", "map", "ID", "")])
+            ],
+            "extra": {"columns": {"labels": {"ID": "Key"}}},
+            "views": views,
+        }
+
+    def test_chosen_columns_round_trip_next_to_other_column_settings(self) -> None:
+        mapping = build_mapping(self.form(self.VIEWS))
+        self.assertEqual(
+            mapping["columns"], {"labels": {"ID": "Key"}, "views": self.VIEWS}
+        )
+        form, notes = form_from_mapping(mapping)
+        self.assertEqual(form["views"], self.VIEWS)
+        self.assertEqual(notes, ["Kept as it is, not editable here: columns"])
+        self.assertEqual(build_mapping(form), mapping)
+
+    def test_a_view_that_does_not_exist_or_repeats_a_column_is_explained(self) -> None:
+        for views in (
+            {"nope": {}},
+            {"tests": {"visible": ["Name"], "optional": ["Name"]}},
+            {"tests": {"shown": []}},
+            {"tests": {"visible": "Name"}},
+        ):
+            with self.subTest(views=views), self.assertRaises(GuiError):
+                build_mapping(self.form(views))
+
+    def test_every_offered_view_is_one_the_report_accepts(self) -> None:
+        self.assertLessEqual({v.id for v in VIEWS}, set(COLUMN_VIEWS))
 
 
 class WorkbookRoundTripTests(unittest.TestCase):
