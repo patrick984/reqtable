@@ -216,6 +216,12 @@ function configuredPixels(column,fallback=column.estimatedWidth||160){const raw=
 const cloneValue=value=>JSON.parse(JSON.stringify(value));
 const columnOrders=new Map(Object.entries(data.options.columnOrders??{}));
 const state={hidden:new Set(data.columns.filter(c=>c.hidden).map(c=>c.name)),filters:new Map(),valueFilters:new Map(),statuses:new Set(["added","removed","changed","unchanged"]),commentsOnly:false,idFilter:null,view:data.options.initialView,sort:null,comments:cloneValue(data.comments),savedComments:cloneValue(data.comments),currentRows:cloneValue(data.source.new.rows),savedRows:cloneValue(data.source.new.rows),dirty:false,requirementsDirty:false,commentsDirty:false,compareWith:data.meta.mode==="diff"?"old":null,undo:[],redo:[],editingCell:null,commentContext:null,editingId:null,widths:new Map(data.columns.map(c=>[c.name,configuredPixels(c)])),focus:{row:0,column:0}};
+// Comparison points never move on their own. state.savedRows does: it is what the file holds, autosaves included.
+function comparisonPoint(label,since,rows,comments){return {label,since,rows,comments};}
+state.points={
+  opened:comparisonPoint("When opened","the report was opened",state.savedRows,state.savedComments),
+  saved:comparisonPoint("Last save","last save",state.savedRows,state.savedComments),
+};
 state.qualityReview=cloneValue(data.qualityReview??{settings:data.options.quality??{},dismissals:[]});
 state.decisions=cloneValue(data.decisions??[]);state.savedDecisions=cloneValue(state.decisions);
 {const key=data.options.initialCompareWith;if(key&&key!==state.compareWith&&(key==="old"?data.source.old:baselineByKey(key)))setCompareWith(key);if(data.package)state.statuses=new Set(["added","removed","changed","unchanged"]);}
@@ -687,7 +693,8 @@ function requirementStatus(oldRow,newRow,ignored){
 }
 function comparisonSource(key=state.compareWith){
   const ignoredColumns=new Set(data.meta.ignoredColumns);
-  if(key==="saved")return{kind:"saved",label:"Last save",rows:state.savedRows,inScope:()=>true,ignoredColumns,moves:true};
+  const point=state.points[key];
+  if(point)return{kind:"point",...point,inScope:()=>true,ignoredColumns,moves:true};
   if(key==="old")return{kind:"old",label:data.meta.oldFilename??"Old version",rows:data.source.old.rows,inScope:()=>true,ignoredColumns,moves:Boolean(data.options.reviewComparison)};
   const baseline=baselineByKey(key);
   const source=baseline?baselineSource(baseline,state.currentRows,data.meta.idColumn,ignoredColumns):null;
@@ -724,7 +731,7 @@ function diffStatuses(source,{includeMoves=false,includeUnchanged=true}={}){
 }
 let savedRowIndex,rowModels=new Map(),rowModelSource=null,rowModelKey=null;
 function rebuildRows(){
-  const key=[dataVersion,state.compareWith,state.savedRows];
+  const key=[dataVersion,state.compareWith,state.savedRows,state.points];
   if(rowModelKey?.every((part,i)=>part===key[i]))return;
   rowModelKey=key;
   savedRowIndex=byId(state.savedRows);
@@ -751,7 +758,7 @@ function rowModel(id,oldRow,newRow,sourceOrder,source,moved){
 // After an edit that changed values in place, rebuilds only the changed rows' models and redraws them where shown.
 // Anything another row, a filter, the sort, a comparison or the trace index could read renders in full instead.
 function renderChanges(changes){
-  const since=dataVersion-1,modelsCurrent=rowModelKey?.[0]===since&&rowModelKey[1]===state.compareWith&&rowModelKey[2]===state.savedRows;
+  const since=dataVersion-1,modelsCurrent=rowModelKey?.[0]===since&&rowModelKey[1]===state.compareWith&&rowModelKey[2]===state.savedRows&&rowModelKey[3]===state.points;
   // The trace index reads N/A in every column, so an edit to or from it is not confined.
   if(changes?.some(({index,id,columns})=>{
     const checks=trace?.checks(),row=state.currentRows[index],before=rowModels.get(id);
@@ -759,7 +766,7 @@ function renderChanges(changes){
   }))return render();
   if(!changes||!modelsCurrent||!confinedToRows(changes,{comparing:diffActive(),qualityOnly:quality.only,ranged:!!rangeSelection,
     idColumn:data.meta.idColumn,sortColumn:state.sort?.column??null,filtered:filterActive,traceColumns:trace?trace.indexColumns(since):new Set()}))return render();
-  rowModelKey=[dataVersion,state.compareWith,state.savedRows];
+  rowModelKey=[dataVersion,state.compareWith,state.savedRows,state.points];
   const positions=[];
   for(const {index,id} of changes){
     const previous=rowModels.get(id),model=rowModel(id,null,state.currentRows[index],previous.sourceOrder,null,false);
@@ -814,11 +821,11 @@ function restoreDeletedRequirement(){
   const restored=Object.fromEntries(data.source.new.headers.map(name=>[name,baseline[index][name]??""]));
   remember();
   insertAtBaselinePosition(state.currentRows,baseline,index,restored,rowId);
-  if(source.kind==="saved"){
+  if(source.kind==="point"){
     const existingIds=new Set(state.comments.map(comment=>comment.id));
-    state.savedComments.forEach((comment,i)=>{
+    source.comments.forEach((comment,i)=>{
       if(comment.requirementId===id&&!existingIds.has(comment.id)){
-        insertAtBaselinePosition(state.comments,state.savedComments,i,cloneValue(comment),value=>value.id);
+        insertAtBaselinePosition(state.comments,source.comments,i,cloneValue(comment),value=>value.id);
       }
     });
   }
@@ -1059,6 +1066,9 @@ function renderCompareMenu(){
   const baselines=data.baselines??[],hasOld=data.meta.mode==="diff"&&Boolean(data.source.old),box=$("#compare-baselines"),old=$("#compare-old");
   $("#compare-menu").hidden=!developMode()&&!hasOld&&!baselines.length;
   old.hidden=!hasOld;
+  const point=$("#compare-point");
+  point.hidden=!state.points.point;
+  point.textContent=state.points.point?.label??"";
   if(hasOld)old.textContent=data.meta.oldFilename??"Old version";
   if(!box.childElementCount)for(const baseline of baselines){
     const button=document.createElement("button");
@@ -1083,7 +1093,7 @@ function renderCompareMenu(){
 function syncModeUi(){
   const comparison=$("#review-comparison");
   comparison.hidden=!data.options.reviewComparison;
-  comparison.textContent=state.compareWith===null?"Show changes since last save":"Show current requirements";
+  comparison.textContent=state.compareWith===null?`Show changes since ${data.meta.comparedSince??"last save"}`:"Show current requirements";
   if(trace){
     for(const id of ["add-end","add-above","add-below"])$("#"+id).disabled=!trace.entry();
     for(const id of ["move-up","move-down"])$("#"+id).disabled=trace.scoped();
@@ -1564,12 +1574,23 @@ function scheduleAutosave(){
     autosaveTimer=setTimeout(()=>{if(!state.editingCell)saveCsv(false,true);},1200);
   }
 }
-function markSaved(snapshot,message){
+function setComparisonPoint(){
+  if(state.editingCell){
+    $("#save-status").textContent="Apply or cancel the cell edit before setting a comparison point";
+    return;
+  }
+  const {rows,comments}=currentSnapshot(),time=new Date().toLocaleTimeString();
+  state.points={...state.points,point:comparisonPoint(`Comparison point at ${time}`,`the comparison point at ${time}`,rows,comments)};
+  render();
+  $("#save-status").textContent=`Comparison point set at ${time}`;
+}
+function markSaved(snapshot,message,automatic=false){
   state.savedRows=snapshot.rows;
   state.savedComments=snapshot.comments;
   state.savedDecisions=snapshot.decisions;
   updateDirty();
-  if(state.compareWith==="saved"&&!state.editingCell)render();
+  if(!automatic)state.points={...state.points,saved:comparisonPoint("Last save","last save",snapshot.rows,snapshot.comments)};
+  if(state.points[state.compareWith]&&!state.editingCell)render();
   $("#save-status").textContent=message;
 }
 async function saveCsv(saveAs=false,automatic=false){
@@ -1601,7 +1622,7 @@ async function saveCsv(saveAs=false,automatic=false){
       await writer.close();
       csvHandle=handle;
       succeeded=true;
-      markSaved(snapshot,`${automatic?"CSV autosaved":"CSV saved"} at ${new Date().toLocaleTimeString()}`);
+      markSaved(snapshot,`${automatic?"CSV autosaved":"CSV saved"} at ${new Date().toLocaleTimeString()}`,automatic);
     }else{
       downloadBlob(blob,filename);
       markSaved(snapshot,"CSV download initiated");
@@ -1630,14 +1651,16 @@ function prepareReviewCopy(clone,embedded,withChanges){
 
   if(withChanges){
     embedded.meta.mode="diff";
-    embedded.meta.oldFilename="Last saved version";
+    const key=state.points[state.compareWith]?state.compareWith:"saved",point=state.points[key];
+    embedded.meta.oldFilename=key==="saved"?"Last saved version":point.label;
+    embedded.meta.comparedSince=point.since;
     Object.assign(embedded.options,{reviewComparison:true,initialChangesOnly:true,
       includeUnchanged:true,initialView:state.view});
-    embedded.source.old={headers:embedded.source.new.headers,rows:state.savedRows};
-    embedded.diffStatus=diffStatuses(comparisonSource("saved"),{includeMoves:true});
+    embedded.source.old={headers:embedded.source.new.headers,rows:point.rows};
+    embedded.diffStatus=diffStatuses(comparisonSource(key),{includeMoves:true});
     for(const status of Object.values(embedded.diffStatus))counts[status]++;
     const retained=new Set(embedded.comments.map(comment=>comment.id));
-    for(const comment of state.savedComments){
+    for(const comment of point.comments){
       if(embedded.diffStatus[comment.requirementId]==="removed"&&!retained.has(comment.id)){
         embedded.comments.push(comment);
       }
@@ -1651,7 +1674,7 @@ function prepareReviewCopy(clone,embedded,withChanges){
   const badge=clone.querySelector("#document-mode");
   badge.classList.replace("develop","review");
   badge.textContent="Review mode";
-  const comparison=withChanges?" · Compared with last save":"";
+  const comparison=withChanges?` · Changes since ${embedded.meta.comparedSince}`:"";
   const description=`Source: ${embedded.meta.newFilename}${comparison} · Generated ${embedded.meta.generated}`;
   clone.querySelector("#metadata").textContent=description;
   clone.querySelector(".report-info summary").title=description;
@@ -1698,7 +1721,7 @@ function saveReportCopy({forReview=false,withChanges=false}={}){
     "active-filter-list","table-context-menu","row-drag-preview","comment-list","quality-findings",
     "quality-count","quality-dismiss-description","quick-comment","comment-hover","value-filter-popover",
     "finding-popover-title","finding-popover-list","finding-popover-actions",
-    "dirty-details","dirty-announcement","save-status","draft-message"]){
+    "compare-point","dirty-details","dirty-announcement","save-status","draft-message"]){
     clone.querySelector("#"+id).replaceChildren();
   }
   for(const id of ["table-context-menu","row-drag-preview","quality-panel","quick-comment","comment-hover",
@@ -2112,7 +2135,7 @@ tableBody.addEventListener("click",event=>{
     applyCellEdit(editor,cellPosition(cell));
   }
 });
-for(const position of ["above","below","end"])$("#add-"+position).addEventListener("click",()=>addRequirement(position));$("#move-up").addEventListener("click",()=>moveRequirement(-1));$("#move-down").addEventListener("click",()=>moveRequirement(1));$("#rename-requirement").addEventListener("click",renameRequirement);$("#delete-requirement").addEventListener("click",deleteSelectedRecord);$("#undo-edit").addEventListener("click",undoEdit);$("#redo-edit").addEventListener("click",redoEdit);$("#compare-menu").addEventListener("click",event=>{const button=event.target.closest("[data-compare]");if(!button)return;setCompareWith(button.dataset.compare==="none"?null:button.dataset.compare);render();});$("#save-csv").addEventListener("click",()=>saveCsv());$("#save-as").addEventListener("click",()=>saveCsv(true));$("#save-copy").addEventListener("click",()=>saveReportCopy());$("#export-review").addEventListener("click",()=>saveReportCopy({forReview:true}));$("#export-review-changes").addEventListener("click",()=>saveReportCopy({forReview:true,withChanges:true}));
+for(const position of ["above","below","end"])$("#add-"+position).addEventListener("click",()=>addRequirement(position));$("#move-up").addEventListener("click",()=>moveRequirement(-1));$("#move-down").addEventListener("click",()=>moveRequirement(1));$("#rename-requirement").addEventListener("click",renameRequirement);$("#delete-requirement").addEventListener("click",deleteSelectedRecord);$("#undo-edit").addEventListener("click",undoEdit);$("#redo-edit").addEventListener("click",redoEdit);$("#compare-menu").addEventListener("click",event=>{const button=event.target.closest("[data-compare]");if(!button)return;setCompareWith(button.dataset.compare==="none"?null:button.dataset.compare);render();});$("#set-compare-point").addEventListener("click",setComparisonPoint);$("#save-csv").addEventListener("click",()=>saveCsv());$("#save-as").addEventListener("click",()=>saveCsv(true));$("#save-copy").addEventListener("click",()=>saveReportCopy());$("#export-review").addEventListener("click",()=>saveReportCopy({forReview:true}));$("#export-review-changes").addEventListener("click",()=>saveReportCopy({forReview:true,withChanges:true}));
 document.addEventListener("click",event=>{const cell=event.target.closest("[data-bool-toggle]")?.closest("[data-grid-cell]");if(cell)toggleBooleanCell(cell);});
 document.addEventListener("submit",event=>{const form=event.target.closest("[data-cell-editor]");if(form){event.preventDefault();event.stopImmediatePropagation();applyCellEdit(form);}},true);document.addEventListener("dblclick",event=>{
   const cell=event.target.closest("[data-grid-cell]");
@@ -2525,7 +2548,7 @@ __PACKAGE_HTML__
 <section class="toolbar" aria-label="Table controls">
 <details class="popup-menu"><summary>File</summary><div class="popover"><button id="save-csv" class="develop-only">Save CSV</button><button id="save-as" class="develop-only">Save CSV as…</button><button id="save-copy">Save report copy</button><button id="export-review" class="develop-only">Export for review</button><button id="export-review-changes" class="develop-only">Export changes for review</button><label class="develop-only"><input id="autosave" type="checkbox" checked> Autosave</label></div></details>
 <details id="edit-menu" class="popup-menu develop-only"><summary>Edit</summary><div class="popover"><button id="undo-edit" disabled>Undo <kbd data-shortcut="Mod Z"></kbd></button><button id="redo-edit" disabled>Redo <kbd data-shortcut="Mod Shift Z"></kbd></button><div class="menu-section"><button id="copy-cells" disabled>Copy <kbd data-shortcut="Mod C"></kbd></button><button id="paste-cells" disabled>Paste <kbd data-shortcut="Mod V"></kbd></button><button id="clear-cells" disabled>Clear cells <kbd data-shortcut="Delete" data-vim-shortcut=""></kbd></button><button id="select-column">Select column <kbd data-shortcut="Ctrl Space"></kbd></button></div><div class="menu-section"><button id="add-end">Add requirement…</button><button id="add-above">Add above… <kbd data-shortcut="Mod Shift ↑" data-vim-shortcut="O"></kbd></button><button id="add-below">Add below… <kbd data-shortcut="Mod Shift ↓" data-vim-shortcut="o"></kbd></button><button id="move-up">Move up <kbd data-shortcut="Alt Shift ↑" data-vim-shortcut=""></kbd></button><button id="move-down">Move down <kbd data-shortcut="Alt Shift ↓" data-vim-shortcut=""></kbd></button>__BULK_LINKS_BUTTON__<button id="rename-requirement">Rename ID…</button><button id="delete-requirement"><span id="delete-record-label">Delete requirement</span> <kbd data-shortcut="Mod Backspace" data-vim-shortcut=""></kbd></button></div><div class="menu-section diff-only"><button id="revert-selected-cell" disabled>Revert selected cell</button><button id="restore-deleted-requirement" disabled>Restore deleted requirement</button></div></div></details>
-<details class="popup-menu"><summary>View</summary><div class="popover"><div id="compare-menu" class="compare-group" role="group" aria-labelledby="compare-label" hidden><div id="compare-label" class="menu-label">Compare with</div><button id="compare-nothing" data-compare="none">Nothing</button><button id="unsaved-diff" class="develop-only" data-compare="saved">Last save</button><button id="compare-old" data-compare="old" hidden></button><div id="compare-baselines"></div></div><button id="review-comparison" hidden>Show current requirements</button><button id="view-toggle" class="diff-only">Diff view</button><button id="reset-view">Reset view</button><button id="browse-comments" class="comments-only" aria-expanded="false" aria-controls="review-panel">Browse comments</button>__TRACE_MENU__<button id="check-quality" class="develop-only">Check requirement quality</button><button id="open-settings" class="develop-only">Settings…</button></div></details>
+<details class="popup-menu"><summary>View</summary><div class="popover"><div id="compare-menu" class="compare-group" role="group" aria-labelledby="compare-label" hidden><div id="compare-label" class="menu-label">Compare with</div><button id="compare-nothing" data-compare="none">Nothing</button><button id="compare-opened" class="develop-only" data-compare="opened">When opened</button><button id="unsaved-diff" class="develop-only" data-compare="saved">Last save</button><button id="compare-point" data-compare="point" hidden></button><button id="compare-old" data-compare="old" hidden></button><div id="compare-baselines"></div></div><button id="set-compare-point" class="develop-only">Set comparison point now</button><button id="review-comparison" hidden>Show current requirements</button><button id="view-toggle" class="diff-only">Diff view</button><button id="reset-view">Reset view</button><button id="browse-comments" class="comments-only" aria-expanded="false" aria-controls="review-panel">Browse comments</button>__TRACE_MENU__<button id="check-quality" class="develop-only">Check requirement quality</button><button id="open-settings" class="develop-only">Settings…</button></div></details>
 <details id="filter-menu" class="popup-menu"><summary>Filter</summary><div class="popover"><button id="comments-only-rows" class="comments-only" aria-pressed="false">Comments only</button><button id="clear-filters">Clear filters</button><div class="diff-only menu-section"><button id="changes-only">Changes only</button><label><input type="checkbox" data-status="added"> Added</label><label><input type="checkbox" data-status="removed"> Removed</label><label><input type="checkbox" data-status="changed"> Changed</label><label><input type="checkbox" data-status="unchanged"> Unchanged</label></div></div></details>
 <details id="columns-menu" class="popup-menu"><summary>Columns</summary><div class="popover"><div id="column-list"></div><div class="menu-section"><button id="auto-fit-columns">Auto-fit columns</button><button id="show-all-columns">Show all</button><button id="default-columns">Show defaults</button></div><div id="hidden-filter-warning" class="meta"></div></div></details>
 <details class="popup-menu"><summary>Help</summary><div class="popover"><button id="show-help">Keyboard help <kbd data-shortcut="?"></kbd></button><button id="search-menus">Search menus… <kbd data-shortcut="Alt /"></kbd></button></div></details><span class="spacer"></span><span id="comparison-line" class="comparison-line" hidden></span><strong id="result-count" aria-live="polite"></strong>
