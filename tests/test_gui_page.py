@@ -157,6 +157,25 @@ class ReloadTests(unittest.TestCase):
         )
         self.assertEqual(found, [[["Reqs", "requirements", ["ID"]]], "mine.json", ""])
 
+    def test_only_a_chosen_shell_survives_a_reload(self) -> None:
+        begin = STORAGE + "state.shell = 'powershell';"
+        self.assertEqual(
+            evaluate(
+                "state.shell",
+                begin
+                + "remember(); localStorage.setItem('reqtable.shell', 'sh'); restore()",
+            ),
+            "powershell",
+        )
+        self.assertEqual(
+            evaluate(
+                "state.shell",
+                begin
+                + "shellViews.length = 0; chooseShell('sh'); state.shell = 'powershell'; restore()",
+            ),
+            "sh",
+        )
+
     def test_another_workbook_starts_from_a_fresh_list_of_tables(self) -> None:
         found = self.after_reload(
             "mp.workbook = mp.book = 'book.xlsx';"

@@ -145,7 +145,11 @@ function renderWizard(w, pages, index) {
   const parts = pageParts(w, page);
   const last = index === pages.length - 1;
   const back = index > 0 ? pageHash(pages[index - 1].id) : "";
-  const next = last ? null : h("button", { class: "primary", type: "button", id: "wiznext", "aria-describedby": "wizwhy", onclick: () => go(pageHash(pages[index + 1].id)) }, "Next");
+  const next = last ? null : h("button", { class: "primary", type: "button", id: "wiznext", "aria-describedby": "wizwhy", onclick: async () => {
+    const target = pageHash(pages[index + 1].id);
+    if (parts.leave && !(await parts.leave())) return;
+    if (document.body.contains(next)) go(target);
+  } }, "Next");
   $("main").className = "wizard";
   fill($("main"),
     wizardBar(w), journeyBar(), stepper(pages, index),
@@ -201,7 +205,7 @@ function startNext(targetId, extra) {
 async function start() {
   try {
     const data = await api("/api/workflows");
-    state.workflows = data.workflows; state.workdir = data.workdir; state.mapping = data.mapping;
+    state.workflows = data.workflows; state.workdir = data.workdir; state.mapping = data.mapping; state.shell = data.shell;
     state.journeys = data.journeys; state.next = data.next;
     restore();
   } catch (e) {
