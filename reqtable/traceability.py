@@ -322,22 +322,25 @@ function groupFindingsByCell(issues){
   }
   return cells;
 }
-function traceCanLink(record,field,target){
-  const rule=traceFields[field];
-  if(record===target||record.id.includes(";")||target.id.includes(";")||!rule.from.includes(record.type)
-      ||!traceTargetTypes(field,record.type).includes(target.type)
-      ||traceIds(record.row[field]).includes(target.id))return false;
-  if(field!=="Part of"&&field!=="Derived from")return true;
+function traceFormsLoop(record,field,target){
+  if(field!=="Part of"&&field!=="Derived from")return false;
   const seen=new Set(),pending=[target];
   while(pending.length){
     const next=pending.pop();
-    if(next===record)return false;
+    if(next===record)return true;
     if(seen.has(next))continue;
     seen.add(next);
     // Inspect all typed references, including a malformed single-parent field.
     pending.push(...(next.outgoing.get(field)??[]));
   }
-  return true;
+  return false;
+}
+function traceCanLink(record,field,target){
+  const rule=traceFields[field];
+  if(record===target||record.id.includes(";")||target.id.includes(";")||!rule.from.includes(record.type)
+      ||!traceTargetTypes(field,record.type).includes(target.type)
+      ||traceIds(record.row[field]).includes(target.id))return false;
+  return !traceFormsLoop(record,field,target);
 }
 function traceIncomingChanges(rows,oldId,newId){
   const changes=[];
@@ -1487,6 +1490,8 @@ const trace=(()=>{
     // Records keep their identity through edits and undo, so an index current at `since` stays current after
     // a change confined to columns outside indexColumns(since).
     keepIndex:since=>{if(indexVersion===since)indexVersion=dataVersion;},
+    records:()=>index.records,
+    caption,
     columnView:()=>view==="glossary"?glossaryKind:view,
     columnLayout:()=>listViews[view]?.layout??null,
     columnRank:name=>viewColumns()?.order.indexOf(name)??(view==="glossary"&&glossaryKind==="values"?[...glossaryKinds.values.columns].indexOf(name)

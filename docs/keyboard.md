@@ -24,6 +24,8 @@ Drag across cells to select a range, or use Shift+click or Shift+Arrow to extend
 
 Copy one cell and paste it onto a selected range to fill the whole range. Press Ctrl+Space, or choose **Edit → Select column**, to select the active column in every row the current filters show.
 
+In a report with traceability, select rows and choose **Set links…** from the right-click menu or the **Edit** menu to allocate, set the parent of, or otherwise link all of them at once. **Add** keeps the links a record has, **Replace all** removes them first, and **Remove** takes links away. Targets that would form a loop are not offered. Ctrl/Cmd+click an ID to pick rows that are not next to each other. Picked rows apply to **Set links…** only. One Undo reverses the change.
+
 Click an ID cell to select the row, then Shift+click another ID or use Shift+Up/Down to select a block. Drag any selected row’s grip to move the whole block in its existing order.
 
 In Develop mode, choose **View → Check requirement quality** to scan all current requirements, including filtered rows. The sidebar shows the flagged wording and a suggestion. Click a finding card or activate its title to focus the relevant cell. **Edit wording** opens the cell editor with the exact match selected. Select the amber warning icon in a cell, or press Enter on it, to open a small popover that lists that cell's findings with **Dismiss…** for each and **Show in quality panel**. Escape, a click elsewhere or scrolling closes it and returns focus to the cell. **Show rows with findings** narrows the grid. Findings refresh after committed edits and are advisory.
