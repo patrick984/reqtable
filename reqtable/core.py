@@ -291,7 +291,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "required_columns": [],
         "obligation": "shall",
     },
-    "xlsx": {"sources": []},
+    "xlsx": {"sources": [], "records": []},
     "baselines": {
         "store": "git",
         "git": {"tag_prefix": "baseline/"},
@@ -461,6 +461,7 @@ def validate_config(config: dict[str, Any]) -> None:
             "comments.reviewer_initials must contain 1-16 non-control characters"
         )
     validate_xlsx_sources(config["xlsx"]["sources"])
+    validate_xlsx_records(config["xlsx"]["records"])
     validate_baselines(config["baselines"])
     validate_gates(config["gates"])
 
@@ -578,6 +579,21 @@ _XLSX_SOURCE_KEYS = {
     "headings",
     "merge",
 }
+
+
+def validate_xlsx_records(records: Any) -> None:
+    if not isinstance(records, list):
+        raise ConfigError("xlsx.records must be an array of objects")
+    for index, record in enumerate(records):
+        where = f"xlsx.records[{index}]"
+        if not isinstance(record, dict) or not all(
+            isinstance(k, str) and k.strip() and isinstance(v, str)
+            for k, v in record.items()
+        ):
+            raise ConfigError(f"{where} must be an object of column to string")
+        for key in ("Type", "Name"):
+            if not record.get(key, "").strip():
+                raise ConfigError(f"{where}.{key} must be a non-empty string")
 
 
 def validate_xlsx_sources(sources: Any) -> None:

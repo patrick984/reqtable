@@ -711,7 +711,7 @@ class LoadMappingTests(unittest.TestCase):
                         "set": {"Origin": "Excel"},
                         "type": "Term",
                     },
-                    {"table": "Fields", "type": "Field", "set": {"Multiple": "Yes"}},
+                    {"table": "Changes", "type": "Change request"},
                 ],
             },
         }
@@ -719,7 +719,7 @@ class LoadMappingTests(unittest.TestCase):
         self.assertIn("Kept as it is, not editable here: title", notes)
         self.assertIn("Kept as it is, not editable here: xlsx.note", notes)
         self.assertTrue(any("headings" in n for n in notes))
-        self.assertTrue(any("'Fields'" in n and "kept exactly" in n for n in notes))
+        self.assertTrue(any("'Changes'" in n and "kept exactly" in n for n in notes))
         rebuilt = build_mapping(form)
         self.assertEqual(rebuilt["title"], "Mine")
         self.assertEqual(rebuilt["xlsx"]["note"], 1)  # type: ignore[index]
@@ -739,6 +739,94 @@ class LoadMappingTests(unittest.TestCase):
         ):
             with self.subTest(bad=bad), self.assertRaises(GuiError):
                 form_from_mapping(bad)
+
+
+class ActivityImportTests(unittest.TestCase):
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.book = Path(directory.name) / "book.xlsx"
+        lookup_workbook(self.book)
+
+    def form(self, **extra: object) -> dict[str, object]:
+        return {
+            "sources": [
+                source("table", "Reqs", "requirements", [("Req ID", "map", "ID", "")]),
+                source(
+                    "table",
+                    "TestCases",
+                    "tests",
+                    [
+                        ("Test ID", "map", "ID", ""),
+                        ("Title", "map", "Name", ""),
+                        ("Plan", "map", "Verification Activity", ""),
+                    ],
+                ),
+                source(
+                    "table",
+                    "Plans",
+                    "activities",
+                    [("Plan ID", "map", "ID", ""), ("Title", "map", "Name", "")],
+                ),
+            ],
+            **extra,
+        }
+
+    def rules(self, form: dict[str, object]) -> list[dict[str, str]]:
+        mapping = build_mapping(form)
+        imported = import_workbook(
+            self.book,
+            XlsxSelection(),
+            mapping["xlsx"]["sources"],
+            "ID",
+            True,
+            False,
+            mapping["xlsx"].get("records", []),
+        )
+        headers, *rows = imported.block.rows
+        records = [dict(zip(headers, row)) for row in rows]
+        return [r for r in records if r["Type"] == "Field"]
+
+    def test_a_phase_header_on_tests_becomes_the_verification_activity(self) -> None:
+        for header in ("Phase", "Activity", "Verification Activity"):
+            found = suggest_columns(role_named("tests"), ["Test ID", header])
+            self.assertEqual(found["columns"][1]["to"], "Verification Activity")
+
+    def test_the_rule_links_tests_to_activities_once(self) -> None:
+        found = self.rules(self.form(activity_rule=True))
+        self.assertEqual(
+            [(r["Name"], r["Values from"]) for r in found],
+            [("Verification Activity", "Verification activity")],
+        )
+        self.assertEqual(self.rules(self.form(activity_rule=False)), [])
+
+    def test_the_rule_gives_way_to_one_in_the_workbook(self) -> None:
+        form = self.form(activity_rule=True)
+        form["sources"].append(  # type: ignore[attr-defined]
+            source(
+                "sheet",
+                "Fields",
+                "fields",
+                [("Column", "map", "Name", ""), ("Meaning", "map", "Definition", "")],
+                id_prefix="FIELD-",
+                extra={"set": {"Multiple": "Yes"}},
+            )
+        )
+        with mock.patch("reqtable.gui_mapping.ACTIVITY_COLUMN", "Verification Method"):
+            form["sources"][1]["columns"][2]["to"] = "Verification Method"  # type: ignore[index]
+            found = self.rules(form)
+        self.assertEqual(
+            [(r["Name"], r["Multiple"]) for r in found],
+            [("Verification Method", "Yes")],
+        )
+
+    def test_the_choice_round_trips_through_a_saved_mapping(self) -> None:
+        for choice in (True, False):
+            mapping = build_mapping(self.form(activity_rule=choice))
+            form, notes = form_from_mapping(mapping)
+            self.assertEqual(notes, [])
+            self.assertIs(form["activity_rule"], choice)
+            self.assertEqual(build_mapping(form), mapping)
 
 
 class WorkbookRoundTripTests(unittest.TestCase):

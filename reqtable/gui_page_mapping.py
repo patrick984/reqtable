@@ -1,7 +1,7 @@
 """Page script for the "Import several tables" task: choose a workbook, say what each table holds, preview and save, then make the report."""
 
 MAPPING_JS = r"""
-const mp = { workbook: "", book: "", sources: [], idColumn: "ID", extra: {}, xlsxExtra: {}, notes: [], loadPath: "", loaded: new Set(), loadError: "", savePath: "mapping.json",
+const mp = { workbook: "", book: "", sources: [], idColumn: "ID", activityRule: true, extra: {}, xlsxExtra: {}, notes: [], loadPath: "", loaded: new Set(), loadError: "", savePath: "mapping.json",
   preview: null, saved: "", savedForm: "", exists: false, follow: null, bookError: "" };
 
 const MAPPING_PAGES = {
@@ -129,7 +129,7 @@ async function loadSaved() {
 }
 
 function applyForm(form, unknownWhere) {
-  mp.idColumn = form.id_column; mp.extra = form.extra; mp.xlsxExtra = form.xlsx_extra;
+  mp.idColumn = form.id_column; mp.activityRule = form.activity_rule !== false; mp.extra = form.extra; mp.xlsxExtra = form.xlsx_extra;
   const wanted = new Set(form.sources.map((fs) => fs.kind + ":" + fs.name));
   mp.sources = mp.sources.filter((s) => !s.dup);
   for (const s of mp.sources) if (!wanted.has(mpKey(s))) { s.role = ""; s.columns = []; s.raw = null; s.headings = null; }
@@ -324,16 +324,27 @@ function drawSource(s, i) {
   return row;
 }
 
+const linksActivities = () => mp.sources.some((s) => s.role === "activities")
+  && mp.sources.some((s) => s.role === "tests" && s.columns.some((c) => c.action !== "exclude" && targetName(c) === "Verification Activity"));
+const targetName = (c) => (c.action === "map" ? c.to : c.header);
+
+function activityRuleBox() {
+  if (!linksActivities()) return null;
+  const on = h("input", { type: "checkbox", id: "mp-activity-rule", checked: mp.activityRule, onchange: (e) => { mp.activityRule = e.target.checked; schedulePreview(); } });
+  return h("div", { class: "srcrow" }, h("label", { for: on.id, class: "check toggle" }, on, "Check that each test names one of these verification activities"),
+    h("p", { class: "note" }, "Adds a column rule for Verification Activity, unless the workbook has one already."));
+}
+
 function drawSources() {
   updateFooter();
   const box = $("mp-sources"); if (!box) return;
   if (!mp.workbook.trim() || mp.bookError) { box.replaceChildren(); return; }
-  fill(box, mp.sources.length ? mp.sources.map(drawSource) : h("p", { class: "empty" }, "Nothing found in this workbook."));
+  fill(box, mp.sources.length ? [mp.sources.map(drawSource), activityRuleBox()] : h("p", { class: "empty" }, "Nothing found in this workbook."));
 }
 
 function buildForm() {
   return {
-    id_column: mp.idColumn, extra: mp.extra, xlsx_extra: mp.xlsxExtra,
+    id_column: mp.idColumn, activity_rule: mp.activityRule, extra: mp.extra, xlsx_extra: mp.xlsxExtra,
     sources: mp.sources.filter((s) => s.raw || s.role).map((s) => s.raw ? { kind: s.kind, name: s.name, raw: s.raw } : {
       kind: s.kind, name: s.name, role: s.role, header_row: s.header_row === "" ? null : Number(s.header_row), field: s.field, id_prefix: s.id_prefix, extra: s.extra, headings: headingsForm(s),
       columns: s.columns.map((c) => ({ header: c.header, action: c.action, to: c.to, separator: c.separator })),
