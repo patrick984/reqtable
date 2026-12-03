@@ -2,7 +2,7 @@ import shutil
 import subprocess
 import unittest
 
-from reqtable.bulk_links import BULK_LINKS_MODEL_JS
+from reqtable.bulk_links import BULK_LINKS_MODEL_JS, KEEP_SELECTION_JS
 from reqtable.traceability import TRACE_MODEL_JS
 
 ROWS = r"""
@@ -61,3 +61,33 @@ assert.deepEqual(change("add",["S2"]),[["R2","S2"]]);
 assert.deepEqual(change("replace",["S2"]),[["R2","S2"],["R3","S2"]]);
 assert.deepEqual(change("remove",["S9"]),[["R3","S2"]]);
 """)
+
+    def keep_selection(self, before, after, select, expected):
+        self.run_js(
+            KEEP_SELECTION_JS
+            + f"""
+let rangeSelection=null;
+const pickedRows=new Set();
+const show=ids=>ids.map(id=>({{id}}));
+const grid={{display:show({before})}};
+const selectedRowIds=()=>(pickedRows.size?grid.display.filter(row=>pickedRows.has(row.id))
+  :rangeSelection?grid.display.slice(rangeSelection.anchor.row,rangeSelection.extent.row+1):[]).map(row=>row.id);
+const render=()=>{{rangeSelection=null;pickedRows.clear();grid.display=show({after});}};
+{select}
+renderKeepingSelection();
+assert.deepEqual(selectedRowIds(),{expected});
+"""
+        )
+
+    def test_picked_rows_stay_selected_after_an_edit(self):
+        pick = 'pickedRows.add("A");pickedRows.add("C");'
+        self.keep_selection(["A", "B", "C"], ["A", "B", "C"], pick, ["A", "C"])
+        self.keep_selection(["A", "B", "C"], ["B", "C"], pick, ["C"])
+
+    def test_a_range_follows_its_records_when_an_edit_moves_them(self):
+        select = "rangeSelection={anchor:{row:0},extent:{row:1},wholeRows:true};"
+        self.keep_selection(["A", "B", "C"], ["A", "B", "C"], select, ["A", "B"])
+        self.keep_selection(["A", "B", "C"], ["A", "C", "B"], select, ["A", "B"])
+
+    def test_a_single_focused_cell_does_not_become_a_selection(self):
+        self.keep_selection(["A", "B"], ["A", "B"], "", [])

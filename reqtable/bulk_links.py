@@ -30,7 +30,26 @@ function bulkLinkChanges(records,field,mode,ids){
 }
 """
 
-BULK_LINKS_UI_JS = r"""
+KEEP_SELECTION_JS = r"""
+function renderKeepingSelection(){
+  const ids=selectedRowIds(),range=rangeSelection,picked=pickedRows.size>0;
+  render();
+  if(range){
+    rangeSelection=range;
+    // A sort or filter on the edited column can move rows out of the range.
+    const now=selectedRowIds();
+    if(now.length===ids.length&&now.every((id,index)=>id===ids[index]))return;
+    rangeSelection=null;
+  }
+  if(!range&&!picked)return;
+  const shown=new Set(grid.display.map(row=>row.id));
+  for(const id of ids)if(shown.has(id))pickedRows.add(id);
+}
+"""
+
+BULK_LINKS_UI_JS = (
+    KEEP_SELECTION_JS
+    + r"""
 const bulkDialog=$("#bulk-links"),bulkButton=$("#set-links");
 let bulk=null;
 function syncBulkLinks(){
@@ -101,13 +120,16 @@ $("#bulk-links-form").addEventListener("submit",event=>{
   remember();
   for(const {row,value} of changes)row[field]=value;
   updateDirty();
-  render();
-  if(!focusRequirement(id,column))restoreSelectedCell();
+  renderKeepingSelection();
+  if(!focusRequirement(id,column,true))focusGridCell(state.focus.row,state.focus.column,true);
+  paintSelection();
+  paintPickedRows();
   $("#save-status").textContent=`Changed ${field} of ${changes.length} ${changes.length===1?"record":"records"}`;
 });
 bulkButton.addEventListener("click",openBulkLinks);
 $("#edit-menu").addEventListener("toggle",syncBulkLinks);
 """
+)
 
 BULK_LINKS_HTML = """
 <dialog id="bulk-links" class="help-dialog sized" aria-labelledby="bulk-links-title">
