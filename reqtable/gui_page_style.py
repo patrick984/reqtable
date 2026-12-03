@@ -94,6 +94,10 @@ a.tile.job ol { margin: 0; padding-left: 20px; font-size: 13px; }
 .viewcols li { display: flex; gap: 6px; align-items: center; padding: 3px 0; border-top: 1px solid var(--line); }
 .viewcols li .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .viewcols li select { width: auto; max-width: 45%; }
+.advice { border: 1px solid var(--line); border-radius: 7px; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+.advice input[type=text] { width: 14em; }
+.advice .banner { flex-basis: 100%; }
+#adv-add { width: auto; }
 .viewcols .grip { cursor: grab; color: var(--muted); }
 .xscroll { overflow-x: auto; }
 .check { display: flex; gap: 8px; align-items: baseline; margin: 2px 0; font-weight: 400; }

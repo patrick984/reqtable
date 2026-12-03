@@ -42,4 +42,4 @@ The views are `requirements`, `verification`, `tests`, `test-plans`, `activities
 
 `not_applicable` lists the words, ignoring case and spaces. The list above is the default, and `[]` turns the rule off. In other records, N/A is accepted only where it is a defined value of the column. Anywhere else it counts as unanswered and gets a finding. Name, Type, the ID column, and Value and Field records are not checked. N/A cannot be combined with other values in one cell. A record whose ID is one of the words is still a link target. A defined N/A in Compliance or Result does not mean Compliant or Passed.
 
-The settings are read from the configuration file and cannot be changed in the report.
+Set them in the file, or under **Advice and N/A** when you import several tables in the GUI. They cannot be changed in the report.

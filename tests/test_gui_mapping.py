@@ -10,6 +10,7 @@ from pathlib import Path
 from reqtable.core import COLUMN_VIEWS, RECORD_TYPES
 from reqtable.gui import BadRequest, GuiError
 from reqtable.gui_mapping import (
+    _choices,
     FIELD_CHOICES,
     ROLES,
     VIEWS,
@@ -869,6 +870,54 @@ class ColumnViewTests(unittest.TestCase):
 
     def test_every_offered_view_is_one_the_report_accepts(self) -> None:
         self.assertLessEqual({v.id for v in VIEWS}, set(COLUMN_VIEWS))
+
+
+class CheckSettingTests(unittest.TestCase):
+    def form(self, checks: object) -> dict[str, object]:
+        return {
+            "sources": [
+                source("table", "Reqs", "requirements", [("ID", "map", "ID", "")])
+            ],
+            "checks": checks,
+        }
+
+    def test_settings_round_trip_and_defaults_stay_out_of_the_mapping(self) -> None:
+        for checks in (
+            {"advisory": {"Priority": ["Advice"]}},
+            {"advisory": {"Priority": ["Advice"]}, "not_applicable": []},
+            {"not_applicable": ["none"]},
+        ):
+            mapping = build_mapping(self.form(checks))
+            self.assertEqual(mapping["checks"], checks)
+            form, notes = form_from_mapping(mapping)
+            self.assertEqual((form["checks"], notes), (checks, []))
+            self.assertEqual(build_mapping(form), mapping)
+        self.assertNotIn("checks", build_mapping(self.form({})))
+
+    def test_bad_settings_are_explained(self) -> None:
+        for checks in (
+            [1],
+            {"other": 1},
+            {"advisory": ["Advice"]},
+            {"advisory": {"Priority": "Advice"}},
+            {"not_applicable": "N/A"},
+        ):
+            with self.subTest(checks=checks), self.assertRaises(GuiError):
+                build_mapping(self.form(checks))
+
+    def test_short_lists_are_offered_with_the_values_defined_for_them(self) -> None:
+        headers = ["ID", "Type", "Priority", "Text", "Field", "Name", "Verified by"]
+        rows = [
+            ["R1", "", "Must; Advice", "x" * 61, "", "", "T1"],
+            ["R2", "Requirement", "Must", "short", "", "", ""],
+            ["T1", "Test", "Ignored", "", "", "", ""],
+            ["V1", "Value", "", "", "Priority", "Must", ""],
+            ["V2", "Value", "", "", "Compliance", "Waived", ""],
+        ]
+        self.assertEqual(
+            _choices(headers, rows, "ID"),
+            {"Priority": {"used": ["Must", "Advice"], "defined": ["Must"]}},
+        )
 
 
 class WorkbookRoundTripTests(unittest.TestCase):
