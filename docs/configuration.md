@@ -26,7 +26,7 @@ In a report with traceability, `columns.views` chooses the columns of a view and
 }
 ```
 
-The views are `requirements`, `verification`, `tests`, `test-plans`, `activities`, `sources`, `changes`, `terms`, `values` and `all`. A view you leave out keeps its usual columns. The report warns about a listed column that the table does not have. The GUI's **Import several tables from one workbook** task writes these settings from its **Columns in each view** section.
+The views are `requirements`, `verification`, `tests`, `test-plans`, `activities`, `sources`, `changes`, `terms`, `values` and `all`. Name columns as they are stored, such as `Requirement` for a Description heading. A view you leave out keeps its usual columns. The report warns about a listed column that the table does not have. The GUI's **Import several tables from one workbook** task writes these settings from its **Columns in each view** section.
 
 ## Advice and N/A
 

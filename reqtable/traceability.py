@@ -12,6 +12,15 @@ from .trace_graph import (
 )
 from .values import VALUE_COLUMNS, VALUE_MODEL_JS
 
+# What a test records beyond its links and constrained columns. Other records may use these names too.
+TEST_COLUMNS = (
+    "Pass Criteria",
+    "Configuration Tested",
+    "Result Date",
+    "Evidence",
+    "Responsible",
+)
+
 TRACE_COLUMNS = (
     "Type",
     "Name",
@@ -28,6 +37,7 @@ TRACE_COLUMNS = (
     "Reference",
     "Origin",
     "Rationale",
+    *TEST_COLUMNS,
     *GLOSSARY_COLUMNS,
     *VALUE_COLUMNS,
 )
@@ -453,6 +463,11 @@ function parseTraceLocation(hash){
   return {view:text("view")||"requirements",kind:text("kind")==="values"?"values":"terms",mode:text("mode"),system:text("system"),
     unallocated:flag("unallocated",false),descendants:flag("descendants",true),record:text("record")};
 }
+const describedViews=new Set(["tests","test-plans","activities"]);
+// These views store descriptions in the Requirement column, so a label for requirement text does not fit.
+function viewColumnLabel(view,name,label){
+  return name==="Requirement"&&describedViews.has(view)?"Description":label;
+}
 const listViewTypes={sources:["Need","Source"],tests:["Test"],"test-plans":["Test plan"],activities:["Verification activity"],verification:["Requirement"],
   changes:["Change request"],gates:[]};
 const listViewForType=type=>Object.keys(listViewTypes).find(name=>listViewTypes[name].includes(type));
@@ -515,10 +530,12 @@ const trace=(()=>{
     }
     return cache.get(key);
   };
-  const testColumnOrder=()=>[data.meta.idColumn,"Name","Test plan",...constrainedColumns(["Test"]),"Reference","Requirement"];
+  const testColumnOrder=()=>[...new Set([data.meta.idColumn,"Name","Test plan","Requirement","Pass Criteria",...constrainedColumns(["Test"]).filter(name=>name!=="Result"),
+    "Result","Result Date","Configuration Tested","Evidence","Responsible","Reference"])];
   const testLayout={
-    defaults:new Map([[data.meta.idColumn,110],["Name",168],["Test plan",110],["Reference",220],["Requirement",260]]),
-    flexible:new Set(["Requirement","Reference"]),
+    defaults:new Map([[data.meta.idColumn,110],["Name",168],["Test plan",110],["Reference",220],["Requirement",260],["Pass Criteria",220],["Result Date",110],
+      ["Configuration Tested",140],["Evidence",200],["Responsible",120]]),
+    flexible:new Set(["Requirement","Pass Criteria","Evidence","Reference"]),
     overrides:new Map(),
   };
   const testPlanColumnOrder=()=>[data.meta.idColumn,"Name",...constrainedColumns(["Test plan"]),"Reference","Requirement"];
@@ -534,10 +551,10 @@ const trace=(()=>{
     flexible:new Set(["Requirement","Reference"]),
     overrides:new Map(),
   };
-  const verificationColumns=()=>[data.meta.idColumn,"Requirement","Verification Method","Verification Level","Verified by","Compliance"];
+  const verificationColumns=()=>[data.meta.idColumn,"Requirement","Acceptance Criteria","Verification Method","Verification Level","Verified by","Compliance"];
   const verificationLayout={
-    defaults:new Map([[data.meta.idColumn,110],["Requirement",280],["Verification Method",120],["Verification Level",120],["Verified by",240],["Compliance",130]]),
-    flexible:new Set(["Requirement"]),
+    defaults:new Map([[data.meta.idColumn,110],["Requirement",280],["Acceptance Criteria",240],["Verification Method",120],["Verification Level",120],["Verified by",240],["Compliance",130]]),
+    flexible:new Set(["Requirement","Acceptance Criteria"]),
     overrides:new Map(),
   };
   const changesColumns=()=>[data.meta.idColumn,"Name","Change status","Affects","Requirement","Reference"];
@@ -562,6 +579,7 @@ const trace=(()=>{
     gates:{types:listViewTypes.gates,systemScope:true,columns:new Set([data.meta.idColumn]),summary:()=>`${gates.length} ${gates.length===1?"gate":"gates"}`},
   };
   const glossaryFields=["Definition","Aliases","Auto Link"];
+  const testColumns=new Set(["Pass Criteria","Configuration Tested","Result Date","Evidence","Responsible"]);
   const traceMetadata=new Set([...Object.keys(traceFields),"Type","Name","Reference","Origin","Field","Multiple","Values from","Change status",...glossaryFields]);
   const glossaryKinds={
     terms:{types:["Term"],columns:new Set([data.meta.idColumn,"Name",...glossaryFields]),
@@ -691,10 +709,18 @@ const trace=(()=>{
   }
 
   const viewColumns=()=>configuredViewColumns(data.options.columnViews?.[view==="glossary"?glossaryKind:view],data.meta.idColumn);
+  // A test's own columns are offered for requirements only where the table already fills them there.
+  // Keyed on the data, since an edit to these columns can leave the index as it was.
+  let used=new Map(),usedVersion=null;
+  function usedByRequirements(name){
+    if(usedVersion!==dataVersion){used=new Map();usedVersion=dataVersion;}
+    if(!used.has(name))used.set(name,[...syncIndex().records.values()].some(({type,row})=>type==="Requirement"&&row[name]?.trim()));
+    return used.get(name);
+  }
   function columnAvailable(name){
     const configured=viewColumns();
     if(configured)return configured.order.includes(name);
-    if(view==="requirements")return !traceMetadata.has(name);
+    if(view==="requirements")return !traceMetadata.has(name)&&(!testColumns.has(name)||usedByRequirements(name));
     if(listViews[view])return listViews[view].columns.has(name);
     if(view==="glossary")return glossaryKinds[glossaryKind].columns.has(name);
     return true;
@@ -1712,6 +1738,7 @@ const trace=(()=>{
     caption,
     columnView:()=>view==="glossary"?glossaryKind:view,
     columnLayout:()=>listViews[view]?.layout??null,
+    columnLabel:(name,label)=>viewColumnLabel(view,name,label),
     columnRank:name=>viewColumns()?.order.indexOf(name)??(view==="glossary"&&glossaryKind==="values"?[...glossaryKinds.values.columns].indexOf(name)
       :listViews[view]?.order?.().indexOf(name)??0),
     linkGlossary:rows=>glossaryPopover.decorate(index.glossary,rows),

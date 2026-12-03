@@ -326,7 +326,7 @@ VAL-COMPLIANCE-NOT-VERIFIED,,,,,,,,,,,Value,Not verified,,,,,,,,,No verification
 VAL-COMPLIANCE-COMPLIANT,,,,,,,,,,,Value,Compliant,,,,,,,,,Verification shows the requirement is fully met.,,,Compliance,,,,,
 VAL-COMPLIANCE-PARTIALLY-COMPLIANT,,,,,,,,,,,Value,Partially compliant,,,,,,,,,Verification shows the requirement is met in part.,,,Compliance,,,,,
 VAL-COMPLIANCE-NON-COMPLIANT,,,,,,,,,,,Value,Non-compliant,,,,,,,,,Verification shows the requirement is not met.,Fail,,Compliance,,,,,
-VAL-COMPLIANCE-WAIVED,,,,,,,,,,,Value,Waived,,,,,,,,,"The requirement is knowingly not verified, by agreement.",,,Compliance,,,,,
+VAL-COMPLIANCE-WAIVED,,,,,,,,,,,Value,Waived,,,,,,,,,"The need to comply with the requirement has been knowingly waived, by agreement.",,,Compliance,,,,,
 FIELD-RESULT,,,,,,,,,,,Field,Result,,,,,,,,,The outcome of the latest run of a test.,,,,,,,,
 VAL-RESULT-NOT-RUN,,,,,,,,,,,Value,Not run,,,,,,,,,The test has not been run for this release.,Pending,,Result,,,,,
 VAL-RESULT-PASSED,,,,,,,,,,,Value,Passed,,,,,,,,,The test ran and every check succeeded.,Pass,,Result,,,,,

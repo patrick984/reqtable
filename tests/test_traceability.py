@@ -18,6 +18,7 @@ from reqtable.core import (
 )
 from reqtable.html_report import JS, render_report
 from reqtable.traceability import (
+    TEST_COLUMNS,
     TRACE_COLUMNS,
     TRACE_HTML,
     TRACE_MODEL_JS,
@@ -259,6 +260,19 @@ assert.deepEqual(choose(true,["N/A"],"Test"),["Test"]);
 assert.deepEqual(choose(true,["Test; Analysis"],"N/A"),["N/A"]);
 assert.deepEqual(choose(true,["T"],"Analysis"),["Test; Analysis"]);
 """)
+
+    def test_descriptions_are_not_headed_requirement(self):
+        self.run_js(r"""
+for(const view of ["tests","test-plans","activities"])assert.equal(viewColumnLabel(view,"Requirement","Shall statement"),"Description");
+for(const view of ["requirements","verification","all"])assert.equal(viewColumnLabel(view,"Requirement","Shall statement"),"Shall statement");
+assert.equal(viewColumnLabel("tests","Result","Result"),"Result");
+""")
+
+    def test_every_test_column_is_added_and_known_to_the_report(self):
+        for name in TEST_COLUMNS:
+            self.assertIn(name, TRACE_COLUMNS)
+        declared = re.search(r"const testColumns=new Set\((\[.*?\])\)", TRACE_UI_JS)[1]
+        self.assertEqual(json.loads(declared), list(TEST_COLUMNS))
 
     def test_a_new_test_starts_from_what_its_requirements_share(self):
         self.run_js(r"""

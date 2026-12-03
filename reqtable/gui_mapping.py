@@ -175,12 +175,40 @@ ROLES: tuple[Role, ...] = (
             Target(
                 ACTIVITY_COLUMN,
                 "Verification activity (phase)",
-                hints=("activity", "phase", "verification phase", "test phase"),
+                hints=(
+                    "activity",
+                    "event",
+                    "verification event",
+                    "phase",
+                    "verification phase",
+                    "test phase",
+                ),
             ),
             METHOD,
             LEVEL,
             Target("Execution", "How it is run (Manual or Automated)"),
+            Target(
+                "Pass Criteria",
+                "Pass criteria",
+                hints=("expected result", "success criteria"),
+            ),
             Target("Result", "Result", hints=("status",)),
+            Target("Result Date", "Result date", hints=("date", "test date")),
+            Target(
+                "Configuration Tested",
+                "Configuration tested (version or serial number)",
+                hints=("configuration", "version", "serial number"),
+            ),
+            Target(
+                "Evidence",
+                "Evidence (link to the report)",
+                hints=("test report", "report"),
+            ),
+            Target(
+                "Responsible",
+                "Responsible person or organisation",
+                hints=("tester", "assignee"),
+            ),
             Target("Reference", "Link to the test", hints=("url", "link")),
         ),
         id_prefix="TEST-",
@@ -205,7 +233,9 @@ ROLES: tuple[Role, ...] = (
         ACTIVITY_TYPE,
         (
             _id("ID"),
-            Target("Name", "Activity name", hints=("title", "activity", "phase")),
+            Target(
+                "Name", "Activity name", hints=("title", "activity", "event", "phase")
+            ),
             Target("Requirement", "Description", hints=("description", "text")),
             LEVEL,
             REFERENCE,
@@ -330,6 +360,7 @@ VIEWS = (
         ("Requirement",),
         (
             "Requirement",
+            "Acceptance Criteria",
             "Verification Method",
             "Verification Level",
             "Verified by",
@@ -343,13 +374,18 @@ VIEWS = (
         (
             "Name",
             "Test plan",
+            "Requirement",
+            "Pass Criteria",
             "Verification Method",
             "Verification Level",
             ACTIVITY_COLUMN,
             "Execution",
             "Result",
+            "Result Date",
+            "Configuration Tested",
+            "Evidence",
+            "Responsible",
             "Reference",
-            "Requirement",
         ),
     ),
     ColumnView(

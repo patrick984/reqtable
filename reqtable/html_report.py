@@ -260,14 +260,22 @@ function localTimestamp(){const d=new Date(),off=-d.getTimezoneOffset(),sign=off
 function displayTimestamp(value){const d=new Date(value);if(Number.isNaN(d.getTime()))return value;const pad=n=>String(n).padStart(2,"0");return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;}
 function filenameTimestamp(){const d=new Date(),pad=n=>String(n).padStart(2,"0");return `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;}
 function reviewerColor(initials){let hash=0;for(const ch of initials.toLocaleUpperCase())hash=(hash*31+ch.codePointAt(0))>>>0;return `hsl(${hash%360} 68% 48%)`;}
+const labelledColumns=new Map();
+function viewLabelled(column){
+  const label=trace?.columnLabel(column.name,column.label)??column.label;
+  if(label===column.label)return column;
+  const key=JSON.stringify([column.name,label]);
+  if(!labelledColumns.has(key))labelledColumns.set(key,{...column,label});
+  return labelledColumns.get(key);
+}
 function availableColumns(){
   const columns=trace?data.columns.filter(c=>trace.columnAvailable(c.name)).sort((a,b)=>trace.columnRank(a.name)-trace.columnRank(b.name)):data.columns;
-  const order=columnOrders.get(columnViewKey());
-  if(!order)return columns;
-  const byName=new Map(columns.map(column=>[column.name,column]));
+  const order=columnOrders.get(columnViewKey()),shown=columns.map(viewLabelled);
+  if(!order)return shown;
+  const byName=new Map(shown.map(column=>[column.name,column]));
   return orderColumnNames([...byName.keys()],order).map(name=>byName.get(name));
 }
-function columnLabel(name){return data.columns.find(column=>column.name===name)?.label??name;}
+function columnLabel(name){const column=data.columns.find(column=>column.name===name);return column?viewLabelled(column).label:name;}
 function visibleColumns(){return availableColumns().filter(c=>!state.hidden.has(c.name));}
 function defaultHiddenColumns(){return trace?.defaultHidden()??new Set(data.columns.filter(c=>c.hidden).map(c=>c.name));}
 function valueFor(row,col){const cell=row.cells[col];return(cell.new===null?cell.old:cell.new)??"";}function commentsFor(rid,column){return state.comments.filter(c=>c.requirementId===rid&&c.column===column);}
@@ -389,7 +397,7 @@ function renderActiveFilters(){
   const filters=trace?.filters()??[];
   for(const column of data.columns){
     if(!filterActive(column.name))continue;
-    const label=column.label+(state.hidden.has(column.name)?" (hidden column)":"");
+    const label=columnLabel(column.name)+(state.hidden.has(column.name)?" (hidden column)":"");
     const query=state.filters.get(column.name),values=state.valueFilters.get(column.name);
     if(query)filters.push([`${label} contains “${query}”`,()=>state.filters.delete(column.name)]);
     if(values?.size)filters.push([
