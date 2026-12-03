@@ -1487,6 +1487,7 @@ const trace=(()=>{
     // Records keep their identity through edits and undo, so an index current at `since` stays current after
     // a change confined to columns outside indexColumns(since).
     keepIndex:since=>{if(indexVersion===since)indexVersion=dataVersion;},
+    columnView:()=>view==="glossary"?glossaryKind:view,
     columnLayout:()=>listViews[view]?.layout??null,
     columnRank:name=>viewColumns()?.order.indexOf(name)??(view==="glossary"&&glossaryKind==="values"?[...glossaryKinds.values.columns].indexOf(name)
       :listViews[view]?.order?.().indexOf(name)??0),
