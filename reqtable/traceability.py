@@ -58,7 +58,7 @@ const traceFields={
 const recordTypes=["System","Requirement","Need","Source","Term","Value","Field","Test","Test plan","Verification activity","Change request"];
 const traceLinkLabels={
   "Part of":["Parent system","Move to…"],
-  "Allocated to":["Applies to","Allocate to…"],
+  "Allocated to":["Allocated to","Allocate to…"],
   "Derived from":["Parent requirements","Link parent requirement…"],
   "Source refs":["Needs and sources","Link need or source…"],
   "Verified by":["Verified by","Link test…"],
