@@ -91,6 +91,9 @@ CSS = (
 #table-context-menu{position:fixed;top:auto;left:auto;z-index:80;padding:4px;min-width:180px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px)}
 #table-context-menu[hidden]{display:none}
 #table-context-menu button{display:block;width:100%;text-align:left;border:0}
+#table-context-menu .menu-group-end{border-bottom:1px solid var(--line);border-radius:0;margin-bottom:4px;padding-bottom:8px}
+#table-context-menu .menu-choice::before{content:"";display:inline-block;width:1.4em}
+#table-context-menu .menu-choice[aria-pressed="true"]::before{content:"✓"}
 #table-context-menu button:hover,#table-context-menu button:focus-visible{background:var(--selected)}
 .table-wrap{overflow-anchor:none;outline:none}
 .window-spacer>td{padding:0;border:0}
@@ -1768,8 +1771,12 @@ function openTableContext(cell,x,y){
   const inside=selectedRowIds().includes(cell.parentElement.dataset.rowId)&&(pickedRows.size||rangeSelection);
   focusGridCell(+cell.dataset.rowIndex,+cell.dataset.columnIndex,inside);
   const index=state.currentRows.findIndex(row=>rowId(row)===selectedRequirementId());
-  const actions=[];
+  const actions=[],extra=[];
   if(index>=0){
+    if(trace){
+      const ids=selectedRowIds();
+      extra.push(...trace.contextActions(cell.parentElement.dataset.rowId,cell.dataset.column,ids.length?ids:[cell.parentElement.dataset.rowId]));
+    }
     if(trace){syncBulkLinks();actions.push("trace-selected-links","set-links");}
     actions.push("add-above","add-below");
     if(index>0)actions.push("move-up");
@@ -1780,18 +1787,30 @@ function openTableContext(cell,x,y){
   }
   actions.push("revert-selected-cell","restore-deleted-requirement");
   tableContextMenu.replaceChildren();
+  const add=(label,run)=>{
+    const button=document.createElement("button");
+    button.type="button";
+    button.textContent=label;
+    button.addEventListener("click",()=>{
+      closeTableContext(true);
+      run();
+    });
+    tableContextMenu.append(button);
+    return button;
+  };
+  for(const {label,checked,run} of extra){
+    const button=add(label,run);
+    if(checked!==undefined){
+      button.classList.add("menu-choice");
+      button.setAttribute("aria-pressed",String(checked));
+    }
+  }
+  if(extra.length)tableContextMenu.lastElementChild.classList.add("menu-group-end");
   for(const id of actions){
     const action=document.getElementById(id);
     if(action.disabled||action.closest("[hidden]"))continue;
-    const button=document.createElement("button");
-    button.type="button";
-    button.textContent=[...action.childNodes].filter(node=>!node.matches?.("kbd"))
-      .map(node=>node.textContent).join("").trim();
-    button.addEventListener("click",()=>{
-      closeTableContext(true);
-      action.click();
-    });
-    tableContextMenu.append(button);
+    add([...action.childNodes].filter(node=>!node.matches?.("kbd"))
+      .map(node=>node.textContent).join("").trim(),()=>action.click());
   }
   if(!tableContextMenu.childElementCount)return;
   contextCell=cell;
