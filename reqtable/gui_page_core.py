@@ -32,12 +32,13 @@ async function api(path, body) {
   return data;
 }
 
+const SHELL_KEY = "reqtable.chosenShell";
 const stepsKey = () => "reqtable.steps:" + state.workdir;
 const sessionKey = () => "reqtable.session:" + state.workdir;
 const SESSION_PARTS = ["values", "autoId", "autoTitle", "runs", "drafts"];
 const isRecord = (v) => !!v && typeof v === "object" && !Array.isArray(v);
 function remember() {
-  try { localStorage.setItem(stepsKey(), JSON.stringify(state.steps)); localStorage.setItem("reqtable.shell", state.shell); } catch (e) {}
+  try { localStorage.setItem(stepsKey(), JSON.stringify(state.steps)); } catch (e) {}
 }
 function persistSession() {
   try { sessionStorage.setItem(sessionKey(), JSON.stringify(Object.fromEntries(SESSION_PARTS.map((k) => [k, state[k]])))); } catch (e) {}
@@ -46,7 +47,7 @@ function restore() {
   try {
     const steps = JSON.parse(localStorage.getItem(stepsKey()) || "[]");
     if (Array.isArray(steps)) state.steps = steps.filter((s) => s && s.workflow && s.sh && s.powershell);
-    const shell = localStorage.getItem("reqtable.shell");
+    const shell = localStorage.getItem(SHELL_KEY);
     if (shell === "sh" || shell === "powershell") state.shell = shell;
   } catch (e) {}
   try {
@@ -78,8 +79,13 @@ async function copyText(text, button) {
 }
 
 const shellViews = [];
+function chooseShell(value) {
+  state.shell = value;
+  try { localStorage.setItem(SHELL_KEY, value); } catch (e) {}
+  shellViews.forEach((redraw) => redraw());
+}
 function shellTabs() {
-  const tab = (value, label) => h("button", { type: "button", "aria-pressed": String(state.shell === value), onclick: () => { state.shell = value; remember(); shellViews.forEach((redraw) => redraw()); } }, label);
+  const tab = (value, label) => h("button", { type: "button", "aria-pressed": String(state.shell === value), onclick: () => chooseShell(value) }, label);
   return h("div", { class: "tabs", role: "group", "aria-label": "Shell" }, tab("sh", "macOS / Linux"), tab("powershell", "Windows"));
 }
 

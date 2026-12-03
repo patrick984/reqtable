@@ -6,6 +6,7 @@ import hmac
 import json
 import os
 import secrets
+import string
 import subprocess
 import threading
 import webbrowser
@@ -52,7 +53,22 @@ RUN_TIMEOUT_SECONDS = 300
 MAX_BODY_BYTES = 1_000_000
 # The page keeps the saved workflow in browser storage, which belongs to one address, so every launch tries the same port.
 PREFERRED_PORT = 47821
+OFFICE_LOCK_PREFIX = "~$"
 SCRIPT_NAMES = {"sh": "reqtable-workflow.sh", "powershell": "reqtable-workflow.ps1"}
+
+
+def drive_roots() -> list[str]:
+    """The roots of the drives Windows has mounted, such as C:\\. Empty elsewhere."""
+    if os.name != "nt":
+        return []
+    import ctypes
+
+    mounted = ctypes.windll.kernel32.GetLogicalDrives()  # type: ignore[attr-defined]
+    return [
+        f"{letter}:\\"
+        for bit, letter in enumerate(string.ascii_uppercase)
+        if mounted >> bit & 1
+    ]
 
 
 class Session:
@@ -156,7 +172,7 @@ class Session:
             ) from exc
         entries = []
         for child in children:
-            if child.name.startswith("."):
+            if child.name.startswith((".", OFFICE_LOCK_PREFIX)):
                 continue
             try:
                 is_dir = child.is_dir()
@@ -177,6 +193,7 @@ class Session:
             "places": [
                 {"name": "Working folder", "path": str(self.workdir)},
                 {"name": "Home", "path": str(Path.home())},
+                *({"name": root, "path": root} for root in drive_roots()),
             ],
         }
 
@@ -301,6 +318,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/workflows": lambda: {
                 "workflows": workflows_json(),
                 "workdir": str(self.session.workdir),
+                "shell": "powershell" if os.name == "nt" else "sh",
                 "mapping": mapping_json(),
                 "next": {
                     id: [asdict(step) for step in steps] for id, steps in NEXT.items()

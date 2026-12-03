@@ -12,6 +12,7 @@ import shutil
 import socket
 import unittest
 import urllib.request
+from unittest import mock
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
@@ -205,6 +206,7 @@ class LookupTests(ServerTestCase):
         (self.root / "sub").mkdir()
         (self.root / "notes.txt").write_text("x", encoding="utf-8")
         (self.root / ".hidden").mkdir()
+        (self.root / "~$book.xlsx").write_text("x", encoding="utf-8")
         status, result = self.call(
             "GET", f"/api/browse?path={quote(str(self.root))}&ext=.csv,.xlsx"
         )
@@ -221,6 +223,22 @@ class LookupTests(ServerTestCase):
             self.call("GET", f"/api/browse?path={quote(str(self.root / 'reqs.csv'))}")[
                 1
             ],
+        )
+
+    def test_browse_offers_each_windows_drive_as_a_place(self) -> None:
+        with mock.patch(
+            "reqtable.gui_server.drive_roots", return_value=["C:\\", "D:\\"]
+        ):
+            places = self.call("GET", "/api/browse")[1]["places"]
+        self.assertEqual(
+            [place["path"] for place in places[2:]],  # type: ignore[index]
+            ["C:\\", "D:\\"],
+        )
+
+    def test_the_page_starts_on_the_shell_of_the_computer(self) -> None:
+        self.assertEqual(
+            self.call("GET", "/api/workflows")[1]["shell"],
+            "powershell" if os.name == "nt" else "sh",
         )
 
     def test_columns_of_a_csv_honour_the_delimiter_and_preview_the_rows(self) -> None:

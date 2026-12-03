@@ -1,11 +1,11 @@
 """Page script for the "Import several tables" task: choose a workbook, say what each table holds, preview and save, then make the report."""
 
 MAPPING_JS = r"""
-const mp = { workbook: "", book: "", sources: [], idColumn: "ID", extra: {}, xlsxExtra: {}, notes: [], loadPath: "", savePath: "mapping.json",
+const mp = { workbook: "", book: "", sources: [], idColumn: "ID", extra: {}, xlsxExtra: {}, notes: [], loadPath: "", loaded: new Set(), loadError: "", savePath: "mapping.json",
   preview: null, saved: "", savedForm: "", exists: false, follow: null, bookError: "" };
 
 const MAPPING_PAGES = {
-  workbook: { build: buildWorkbookPage, draw: drawBookMessage },
+  workbook: { build: buildWorkbookPage, draw: drawBookMessage, leave: loadPending },
   tables: { build: () => h("div", { id: "mp-sources" }), draw: drawSources },
   save: { build: () => h("div", { id: "mp-save-box" }), draw: drawSave },
   report: { build: () => h("div", { id: "mp-follow-box" }), draw: drawFollow },
@@ -30,7 +30,7 @@ function enterMapping() {
 
 function openBook(path) {
   const draft = state.drafts[path] || { form: { id_column: "ID", extra: {}, xlsx_extra: {}, sources: [] }, savePath: "mapping.json", saved: "", savedForm: "" };
-  Object.assign(mp, { workbook: path, book: path, bookError: "", notes: [], sources: [], savePath: draft.savePath, saved: draft.saved, savedForm: draft.savedForm });
+  Object.assign(mp, { workbook: path, book: path, bookError: "", loadError: "", notes: [], sources: [], savePath: draft.savePath, saved: draft.saved, savedForm: draft.savedForm });
   applyForm(draft.form, "");
   loadBook();
 }
@@ -51,7 +51,7 @@ const mpKey = (s) => s.kind + ":" + s.name;
 function buildWorkbookPage() {
   const book = h("input", { type: "text", id: "mp-workbook", spellcheck: "false", placeholder: "Choose a workbook…", oninput: (e) => { mp.workbook = e.target.value; later("mp-book", () => openBook(mp.workbook), 300); } });
   book.value = mp.workbook;
-  const loadInput = h("input", { type: "text", id: "mp-load", spellcheck: "false", placeholder: "Choose a mapping file…", oninput: (e) => { mp.loadPath = e.target.value; } });
+  const loadInput = h("input", { type: "text", id: "mp-load", spellcheck: "false", placeholder: "Choose a mapping file…", oninput: (e) => setLoadPath(e.target.value) });
   loadInput.value = mp.loadPath;
   return h("div", {},
     h("div", { class: "field" }, h("label", { for: "mp-workbook" }, "Excel workbook", h("span", { class: "req" }, "required")),
@@ -60,9 +60,9 @@ function buildWorkbookPage() {
     h("details", { class: "more" }, h("summary", {}, "Edit a mapping you saved earlier"),
       h("div", { class: "field" }, h("label", { for: "mp-load" }, "Mapping file"),
         h("div", { class: "pathrow" }, loadInput,
-          h("button", { type: "button", onclick: () => pickPath({ kind: "open", label: "mapping file", extensions: [".json"], default: "" }, loadInput, (v) => { mp.loadPath = v; }) }, "Browse…"),
+          h("button", { type: "button", onclick: () => pickPath({ kind: "open", label: "mapping file", extensions: [".json"], default: "" }, loadInput, setLoadPath) }, "Browse…"),
           h("button", { type: "button", onclick: loadSaved }, "Load")),
-        h("p", { class: "help" }, "Loads the tables and columns from a mapping.json. Settings this form cannot show are kept untouched."))),
+        h("p", { class: "help" }, "Loads the tables and columns from a mapping.json when you press Next or Load. Settings this form cannot show are kept untouched."))),
     h("div", { id: "mp-bookmsg" }));
 }
 
@@ -71,6 +71,7 @@ function drawBookMessage() {
   const box = $("mp-bookmsg"); if (!box) return;
   fill(box,
     mp.bookError ? h("div", { class: "banner bad", role: "alert" }, h("strong", {}, "Could not read the workbook."), h("span", { class: "cli-error" }, mp.bookError)) : null,
+    mp.loadError ? h("div", { class: "banner bad", role: "alert" }, h("strong", {}, "Could not load the mapping file."), h("span", { class: "cli-error" }, mp.loadError)) : null,
     mp.notes.length ? h("div", { class: "banner warn" }, h("strong", {}, "About the loaded mapping"), h("ul", { class: "plain" }, mp.notes.map((n) => h("li", {}, n)))) : null);
 }
 
@@ -104,14 +105,27 @@ async function loadBook() {
   for (const s of refetch) fetchColumns(s, false);
 }
 
+const loadKey = (path) => JSON.stringify([mp.book, path.trim()]);
+function setLoadPath(path) {
+  mp.loadPath = path;
+  if (mp.loadError) { mp.loadError = ""; drawBookMessage(); }
+}
+
+async function loadPending() {
+  return !mp.loadPath.trim() || mp.loaded.has(loadKey(mp.loadPath)) || loadSaved();
+}
+
 async function loadSaved() {
+  const path = mp.loadPath.trim(), key = loadKey(path);
   let data;
-  try { data = await api("/api/mapping/load?path=" + encodeURIComponent(mp.loadPath)); } catch (e) { data = { error: e.message }; }
-  if (data.error) { mp.bookError = data.error; mp.notes = []; drawBookMessage(); return; }
-  mp.bookError = ""; mp.notes = data.notes;
+  try { data = await api("/api/mapping/load?path=" + encodeURIComponent(path)); } catch (e) { data = { error: e.message }; }
+  if (key !== loadKey(mp.loadPath)) return false;
+  if (data.error) { mp.loadError = data.error; mp.notes = []; drawBookMessage(); return false; }
+  mp.loadError = ""; mp.notes = data.notes; mp.loaded.add(key);
   applyForm(data.form, "not in this workbook");
   drawBookMessage(); drawSources(); schedulePreview();
   for (const s of mp.sources) if (s.role && !s.missing) fetchColumns(s, false);
+  return true;
 }
 
 function applyForm(form, unknownWhere) {
