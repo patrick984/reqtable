@@ -836,6 +836,7 @@ class ColumnViewTests(unittest.TestCase):
         "verification": {
             "visible": ["Compliance", "Requirement"],
             "optional": ["Priority"],
+            "order": ["Compliance", "Priority", "Requirement"],
         }
     }
 
@@ -864,6 +865,8 @@ class ColumnViewTests(unittest.TestCase):
             {"tests": {"visible": ["Name"], "optional": ["Name"]}},
             {"tests": {"shown": []}},
             {"tests": {"visible": "Name"}},
+            {"tests": {"visible": ["Name"], "order": ["Name", "Name"]}},
+            {"tests": {"visible": ["Name"], "order": ["Result"]}},
         ):
             with self.subTest(views=views), self.assertRaises(GuiError):
                 build_mapping(self.form(views))

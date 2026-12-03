@@ -425,7 +425,7 @@ const listViewForType=type=>Object.keys(listViewTypes).find(name=>listViewTypes[
 function configuredViewColumns(config,idColumn){
   if(!config)return null;
   const listed=key=>(config[key]??[]).filter(name=>name!==idColumn);
-  return {order:[idColumn,...listed("visible"),...listed("optional")],
+  return {order:[...new Set([idColumn,...listed("order"),...listed("visible"),...listed("optional")])],
     hidden:new Set(listed("optional")),
     showsId:(config.visible??[]).includes(idColumn)};
 }

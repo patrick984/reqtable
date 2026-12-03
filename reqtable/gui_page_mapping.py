@@ -443,9 +443,16 @@ function headingSummary(src) {
 }
 
 const viewById = (id) => state.mapping.views.find((v) => v.id === id);
-const viewRows = (id) => [...(mp.views[id].visible || []).map((name) => ({ name, show: "visible" })), ...(mp.views[id].optional || []).map((name) => ({ name, show: "optional" }))];
+function viewRows(id) {
+  const { visible = [], optional = [], order = [] } = mp.views[id];
+  return [...new Set([...order, ...visible, ...optional])].map((name) => ({ name, show: visible.includes(name) ? "visible" : "optional" }));
+}
 function setView(id, rows) {
-  mp.views[id] = { visible: rows.filter((r) => r.show === "visible").map((r) => r.name), optional: rows.filter((r) => r.show === "optional").map((r) => r.name) };
+  const names = (show) => rows.filter((r) => r.show === show).map((r) => r.name);
+  const visible = names("visible"), optional = names("optional"), order = rows.map((r) => r.name);
+  // Without an order, hidden columns come last.
+  const natural = order.every((name, i) => name === [...visible, ...optional][i]);
+  mp.views[id] = { visible, optional, ...(natural ? {} : { order }) };
   schedulePreview(); drawSave();
 }
 function startView(id, headers) {
@@ -457,8 +464,6 @@ function moveViewColumn(id, from, to) {
   const rows = viewRows(id);
   if (to < 0 || to >= rows.length) return;
   const [row] = rows.splice(from, 1);
-  const next = rows[to], before = rows[to - 1];
-  if (next && before ? next.show === before.show : next || before) row.show = (next || before).show;
   rows.splice(to, 0, row);
   setView(id, rows);
 }

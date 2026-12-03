@@ -200,6 +200,9 @@ const view=configuredViewColumns({visible:["Compliance","Requirement"],optional:
 assert.deepEqual(view.order,["ID","Compliance","Requirement","Priority"]);
 assert.deepEqual([...view.hidden],["Priority"]);
 assert.equal(view.showsId,false);
+const placed=configuredViewColumns({visible:["A","B"],optional:["P","Q"],order:["P","B"]},"ID");
+assert.deepEqual(placed.order,["ID","P","B","A","Q"]);
+assert.deepEqual([...placed.hidden],["P","Q"]);
 assert.equal(configuredViewColumns({visible:["Name","ID"]},"ID").showsId,true);
 """)
 

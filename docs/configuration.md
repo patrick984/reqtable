@@ -10,7 +10,7 @@ Pass it with `--config reqtable.json`. Explicit command-line options override co
 
 ## Columns in each view
 
-In a report with traceability, `columns.views` chooses the columns of a view and their order. `visible` columns show from the start. `optional` columns start hidden and can be turned on in the **Columns** menu. Columns in neither list are not offered in that view. The ID always comes first.
+In a report with traceability, `columns.views` chooses the columns of a view and their order. `visible` columns show from the start. `optional` columns start hidden and can be turned on in the **Columns** menu. By default, optional columns come after the visible ones. To give them another place, list the columns in `order`; any column it leaves out follows. Columns in neither `visible` nor `optional` are not offered in that view. The ID always comes first.
 
 ```json
 {
@@ -18,7 +18,8 @@ In a report with traceability, `columns.views` chooses the columns of a view and
     "views": {
       "verification": {
         "visible": ["Requirement", "Verification Method", "Verified by", "Compliance"],
-        "optional": ["Priority", "Acceptance Criteria"]
+        "optional": ["Priority", "Acceptance Criteria"],
+        "order": ["Priority", "Requirement"]
       }
     }
   }

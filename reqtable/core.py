@@ -623,19 +623,29 @@ def validate_column_views(views: Any) -> None:
             raise ConfigError(
                 f"{where}: unknown view; use one of {', '.join(COLUMN_VIEWS)}"
             )
-        if not isinstance(view, dict) or set(view) - {"visible", "optional"}:
-            raise ConfigError(f"{where} must hold only 'visible' and 'optional'")
+        if not isinstance(view, dict) or set(view) - {"visible", "optional", "order"}:
+            raise ConfigError(
+                f"{where} must hold only 'visible', 'optional' and 'order'"
+            )
         listed: list[str] = []
-        for key in ("visible", "optional"):
+        for key in ("visible", "optional", "order"):
             value = view.get(key, [])
             if not isinstance(value, list) or not all(
                 isinstance(x, str) and x.strip() for x in value
             ):
                 raise ConfigError(f"{where}.{key} must be an array of column names")
-            listed += value
-        repeated = [x for x, count in Counter(listed).items() if count > 1]
-        if repeated:
-            raise ConfigError(f"{where} lists {repeated[0]!r} more than once")
+            if key != "order":
+                listed += value
+        order = view.get("order", [])
+        for names, place in ((listed, where), (order, f"{where}.order")):
+            repeated = [x for x, count in Counter(names).items() if count > 1]
+            if repeated:
+                raise ConfigError(f"{place} lists {repeated[0]!r} more than once")
+        unlisted = [x for x in order if x not in listed]
+        if unlisted:
+            raise ConfigError(
+                f"{where}.order: {unlisted[0]!r} is not in 'visible' or 'optional'"
+            )
 
 
 def validate_xlsx_records(records: Any) -> None:
