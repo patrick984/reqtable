@@ -255,10 +255,10 @@ function checkTestActivities(records,values,issue){
     const own=levelsOf(record.row["Verification Level"]),reported=new Set();
     for(const [field,rule] of columns){
       const ids=definedValues(rule,record.row[field]);
-      if(!ids.length)issue(record.id,field,"Choose the verification event this test belongs to.");
+      if(!ids.length)issue(record.id,field,"Choose the verification activity this test belongs to.");
       for(const id of own.length?ids:[]){
         const theirs=rule.ids.has(id)?levelsOf(rule.ids.get(id).row["Verification Level"]):[];
-        const message=`${record.id} is at ${quote(own)}, but its event ${id} is at ${quote(theirs)}.`;
+        const message=`${record.id} is at ${quote(own)}, but its activity ${id} is at ${quote(theirs)}.`;
         if(theirs.length&&!theirs.some(level=>own.includes(level))&&!reported.has(message)){
           reported.add(message);
           issue(record.id,"Verification Level",message);
@@ -464,13 +464,10 @@ function parseTraceLocation(hash){
     unallocated:flag("unallocated",false),descendants:flag("descendants",true),record:text("record")};
 }
 const describedViews=new Set(["tests","test-plans","activities"]);
-// The heading of a column where its stored name would mislead. A configured label wins, except that
-// a label for requirement text does not fit the descriptions stored in the same column.
+// These views store descriptions in the Requirement column, so a label for requirement text does not fit.
 function viewColumnLabel(view,name,label){
-  if(name==="Requirement"&&describedViews.has(view))return "Description";
-  return name==="Verification Activity"&&label===name?"Verification Event":label;
+  return name==="Requirement"&&describedViews.has(view)?"Description":label;
 }
-const typeLabel=type=>type==="Verification activity"?"Verification event":type;
 const listViewTypes={sources:["Need","Source"],tests:["Test"],"test-plans":["Test plan"],activities:["Verification activity"],verification:["Requirement"],
   changes:["Change request"],gates:[]};
 const listViewForType=type=>Object.keys(listViewTypes).find(name=>listViewTypes[name].includes(type));
@@ -573,7 +570,7 @@ const trace=(()=>{
     "test-plans":{types:listViewTypes["test-plans"],get columns(){return new Set(testPlanColumnOrder());},layout:testPlanLayout,order:testPlanColumnOrder,
       summary:count=>`${count} test ${count===1?"plan":"plans"}`},
     activities:{types:listViewTypes.activities,get columns(){return new Set(activityColumnOrder());},layout:activityLayout,order:activityColumnOrder,
-      summary:count=>`${count} ${count===1?"event":"events"}`},
+      summary:count=>`${count} ${count===1?"activity":"activities"}`},
     verification:{types:listViewTypes.verification,systemScope:true,get columns(){return new Set(verificationColumns());},order:verificationColumns,
       layout:verificationLayout,summary:count=>`${count} requirements`,modes:{grid:"Grid",matrix:"Matrix"},
       cells:{"Verification Method":methodCell,"Verified by":verifiedByCell},strip:verificationStrip},
@@ -1043,7 +1040,7 @@ const trace=(()=>{
     const notes=[row.Requirement,row.Definition,row.Reference,type==="Requirement"?origin:"",row.Rationale].filter(Boolean);
     const onMap=mapLanes[type]?`<button type="button" data-trace-map="${escapeHtml(id)}">Show on trace map</button>`:"";
     const group=(heading,cards)=>cards.length?`<h3 class="trace-group">${heading}</h3>${cards.join("")}`:"";
-    detail.innerHTML=reveal+`<div class="trace-summary"><div class="trace-card-row"><h3 tabindex="-1">${escapeHtml(caption(record))}</h3><span class="badge">${escapeHtml(typeLabel(type))}</span></div>`
+    detail.innerHTML=reveal+`<div class="trace-summary"><div class="trace-card-row"><h3 tabindex="-1">${escapeHtml(caption(record))}</h3><span class="badge">${escapeHtml(type)}</span></div>`
       +notes.map(note=>`<p class="trace-note">${escapeHtml(note)}</p>`).join("")+`${onMap}</div>`
       +group("Links from this record",outgoing)+group("Linked from other records",incoming);
   }
@@ -1358,7 +1355,7 @@ const trace=(()=>{
   function editRecord(type,{record=null,parent=null,link=null}={}){
     if(!writable())return;
     recordEdit={type,record,parent,link};
-    $("#trace-editor-title").textContent=record?"Rename system":link?"New test":parent?(type==="System"?"Add subsystem":"Add child requirement"):`Add ${typeLabel(type).toLowerCase()}`;
+    $("#trace-editor-title").textContent=record?"Rename system":link?"New test":parent?(type==="System"?"Add subsystem":"Add child requirement"):`Add ${type.toLowerCase()}`;
     const idInput=$("#trace-record-id");
     const generatedId=type==="Term"||type==="Value";
     $("#trace-record-id-field").hidden=idInput.disabled=generatedId;
@@ -1809,7 +1806,7 @@ TRACE_WORKSPACE = (
     <div role="group" aria-label="Verify">
       <button type="button" data-trace-view="tests" aria-pressed="false">Tests</button>
       <button type="button" data-trace-view="test-plans" aria-pressed="false">Test plans</button>
-      <button type="button" data-trace-view="activities" aria-pressed="false">Events</button>
+      <button type="button" data-trace-view="activities" aria-pressed="false">Activities</button>
       <button type="button" data-trace-view="verification" aria-pressed="false">Verification</button>
       <button type="button" data-trace-view="gates" aria-pressed="false">Gates</button>
       <button type="button" data-trace-view="changes" aria-pressed="false">Change requests</button>
@@ -1842,7 +1839,7 @@ TRACE_WORKSPACE = (
   </span>
   <button id="trace-test-add" type="button" hidden>Add test…</button>
   <button id="trace-test-plan-add" type="button" hidden>Add test plan…</button>
-  <button id="trace-activity-add" type="button" hidden>Add event…</button>
+  <button id="trace-activity-add" type="button" hidden>Add activity…</button>
   <span id="trace-change-actions" hidden>
     <button id="trace-change-add" type="button">Add change request…</button>
   </span>

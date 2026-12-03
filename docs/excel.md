@@ -180,7 +180,7 @@ A workbook can also hold the allowed values for columns such as Priority and Ver
 
 The value rows get IDs such as `VAL-PRIORITY-MUST` and `VAL-VERIFICATION-METHOD-MANUAL-BROWSER-TEST`, requirements link to their tests with `T-1; T-2`, and each test links to its plan. A `Type=Field` source (`"type": "Field"`, `"set": {"Multiple": "Yes"}`, `Column` mapped to `Name`) marks a column as multi-value.
 
-Verification events are imported the same way, with `"type": "Verification activity"`. Map the tests' phase column to `Verification Activity`. `xlsx.records` adds records the workbook does not hold, such as the rule that makes that column name an activity. A record is left out when the workbook defines one with the same Type and Name:
+Verification activities are imported the same way, with `"type": "Verification activity"`. Map the tests' phase column to `Verification Activity`. `xlsx.records` adds records the workbook does not hold, such as the rule that makes that column name an activity. A record is left out when the workbook defines one with the same Type and Name:
 
 ```json
 {

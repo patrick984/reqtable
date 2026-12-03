@@ -174,7 +174,7 @@ ROLES: tuple[Role, ...] = (
             Target("Test plan", "Test plan", hints=("plan",)),
             Target(
                 ACTIVITY_COLUMN,
-                "Verification event (phase)",
+                "Verification activity (phase)",
                 hints=(
                     "activity",
                     "event",
@@ -228,12 +228,14 @@ ROLES: tuple[Role, ...] = (
     ),
     Role(
         "activities",
-        "Verification events",
+        "Verification activities",
         "Phases or events of verification, such as factory acceptance. The description lands in the Requirement column.",
         ACTIVITY_TYPE,
         (
             _id("ID"),
-            Target("Name", "Event name", hints=("title", "activity", "event", "phase")),
+            Target(
+                "Name", "Activity name", hints=("title", "activity", "event", "phase")
+            ),
             Target("Requirement", "Description", hints=("description", "text")),
             LEVEL,
             REFERENCE,
@@ -391,7 +393,7 @@ VIEWS = (
     ),
     ColumnView(
         "activities",
-        "Events",
+        "Activities",
         (ACTIVITY_TYPE,),
         ("Name", "Verification Level", "Reference", "Requirement"),
     ),

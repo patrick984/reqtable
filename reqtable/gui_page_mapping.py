@@ -332,7 +332,7 @@ const targetName = (c) => (c.action === "map" ? c.to : c.header);
 function activityRuleBox() {
   if (!linksActivities()) return null;
   const on = h("input", { type: "checkbox", id: "mp-activity-rule", checked: mp.activityRule, onchange: (e) => { mp.activityRule = e.target.checked; schedulePreview(); } });
-  return h("div", { class: "srcrow" }, h("label", { for: on.id, class: "check toggle" }, on, "Check that each test names one of these verification events"),
+  return h("div", { class: "srcrow" }, h("label", { for: on.id, class: "check toggle" }, on, "Check that each test names one of these verification activities"),
     h("p", { class: "note" }, "Adds a column rule for Verification Activity, unless the workbook has one already."));
 }
 

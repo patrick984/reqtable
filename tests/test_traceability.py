@@ -84,7 +84,7 @@ class TraceCsvTests(TempFiles):
             report,
         )
         self.assertIn(
-            'data-trace-view="activities" aria-pressed="false">Events</button>',
+            'data-trace-view="activities" aria-pressed="false">Activities</button>',
             report,
         )
         self.assertIn(
@@ -261,12 +261,10 @@ assert.deepEqual(choose(true,["Test; Analysis"],"N/A"),["N/A"]);
 assert.deepEqual(choose(true,["T"],"Analysis"),["Test; Analysis"]);
 """)
 
-    def test_headings_that_would_mislead_are_shown_by_another_name(self):
+    def test_descriptions_are_not_headed_requirement(self):
         self.run_js(r"""
 for(const view of ["tests","test-plans","activities"])assert.equal(viewColumnLabel(view,"Requirement","Shall statement"),"Description");
 for(const view of ["requirements","verification","all"])assert.equal(viewColumnLabel(view,"Requirement","Shall statement"),"Shall statement");
-assert.equal(viewColumnLabel("tests","Verification Activity","Verification Activity"),"Verification Event");
-assert.equal(viewColumnLabel("tests","Verification Activity","Phase"),"Phase");
 assert.equal(viewColumnLabel("tests","Result","Result"),"Result");
 """)
 
