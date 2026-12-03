@@ -3,9 +3,11 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 import shutil
 import subprocess
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 
 from reqtable.core import (
@@ -15,7 +17,14 @@ from reqtable.core import (
     read_csv_table,
 )
 from reqtable.html_report import JS, render_report
-from reqtable.traceability import TRACE_COLUMNS, TRACE_MODEL_JS, TRACE_WORKSPACE
+from reqtable.traceability import (
+    TRACE_COLUMNS,
+    TRACE_HTML,
+    TRACE_MODEL_JS,
+    TRACE_SYSTEMS,
+    TRACE_UI_JS,
+    TRACE_WORKSPACE,
+)
 from tests.test_core import TempFiles
 
 UAT_CSV = Path(__file__).resolve().parent.parent / "requirements-uat.csv"
@@ -132,6 +141,42 @@ class TraceCsvTests(TempFiles):
             read_csv_table(str(output), config), config, "glossary.html"
         )
         self.assertEqual(pilot["source"], reopened["source"])
+
+
+class SavedCopyTests(unittest.TestCase):
+    def test_a_saved_copy_keeps_every_control_the_report_looks_up_by_id(self):
+        emptied = set(
+            re.findall(
+                r'clone\.querySelector\("#([\w-]+)"\)\.replaceChildren', TRACE_UI_JS
+            )
+        )
+        for names in re.findall(
+            r"for\(const id of \[([^\]]*)\]\)\{\s*clone\.querySelector\(\"#\"\+id\)\.replaceChildren",
+            TRACE_UI_JS,
+        ):
+            emptied.update(re.findall(r'"([\w-]+)"', names))
+        self.assertIn("trace-gates-list", emptied)
+
+        class Nesting(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.open, self.lost = [], []
+
+            def handle_starttag(self, tag, attrs):
+                found = dict(attrs).get("id")
+                if found and any(outer in emptied for _, outer in self.open):
+                    self.lost.append(found)
+                if tag not in ("input", "br", "hr", "img"):
+                    self.open.append((tag, found))
+
+            def handle_endtag(self, tag):
+                while self.open and self.open.pop()[0] != tag:
+                    pass
+
+        parser = Nesting()
+        for markup in (TRACE_HTML, TRACE_SYSTEMS, TRACE_WORKSPACE):
+            parser.feed(markup)
+        self.assertEqual(parser.lost, [])
 
 
 @unittest.skipUnless(

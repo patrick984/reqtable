@@ -1218,7 +1218,6 @@ const trace=(()=>{
     clone.querySelector(".table-wrap").hidden=false;
     clone.querySelector("#trace-systems").hidden=true;
     clone.querySelector("#trace-gates").hidden=true;
-    clone.querySelector("#trace-gates").replaceChildren();
     clone.querySelector("#trace-matrix").hidden=true;
     clone.querySelector("#trace-map").hidden=true;
     clone.querySelector("#trace-map .map-menu").hidden=true;
@@ -1230,7 +1229,7 @@ const trace=(()=>{
     clone.querySelector("#trace-matrix-table").replaceChildren();
     clone.querySelector("#open-trace").setAttribute("aria-expanded","false");
     clone.querySelector("#trace-selected-links").setAttribute("aria-expanded","false");
-    for(const id of ["trace-tree","trace-record","trace-issues","trace-candidates","trace-status","trace-system",
+    for(const id of ["trace-tree","trace-record","trace-issues","trace-candidates","trace-status","trace-system","trace-gates-list","trace-gates-system",
       "trace-system-name","trace-system-parent","trace-verification-summary","trace-delete-impact","trace-delete-other"]){
       clone.querySelector("#"+id).replaceChildren();
     }
@@ -1488,6 +1487,7 @@ const trace=(()=>{
     // Records keep their identity through edits and undo, so an index current at `since` stays current after
     // a change confined to columns outside indexColumns(since).
     keepIndex:since=>{if(indexVersion===since)indexVersion=dataVersion;},
+    columnView:()=>view==="glossary"?glossaryKind:view,
     columnLayout:()=>listViews[view]?.layout??null,
     columnRank:name=>viewColumns()?.order.indexOf(name)??(view==="glossary"&&glossaryKind==="values"?[...glossaryKinds.values.columns].indexOf(name)
       :listViews[view]?.order?.().indexOf(name)??0),
