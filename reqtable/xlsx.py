@@ -16,7 +16,7 @@ import re
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Iterator, Sequence
 from xml.etree import ElementTree as ET
 
 from .core import DEFAULT_CONFIG, ConfigError, InputError, valid_initials
@@ -834,6 +834,41 @@ def _combine(parts: list[Part], id_column: str | None) -> Block:
     return Block(" + ".join(p.name for p in parts), rows)
 
 
+def _append_constants(
+    block: Block,
+    constants: Sequence[dict[str, str]],
+    id_column: str | None,
+    file: str,
+) -> list[str]:
+    """Add each configured record the workbook does not define itself; one warning for each whose ID is taken."""
+    headers = block.rows[0]
+    warnings: list[str] = []
+
+    def cells(row: list[str]) -> dict[str, str]:
+        return {h: cell.strip() for h, cell in zip(headers, row)}
+
+    for constant in constants:
+        present = [cells(row) for row in block.rows[1:]]
+        if any(
+            row.get("Type") == constant["Type"] and row.get("Name") == constant["Name"]
+            for row in present
+        ):
+            continue
+        rid = constant.get(id_column or "", "")
+        if rid and any(row.get(id_column or "") == rid for row in present):
+            warnings.append(
+                f"{file}: the configured record {rid} was not added, because the workbook uses that ID"
+            )
+            continue
+        for name in constant:
+            if name not in headers:
+                headers.append(name)
+                for row in block.rows[1:]:
+                    row.append("")
+        block.rows.append([constant.get(h, "") for h in headers])
+    return warnings
+
+
 def _merge(
     block: Block, part: Part, id_column: str, list_columns: frozenset[str], file: str
 ) -> list[str]:
@@ -991,6 +1026,7 @@ def import_workbook(
     id_column: str | None,
     traceability: bool,
     comments: bool,
+    constants: Sequence[dict[str, str]] = (),
 ) -> Imported:
     """Read one workbook the lenient way: configured sources or the selected block, IDs repaired, comments mapped."""
     with Workbook.open(path) as wb:
@@ -1015,6 +1051,7 @@ def import_workbook(
         records = [part for part in parts if part.keys is None]
         warnings = _repair_ids(records, id_column, file)
         block = _combine(records, id_column)
+        warnings += _append_constants(block, constants, id_column, file)
         if len(records) < len(parts):
             # findings imports baselines, which imports this module.
             from .findings import TRACE_FIELDS

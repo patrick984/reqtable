@@ -379,6 +379,14 @@ function parseTraceLocation(hash){
 const listViewTypes={sources:["Need","Source"],tests:["Test"],"test-plans":["Test plan"],activities:["Verification activity"],verification:["Requirement"],
   changes:["Change request"],gates:[]};
 const listViewForType=type=>Object.keys(listViewTypes).find(name=>listViewTypes[name].includes(type));
+// The ID always leads. Columns listed as optional start hidden; unlisted columns are not offered.
+function configuredViewColumns(config,idColumn){
+  if(!config)return null;
+  const listed=key=>(config[key]??[]).filter(name=>name!==idColumn);
+  return {order:[idColumn,...listed("visible"),...listed("optional")],
+    hidden:new Set(listed("optional")),
+    showsId:(config.visible??[]).includes(idColumn)};
+}
 const workspaceAddActions={requirements:"trace-view-add",sources:"trace-source-actions",tests:"trace-test-add","test-plans":"trace-test-plan-add",activities:"trace-activity-add",
   changes:"trace-change-actions",glossary:{terms:"trace-term-add",values:"trace-value-add"}};
 const workspaceControlIds=["trace-scope","trace-descendants","trace-glossary-kind","trace-view-mode",
@@ -605,13 +613,18 @@ const trace=(()=>{
     }));
   }
 
+  const viewColumns=()=>configuredViewColumns(data.options.columnViews?.[view==="glossary"?glossaryKind:view],data.meta.idColumn);
   function columnAvailable(name){
+    const configured=viewColumns();
+    if(configured)return configured.order.includes(name);
     if(view==="requirements")return !traceMetadata.has(name);
     if(listViews[view])return listViews[view].columns.has(name);
     if(view==="glossary")return glossaryKinds[glossaryKind].columns.has(name);
     return true;
   }
   function defaultHidden(){
+    const configured=viewColumns();
+    if(configured)return new Set([...configured.hidden,...(view==="glossary"&&!configured.showsId?[data.meta.idColumn]:[])]);
     const shown=new Set([...requirementsDefaults,...constrainedColumns(["Requirement"])]);
     return new Set(data.columns.filter(({name,hidden})=>name===data.meta.idColumn
       ?view==="glossary":hidden||(view==="requirements"&&!shown.has(name))).map(({name})=>name));
@@ -1476,8 +1489,8 @@ const trace=(()=>{
     // a change confined to columns outside indexColumns(since).
     keepIndex:since=>{if(indexVersion===since)indexVersion=dataVersion;},
     columnLayout:()=>listViews[view]?.layout??null,
-    columnRank:name=>view==="glossary"&&glossaryKind==="values"?[...glossaryKinds.values.columns].indexOf(name)
-      :listViews[view]?.order?.().indexOf(name)??0,
+    columnRank:name=>viewColumns()?.order.indexOf(name)??(view==="glossary"&&glossaryKind==="values"?[...glossaryKinds.values.columns].indexOf(name)
+      :listViews[view]?.order?.().indexOf(name)??0),
     linkGlossary:rows=>glossaryPopover.decorate(index.glossary,rows),
     viewKey:()=>[view,glossaryKind,viewMode()].join(":"),
     cellDisplay:(id,column)=>{
@@ -1638,14 +1651,14 @@ TRACE_HTML = """
     <details id="trace-findings"><summary>Trace findings</summary><ul id="trace-issues"></ul></details>
   </div>
 </aside>
-<dialog id="trace-picker" class="help-dialog" aria-labelledby="trace-picker-title">
+<dialog id="trace-picker" class="help-dialog sized" aria-labelledby="trace-picker-title">
   <div class="help-head"><h2 id="trace-picker-title">Choose target</h2><button type="button" id="trace-picker-cancel">Cancel</button></div>
   <div class="help-body"><label for="trace-query">Search by ID, name or text</label>
     <input type="search" id="trace-query" autofocus><ul id="trace-candidates" aria-label="Eligible targets"></ul>
     <button type="button" id="trace-picker-apply" class="primary" hidden>Apply allocations</button>
   </div>
 </dialog>
-<dialog id="trace-editor" class="help-dialog" aria-labelledby="trace-editor-title">
+<dialog id="trace-editor" class="help-dialog sized" aria-labelledby="trace-editor-title">
   <form id="trace-record-form">
     <div class="help-head"><h2 id="trace-editor-title">Add record</h2><button type="button" id="trace-editor-cancel">Cancel</button></div>
     <div class="help-body">
@@ -1664,7 +1677,7 @@ TRACE_HTML = """
     </div>
   </form>
 </dialog>
-<dialog id="trace-delete" class="help-dialog" aria-labelledby="trace-delete-title">
+<dialog id="trace-delete" class="help-dialog sized" aria-labelledby="trace-delete-title">
   <form id="trace-delete-form">
     <div class="help-head"><h2 id="trace-delete-title">Delete system?</h2><button type="button" id="trace-delete-cancel">Cancel</button></div>
     <div class="help-body">
@@ -1756,7 +1769,7 @@ TRACE_CSS = (
 }
 .quality-marker~.trace-marker {right:22px}
 #trace-query {display:block;width:100%}
-#trace-picker {width:min(900px,calc(100vw - 24px));max-height:calc(100vh - 80px)}
+#trace-picker {--dialog-width:min(1000px,calc(100vw - 24px))}
 #trace-candidates button,#trace-candidates label {display:flex;align-items:baseline;gap:12px;width:100%;text-align:start;margin-top:4px}
 .trace-candidate-name {flex:none;max-width:60%;overflow-wrap:anywhere}
 .trace-candidate-detail {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}

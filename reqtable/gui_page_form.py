@@ -42,14 +42,15 @@ function syncAutoTitle() {
 function fieldsPage(w, page) {
   state.rows = {};
   syncAutoTitle();
-  const box = h("div", {});
-  const more = h("details", { class: "more" }, h("summary", {}, "More options"));
+  const box = h("div", { class: "fields" });
+  const moreFields = h("div", { class: "fields" });
+  const more = h("details", { class: "more" }, h("summary", {}, "More options"), moreFields);
   let advanced = 0;
   for (const name of page.fields) {
     const f = w.fields.find((x) => x.name === name);
     const row = buildField(f);
     state.rows[f.name] = row;
-    if (f.advanced) { more.append(row.wrap); advanced++; } else box.append(row.wrap);
+    if (f.advanced) { moreFields.append(row.wrap); advanced++; } else box.append(row.wrap);
   }
   if (advanced) box.append(more);
   return box;
@@ -74,7 +75,7 @@ const isToggle = (f) => f.kind === "flag" && f.choices.length === 2 && f.choices
 
 function buildField(f) {
   const id = "f-" + f.name;
-  const wrap = h("div", { class: "field" });
+  const wrap = h("div", { class: "field" + (["radio", "column"].includes(f.kind) ? " wide" : "") });
   const required = f.required ? h("span", { class: "req" }, "required") : null;
   const label = f.kind === "radio" ? h("div", { class: "lab", id: id + "-label", style: "font-weight:600;margin-bottom:6px" }, f.label, required) : h("label", { for: id }, f.label, required);
   const row = { field: f, wrap, control: null, extra: null, preview: null };

@@ -1,6 +1,6 @@
 """Styles for the GUI page. The palette and form controls come from theme, shared with the reports."""
 
-from .theme import BASE, TOKENS
+from .theme import BASE, DIALOG, TOKENS
 
 GUI_TOKENS = r"""
 :root { --ok: #1a7f37; }
@@ -10,6 +10,7 @@ GUI_TOKENS = r"""
 STYLE = (
     TOKENS
     + BASE
+    + DIALOG
     + GUI_TOKENS
     + r"""
 a { color: var(--accent); }
@@ -21,6 +22,23 @@ header p { margin: 0; color: var(--muted); max-width: 640px; }
 main { max-width: 1100px; margin: 0 auto; padding: 16px 24px 0; }
 main:focus { outline: none; }
 main.wizard { max-width: 928px; }
+.help, .note, .hint { max-width: 80ch; }
+@media (min-width: 1200px) {
+  main { max-width: min(1600px, 100%); }
+  main.wizard { max-width: min(1600px, 100%); }
+  .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; align-items: start; }
+  .fields > .wide, .fields > details { grid-column: 1 / -1; }
+  .runpage:has(#result:not(:empty)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; align-items: start; }
+  .runpage > .note { grid-column: 1 / -1; }
+  .mpgrid { display: grid; grid-template-columns: 240px minmax(0, 1.6fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
+  .mpgrid > .mpside { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; }
+  .savegrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 20px; align-items: start; }
+  .savegrid > .span { grid-column: 1 / -1; }
+}
+.mplist button { display: block; width: 100%; text-align: left; margin: 0 0 4px; }
+.mplist button[aria-current="true"] { border-color: var(--accent); background: var(--selected); }
+.mplist .sub { display: block; color: var(--muted); font-size: 12px; }
+.mplist .bad { color: var(--comment); }
 h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 10px; }
 h2.pagetitle { font-size: 20px; text-transform: none; letter-spacing: 0; color: var(--text); margin: 0 0 4px; }
 h2.pagetitle:focus { outline: none; }
@@ -69,6 +87,14 @@ a.tile.job ol { margin: 0; padding-left: 20px; font-size: 13px; }
 .preview th, .preview td, table.grid th, table.grid td { border: 1px solid var(--line); padding: 3px 8px; text-align: left; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .preview th, table.grid th { background: var(--head); color: var(--headText); font-weight: 600; }
 .preview .count { color: var(--muted); margin: 0 0 4px; } .preview .count strong { color: var(--text); }
+.viewgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 10px; align-items: start; }
+.viewcols { border: 1px solid var(--line); border-radius: 7px; padding: 8px 12px; }
+.viewcols summary { cursor: pointer; font-weight: 600; }
+.viewcols ul { list-style: none; margin: 8px 0; padding: 0; }
+.viewcols li { display: flex; gap: 6px; align-items: center; padding: 3px 0; border-top: 1px solid var(--line); }
+.viewcols li .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.viewcols li select { width: auto; max-width: 45%; }
+.viewcols .grip { cursor: grab; color: var(--muted); }
 .xscroll { overflow-x: auto; }
 .check { display: flex; gap: 8px; align-items: baseline; margin: 2px 0; font-weight: 400; }
 .check input { width: auto; }
@@ -127,13 +153,14 @@ pre.output { user-select: text; max-height: 320px; overflow: auto; }
 .step .head .name { flex: 1; font-weight: 600; min-width: 0; }
 .step pre { margin: 8px 0 0; padding: 8px 10px; background: var(--head); color: var(--headText); border-radius: 5px; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; overflow-x: auto; }
 .empty { color: var(--muted); }
-dialog { border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--text); padding: 0; width: min(640px, 94vw); box-shadow: var(--shadow); }
+dialog { border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--text); padding: 0; box-shadow: var(--shadow); }
 dialog::backdrop { background: rgba(0,0,0,.45); }
-dialog#drawer { margin: 0 0 0 auto; height: 100vh; max-height: 100vh; width: min(460px, 100vw); border-radius: 0; border-width: 0 0 0 1px; }
-.drawer-inner { padding: 16px; height: 100%; overflow: auto; }
+dialog#drawer { margin: 0 0 0 auto; height: 100vh; max-height: 100vh; width: min(460px, 100vw); border-radius: 0; border-width: 0 0 0 1px; resize: horizontal; overflow: hidden; direction: rtl; min-width: min(320px, 100vw); max-width: 100vw; }
+dialog#picker { --dialog-width: min(860px, calc(100vw - 24px)); --dialog-height: min(640px, calc(100vh - 24px)); }
+.drawer-inner { direction: ltr; padding: 16px; height: 100%; overflow: auto; }
 .drawer-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
 .drawer-head h2 { margin: 0; }
-.dlg { padding: 16px; display: flex; flex-direction: column; gap: 10px; max-height: 80vh; }
+.dlg { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .dlg .where { font: 13px ui-monospace, Menlo, Consolas, monospace; word-break: break-all; color: var(--muted); }
 .dlg .places { display: flex; gap: 6px; flex-wrap: wrap; }
 .dlg ul { list-style: none; margin: 0; padding: 0; overflow: auto; border: 1px solid var(--line); border-radius: 6px; min-height: 120px; flex: 1; }

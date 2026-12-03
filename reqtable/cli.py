@@ -277,6 +277,7 @@ def xlsx_source(
         config["id_column"],  # type: ignore[index,arg-type]
         config["traceability"],
         config["comments"]["enabled"],  # type: ignore[index,arg-type]
+        config["xlsx"]["records"],  # type: ignore[index]
     )
     block = imported.block
     text = block_to_csv(block.rows, config["csv"]["delimiter"])  # type: ignore[index]

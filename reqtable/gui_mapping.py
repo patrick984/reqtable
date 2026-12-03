@@ -7,13 +7,15 @@ import json
 from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 from .core import (
     ConfigError,
     ReqtableError,
     atomic_write_text,
+    validate_column_views,
     validate_headings,
+    validate_xlsx_records,
     validate_xlsx_sources,
 )
 from .gui import BadRequest, GuiError, guess_id_column
@@ -24,6 +26,7 @@ FIELD_COLUMN = "Field"
 SEPARATORS = ((",", "Comma"), (";", "Semicolon"), ("newline", "New line"))
 LIST_SEPARATOR = ","
 DEFAULT_CATEGORY = "Category"
+SAMPLE_ROWS = 5
 KEEP, MAP, EXCLUDE = "keep", "map", "exclude"
 FIELD_CHOICES = (
     ("Priority", "Priority"),
@@ -71,6 +74,21 @@ LEVEL = Target(
     True,
     ("level", "stage"),
 )
+
+ACTIVITY_TYPE = "Verification activity"
+ACTIVITY_COLUMN = "Verification Activity"
+
+
+def activity_rule(id_column: str) -> dict[str, str]:
+    """The Field record that makes a test's activity cell hold a Verification activity."""
+    return {
+        id_column: "FIELD-VERIFICATION-ACTIVITY",
+        "Type": "Field",
+        "Name": ACTIVITY_COLUMN,
+        "Values from": ACTIVITY_TYPE,
+        "Definition": "The phase or event of verification a test belongs to.",
+    }
+
 
 ROLES: tuple[Role, ...] = (
     Role(
@@ -148,6 +166,11 @@ ROLES: tuple[Role, ...] = (
                 "Requirement", "Description", hints=("description", "text", "steps")
             ),
             Target("Test plan", "Test plan", hints=("plan",)),
+            Target(
+                ACTIVITY_COLUMN,
+                "Verification activity (phase)",
+                hints=("activity", "phase", "verification phase", "test phase"),
+            ),
             METHOD,
             LEVEL,
             Target("Execution", "How it is run (Manual or Automated)"),
@@ -168,6 +191,34 @@ ROLES: tuple[Role, ...] = (
             REFERENCE,
         ),
         id_prefix="PLAN-",
+    ),
+    Role(
+        "activities",
+        "Verification activities",
+        "Phases or events of verification, such as factory acceptance. The description lands in the Requirement column.",
+        ACTIVITY_TYPE,
+        (
+            _id("ID"),
+            Target("Name", "Activity name", hints=("title", "activity", "phase")),
+            Target("Requirement", "Description", hints=("description", "text")),
+            LEVEL,
+            REFERENCE,
+        ),
+        id_prefix="ACT-",
+    ),
+    Role(
+        "fields",
+        "Column rules",
+        "Rules for columns: whether a cell may hold several values, and which records its values come from.",
+        "Field",
+        (
+            _id("ID"),
+            Target("Name", "Column the rule is for", hints=("column", "field")),
+            Target("Definition", "Meaning", hints=("meaning", "description")),
+            Target("Multiple", "Several values allowed (Yes or No)"),
+            Target("Values from", "Record type the values come from"),
+        ),
+        id_prefix="FIELD-",
     ),
     Role(
         "systems",
@@ -243,6 +294,97 @@ ROLES += (
 ROLES_BY_ID = {role.id: role for role in ROLES}
 
 
+@dataclass(frozen=True)
+class ColumnView:
+    """A report view whose columns the import can choose. `starts_with` is what the choice starts from."""
+
+    id: str
+    label: str
+    types: tuple[str, ...]
+    starts_with: tuple[str, ...]
+
+
+VIEWS = (
+    ColumnView(
+        "requirements",
+        "Requirements",
+        ("Requirement",),
+        (
+            "Category",
+            "Requirement",
+            "Priority",
+            "Acceptance Criteria",
+            "Verification Method",
+            "Verification Level",
+        ),
+    ),
+    ColumnView(
+        "verification",
+        "Verification",
+        ("Requirement",),
+        (
+            "Requirement",
+            "Verification Method",
+            "Verification Level",
+            "Verified by",
+            "Compliance",
+        ),
+    ),
+    ColumnView(
+        "tests",
+        "Tests",
+        ("Test",),
+        (
+            "Name",
+            "Test plan",
+            "Verification Method",
+            "Verification Level",
+            ACTIVITY_COLUMN,
+            "Execution",
+            "Result",
+            "Reference",
+            "Requirement",
+        ),
+    ),
+    ColumnView(
+        "test-plans", "Test plans", ("Test plan",), ("Name", "Reference", "Requirement")
+    ),
+    ColumnView(
+        "activities",
+        "Activities",
+        (ACTIVITY_TYPE,),
+        ("Name", "Verification Level", "Reference", "Requirement"),
+    ),
+    ColumnView(
+        "sources",
+        "Needs and sources",
+        ("Need", "Source"),
+        ("Type", "Name", "Requirement", "Reference"),
+    ),
+    ColumnView(
+        "terms",
+        "Glossary terms",
+        ("Term",),
+        ("Name", "Definition", "Aliases", "Auto Link"),
+    ),
+    ColumnView(
+        "values",
+        "Glossary values",
+        ("Value", "Field"),
+        (
+            "Type",
+            "Field",
+            "Name",
+            "Definition",
+            "Multiple",
+            "Values from",
+            "Aliases",
+            "Reference",
+        ),
+    ),
+)
+
+
 def role_named(role_id: str) -> Role:
     try:
         return ROLES_BY_ID[role_id]
@@ -260,6 +402,7 @@ def mapping_json() -> dict[str, Any]:
         "separators": [{"value": value, "label": label} for value, label in SEPARATORS],
         "fields": [{"value": value, "label": label} for value, label in FIELD_CHOICES],
         "id_column": ID_COLUMN,
+        "views": [asdict(view) for view in VIEWS],
     }
 
 
@@ -533,6 +676,19 @@ def build_source(draft: SourceDraft, id_column: str) -> dict[str, Any]:
     }
 
 
+def links_activities(drafts: Sequence[SourceDraft]) -> bool:
+    """Whether the drafts import both activities and the tests that name them."""
+    roles = {draft.role.id for draft in drafts if draft.role}
+    return "activities" in roles and any(
+        draft.role
+        and draft.role.id == "tests"
+        and any(
+            c.action != EXCLUDE and c.output == ACTIVITY_COLUMN for c in draft.columns
+        )
+        for draft in drafts
+    )
+
+
 def build_mapping(form: Mapping[str, Any]) -> dict[str, Any]:
     """The JSON configuration a form describes, validated the way the importer validates it."""
     if not isinstance(form, Mapping) or not isinstance(form.get("sources"), list):
@@ -549,6 +705,13 @@ def build_mapping(form: Mapping[str, Any]) -> dict[str, Any]:
             "Choose at least one table or sheet to import, and say what it holds."
         )
     sources = [build_source(draft, id_column) for draft in chosen]
+    views = form.get("views") or {}
+    columns = extra.get("columns", {})
+    if not isinstance(columns, Mapping):
+        raise BadRequest("columns must be an object")
+    records = list(xlsx_extra.get("records", []))
+    if form.get("activity_rule") and links_activities(drafts):
+        records.append(activity_rule(id_column))
     mapping = {
         "id_column": id_column,
         "traceability": True,
@@ -557,13 +720,17 @@ def build_mapping(form: Mapping[str, Any]) -> dict[str, Any]:
             for k, v in extra.items()
             if k not in ("id_column", "traceability", "xlsx")
         },
+        **({"columns": {**columns, "views": views}} if views else {}),
         "xlsx": {
             **{k: v for k, v in xlsx_extra.items() if k != "sources"},
             "sources": sources,
+            **({"records": records} if records else {}),
         },
     }
     try:
+        validate_column_views(views)
         validate_xlsx_sources(sources)
+        validate_xlsx_records(records)
     except ConfigError as exc:
         raise GuiError(str(exc)) from exc
     return mapping
@@ -587,7 +754,26 @@ def form_from_mapping(mapping: object) -> tuple[dict[str, Any], list[str]]:
         for k, v in mapping.items()
         if k not in ("id_column", "traceability", "xlsx")
     }
+    id_column = mapping.get("id_column") or ID_COLUMN
     xlsx_extra = {k: v for k, v in xlsx.items() if k != "sources"}  # type: ignore[union-attr]
+    views: Any = {}
+    columns = extra.get("columns")
+    if isinstance(columns, Mapping) and "views" in columns:
+        try:
+            validate_column_views(columns["views"])
+        except ConfigError as exc:
+            raise GuiError(str(exc)) from exc
+        views = columns["views"]
+        extra["columns"] = {k: v for k, v in columns.items() if k != "views"}
+        if not extra["columns"]:
+            del extra["columns"]
+    records = xlsx_extra.get("records")
+    has_rule = isinstance(records, list) and activity_rule(id_column) in records
+    if has_rule:
+        others = [r for r in records if r != activity_rule(id_column)]  # type: ignore[union-attr]
+        xlsx_extra = {k: v for k, v in xlsx_extra.items() if k != "records"}
+        if others:
+            xlsx_extra["records"] = others
     for key in extra:
         notes.append(f"Kept as it is, not editable here: {key}")
     for key in xlsx_extra:
@@ -596,7 +782,6 @@ def form_from_mapping(mapping: object) -> tuple[dict[str, Any], list[str]]:
         notes.append(
             "The file turns traceability off. Sources with a record type need it, so it is switched on."
         )
-    id_column = mapping.get("id_column") or ID_COLUMN
     form_sources = [
         _source_form(source, index, notes, id_column)
         for index, source in enumerate(sources)
@@ -604,6 +789,9 @@ def form_from_mapping(mapping: object) -> tuple[dict[str, Any], list[str]]:
     return {
         "id_column": mapping.get("id_column") or ID_COLUMN,
         "sources": form_sources,
+        "views": views,
+        "activity_rule": has_rule
+        or not {"activities", "tests"} <= {s.get("role") for s in form_sources},
         "extra": extra,
         "xlsx_extra": xlsx_extra,
     }, notes
@@ -738,13 +926,28 @@ def preview_mapping(workbook: Path, mapping: Mapping[str, Any]) -> dict[str, Any
     sources = mapping["xlsx"]["sources"]
     try:
         imported = import_workbook(
-            workbook, XlsxSelection(), sources, mapping["id_column"], True, False
+            workbook,
+            XlsxSelection(),
+            sources,
+            mapping["id_column"],
+            True,
+            False,
+            mapping["xlsx"].get("records", []),
         )
     except (ReqtableError, OSError) as exc:
         return {"error": str(exc)}
     counts = []
+    headers, *records = imported.block.rows
+    start = 0
     for source, stats in zip(sources, imported.sources):
         entry: dict[str, Any] = {"name": stats.name, "rows": stats.rows}
+        if stats.rows is not None:
+            end = start + stats.rows
+            entry["sample"] = [
+                dict(zip(headers, row))
+                for row in records[start : min(end, start + SAMPLE_ROWS)]
+            ]
+            start = end
         if "headings" in source:
             entry["headings"] = _heading_summary(source["headings"], stats)
         counts.append(entry)
@@ -758,6 +961,7 @@ def preview_mapping(workbook: Path, mapping: Mapping[str, Any]) -> dict[str, Any
         "sources": counts,
         "types": dict(types),
         "total": len(rows) - 1,
+        "headers": rows[0],
         "warnings": list(imported.warnings),
     }
 

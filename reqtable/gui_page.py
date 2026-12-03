@@ -12,6 +12,7 @@ from .gui_page_mapping import MAPPING_JS
 from .gui_page_run import RUN_JS
 from .gui_page_style import STYLE
 from .gui_page_wizard import WIZARD_JS
+from .theme import DIALOG_JS
 
 PAGE = r"""<!doctype html>
 <html lang="en">
@@ -32,7 +33,7 @@ PAGE = r"""<!doctype html>
 </header>
 <main id="main" tabindex="-1"></main>
 </div>
-<dialog id="picker" aria-label="Choose a file or folder"></dialog>
+<dialog id="picker" class="sized" aria-label="Choose a file or folder"></dialog>
 <dialog id="drawer" aria-labelledby="drawer-title">
   <div class="drawer-inner">
     <div class="drawer-head"><h2 id="drawer-title">Your workflow</h2><button type="button" id="drawer-close">Close</button></div>
@@ -42,6 +43,7 @@ PAGE = r"""<!doctype html>
 <div class="sr" role="status" aria-live="polite" id="live"></div>
 <script>
 __SCRIPT__
+__DIALOGS__
 start();
 </script>
 </body>
@@ -52,6 +54,8 @@ SCRIPT = "".join((CORE_JS, FORM_JS, GATES_JS, RUN_JS, DRAWER_JS, MAPPING_JS, WIZ
 
 
 def render_page(token: str) -> str:
-    return PAGE.replace("__STYLE__", STYLE).replace(
-        "__SCRIPT__", SCRIPT.replace("__TOKEN__", json.dumps(token))
+    return (
+        PAGE.replace("__STYLE__", STYLE)
+        .replace("__DIALOGS__", DIALOG_JS)
+        .replace("__SCRIPT__", SCRIPT.replace("__TOKEN__", json.dumps(token)))
     )

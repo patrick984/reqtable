@@ -148,6 +148,28 @@ class TraceModelTests(unittest.TestCase):
             check=True,
         )
 
+    def test_configured_view_columns_lead_with_the_id_and_hide_the_optional(self):
+        self.run_js(r"""
+assert.equal(configuredViewColumns(undefined,"ID"),null);
+const view=configuredViewColumns({visible:["Compliance","Requirement"],optional:["Priority"]},"ID");
+assert.deepEqual(view.order,["ID","Compliance","Requirement","Priority"]);
+assert.deepEqual([...view.hidden],["Priority"]);
+assert.equal(view.showsId,false);
+assert.equal(configuredViewColumns({visible:["Name","ID"]},"ID").showsId,true);
+""")
+
+    def test_a_view_column_the_table_lacks_is_reported(self):
+        config = load_config(None, {"id_column": "ID", "traceability": True})
+        config["columns"]["views"] = {
+            "verification": {"visible": ["Requirement", "Phase"]}
+        }
+        data = build_report_data(read_csv_table(str(UAT_CSV), config), config, "r.html")
+        self.assertIn(
+            "column(s) of the verification view not found: Phase",
+            data["meta"]["warnings"],
+        )
+        self.assertEqual(data["options"]["columnViews"], config["columns"]["views"])
+
     def test_trace_index_reads_only_its_declared_columns(self):
         config = load_config(None, {"id_column": "ID", "traceability": True})
         table = read_csv_table(str(UAT_CSV), config)
