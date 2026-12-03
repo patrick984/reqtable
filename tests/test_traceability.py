@@ -245,6 +245,30 @@ assert.equal(traceIndexColumns(index.values,"ID",true),null);
 """
         )
 
+    def test_choosing_a_value_sets_it_or_toggles_it_on_every_row(self):
+        self.run_js(r"""
+const named=names=>new Map(names.map(name=>[name,{row:{Name:name}}]));
+const rule=(multiple,...names)=>({multiple,source:null,values:named(names),aliases:new Map([["T",{row:{Name:"Test"}}]])});
+const isWord=text=>text==="N/A";
+const choose=(multiple,cells,name)=>valueChoiceChanges(rule(multiple,"Test","Analysis","N/A"),cells.map(M=>({M})),"M",name,isWord).map(({value})=>value);
+assert.deepEqual(choose(false,["","Analysis","Test"],"Test"),["Test","Test"]);
+assert.deepEqual(choose(false,["Test"],"Test"),[]);
+assert.deepEqual(choose(true,["Test","Analysis"],"Analysis"),["Test; Analysis"]);
+assert.deepEqual(choose(true,["Test; Analysis","Analysis"],"Analysis"),["Test",""]);
+assert.deepEqual(choose(true,["N/A"],"Test"),["Test"]);
+assert.deepEqual(choose(true,["Test; Analysis"],"N/A"),["N/A"]);
+assert.deepEqual(choose(true,["T"],"Analysis"),["Test; Analysis"]);
+""")
+
+    def test_a_chosen_link_replaces_not_applicable(self):
+        self.run_js(r"""
+const records=new Map([["T1",{}],["NA",{}]]),isWord=text=>["N/A","NA"].includes(text);
+assert.deepEqual(chosenLinks(["N/A","T1"],records,isWord),["T1"]);
+assert.deepEqual(chosenLinks(["NA","T1","GONE"],records,isWord),["NA","T1","GONE"]);
+assert.deepEqual(chosenLinks(["N/A"],records,isWord),["N/A"]);
+assert.deepEqual(chosenLinks([],records,isWord),[]);
+""")
+
     def test_glossary_matching_and_validation(self):
         self.run_js(r"""
 const term=(ID,Name,Aliases="",extra={})=>({ID,Type:"Term",Name,Aliases,Definition:"Definition",...extra});

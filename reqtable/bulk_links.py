@@ -46,7 +46,9 @@ function openBulkLinks(){
   bulk={records,chosen:new Set()};
   $("#bulk-links-title").textContent=`Set links of ${records.length} ${records.length===1?"record":"records"}`;
   $("#bulk-links-field").replaceChildren(...fields.map(field=>new Option(`${traceLinkLabels[field][0]} (${field})`,field)));
-  if(fields.includes("Allocated to"))$("#bulk-links-field").value="Allocated to";
+  const column=visibleColumns()[state.focus.column]?.name;
+  if(fields.includes(column))$("#bulk-links-field").value=column;
+  else if(fields.includes("Allocated to"))$("#bulk-links-field").value="Allocated to";
   $("#bulk-links-query").value="";
   paintBulkField();
   bulkDialog.showModal();

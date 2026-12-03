@@ -84,6 +84,22 @@ function verificationState(values,column,cell){
   const rule=values.get(column),text=String(cell??"").trim();
   return rule?definedValues(rule,text)[0]??"":text;
 }
+// Choosing a value sets it on every row, or takes it off when the column holds several and every row has it.
+function valueChoiceChanges(rule,rows,field,name,isWord){
+  const all=rows.every(row=>definedValues(rule,row[field]).includes(name));
+  if(!rule.multiple&&all)return [];
+  return rows.flatMap(row=>{
+    const current=definedValues(rule,row[field]),rest=current.filter(value=>value!==name&&!isWord(value));
+    if(rule.multiple&&!all&&current.includes(name))return [];
+    const value=!rule.multiple?name:all?rest.join("; "):(isWord(name)?[name]:[...rest,name]).join("; ");
+    return value===String(row[field]??"")?[]:[{row,value}];
+  });
+}
+// A chosen target replaces N/A, and N/A words that are not records are not links.
+function chosenLinks(ids,records,isWord){
+  const links=ids.filter(id=>records.has(id)||!isWord(id));
+  return links.length?links:ids;
+}
 function verificationMethodMarks(rule,cell){
   const present=new Set(definedValues(rule,cell));
   return [...rule.values.keys()].map(name=>({name,letter:name.trim().charAt(0).toUpperCase(),filled:present.has(name)}));
@@ -884,16 +900,32 @@ const trace=(()=>{
     $("#trace-system-edit").hidden=!developMode();
   }
   function renderIssues(){
-    $("#trace-findings").querySelector("summary").textContent=`Trace findings (${index.issues.length})`;
-    $("#trace-issues").innerHTML=index.issues.length?index.issues.map(({id,field,message})=>
-      `<li data-finding-id="${escapeHtml(id??"")}" data-finding-field="${escapeHtml(field)}">${id?(index.records.has(id)?link(id,id):escapeHtml(id))+" · ":""}<strong>${escapeHtml(field)}</strong><br>${escapeHtml(message)}</li>`
-    ).join(""):"<li>No trace findings.</li>";
+    const own=index.issues.filter(({id})=>id!=null&&id===selected),others=index.issues.filter(({id})=>id==null||id!==selected);
+    const item=({id,field,message},named)=>`<li data-finding-id="${escapeHtml(id??"")}" data-finding-field="${escapeHtml(field)}">`
+      +`<div class="trace-card-row trace-finding-head">${named&&id?(index.records.has(id)?link(id,id):escapeHtml(id)):""}<strong>${escapeHtml(field)}</strong></div>${escapeHtml(message)}</li>`;
+    const card=(heading,issues,named,none)=>`<section class="trace-card"><h4><span>${heading}</span><span class="trace-count">${issues.length}</span></h4>`
+      +(issues.length?`<ul>${issues.map(issue=>item(issue,named)).join("")}</ul>`:`<p class="meta">${none}</p>`)+"</section>";
+    const total=index.issues.length;
+    $("#trace-tab-findings").textContent=`Findings (${total})`;
+    $("#trace-tab-findings").setAttribute("aria-label",`Trace findings, ${own.length} for this record, ${total} in all`);
+    $("#trace-tab-findings").classList.toggle("has-findings",own.length>0);
+    $("#trace-issues").innerHTML=(index.records.has(selected)?card(escapeHtml(selected),own,false,"No findings for this record."):"")
+      +card(index.records.has(selected)?"Other records":"All records",others,true,"No findings.");
+  }
+  function showTab(name){
+    for(const tab of panel.querySelectorAll("[role=tab]")){
+      const on=tab.dataset.traceTab===name;
+      tab.setAttribute("aria-selected",String(on));
+      tab.tabIndex=on?0:-1;
+      $("#"+tab.getAttribute("aria-controls")).hidden=!on;
+    }
   }
   function showFindings(id,column){
     openPanel(id);
-    $("#trace-findings").open=true;
+    showTab("findings");
+    $("#trace-tab-findings").focus({preventScroll:true});
     let first=null;
-    for(const item of $("#trace-issues").children){
+    for(const item of $("#trace-issues").querySelectorAll("li")){
       const match=item.dataset.findingId===id&&item.dataset.findingField===column;
       item.classList.toggle("trace-finding-active",match);
       first??=match?item:null;
@@ -914,7 +946,7 @@ const trace=(()=>{
         wrapper.append(findingMarker("trace-marker","⚑",label,marker=>findingPopover.open(marker,{
           heading:`${id} · ${columnLabel(column)}`,
           findings:issues.map(issue=>({detail:issue.message})),
-          actions:[{label:"Show in Links",run:()=>showFindings(id,column)}]
+          actions:[{label:"Show all findings",run:()=>showFindings(id,column)}]
         })));
       }
     }
@@ -932,7 +964,9 @@ const trace=(()=>{
     const {id,row,type}=record;
     const incomingLabels={"Part of":"Subsystems","Allocated to":"Allocated requirements","Owner":"Owned requirements",
       "Derived from":"Child requirements","Source refs":"Referenced by","Verified by":"Verifies","Test plan":"Tests","Affects":"Change requests"};
-    const sections=[];
+    const outgoing=[],incoming=[];
+    const card=(heading,items,action)=>`<section class="trace-card"><h4><span>${heading}${items.length>1?` <span class="trace-count">${items.length}</span>`:""}</span>${action}</h4>`
+      +(items.length?`<ul>${items.map(item=>`<li>${item}</li>`).join("")}</ul>`:'<p class="meta">None</p>')+"</section>";
     for(const [field,rule] of Object.entries(traceFields)){
       const ids=[...new Set(traceIds(row[field]))];
       if(!rule.from.includes(type)&&!ids.length)continue;
@@ -942,25 +976,27 @@ const trace=(()=>{
         const remove=writable()? ` <button type="button" class="trace-remove" data-trace-remove="${escapeHtml(field)}"
           data-trace-target="${escapeHtml(targetId)}" aria-label="Remove ${escapeHtml(heading)} link to ${escapeHtml(targetId)}">×</button>`:"";
         const gone=removedSince(targetId);
-        return `<li>${target?link(targetId,caption(target)):escapeHtml(targetId)+(gone?` (removed since ${escapeHtml(gone)})`:" (missing)")}${remove}</li>`;
+        const absent=gone?` (removed since ${escapeHtml(gone)})`:index.checks.isWord(targetId)?"":" (missing)";
+        return `<div class="trace-card-row">${target?link(targetId,caption(target)):`<span>${escapeHtml(targetId)}${absent}</span>`}${remove}</div>`;
       });
       const edit=writable()&&rule.from.includes(type)?` <button type="button" data-trace-pick="${escapeHtml(field)}">${action}</button>`:"";
-      sections.push(`<section><h4>${heading}</h4>${targets.length?`<ul>${targets.join("")}</ul>`:'<p class="meta">None</p>'}${edit}</section>`);
+      outgoing.push(card(heading,targets,edit));
     }
     for(const [field,heading] of Object.entries(incomingLabels)){
       const links=record.incoming.filter(edge=>edge.field===field);
       const addChild=field==="Derived from"&&type==="Requirement"&&writable()
         ?'<button type="button" id="trace-add-child">Add child requirement…</button>':"";
       if(links.length||addChild||(field==="Derived from"&&type==="Requirement")){
-        const list=links.length?`<ul>${links.map(({record:source})=>`<li>${link(source.id,caption(source))}</li>`).join("")}</ul>`:'<p class="meta">None</p>';
-        sections.push(`<section><h4>${heading}</h4>${list}${addChild}</section>`);
+        incoming.push(card(heading,links.map(({record:source})=>link(source.id,caption(source))),addChild));
       }
     }
     const origin=row.Origin?.trim()||(traceIds(row["Source refs"]).length||traceIds(row["Derived from"]).length?"":"No origin recorded");
     const notes=[row.Requirement,row.Definition,row.Reference,type==="Requirement"?origin:"",row.Rationale].filter(Boolean);
     const onMap=mapLanes[type]?`<button type="button" data-trace-map="${escapeHtml(id)}">Show on trace map</button>`:"";
-    detail.innerHTML=reveal+`<h3 tabindex="-1">${escapeHtml(caption(record))}</h3><p class="meta">${escapeHtml(type)}</p>${onMap}`
-      +notes.map(note=>`<p class="trace-note">${escapeHtml(note)}</p>`).join("")+sections.join("");
+    const group=(heading,cards)=>cards.length?`<h3 class="trace-group">${heading}</h3>${cards.join("")}`:"";
+    detail.innerHTML=reveal+`<div class="trace-summary"><div class="trace-card-row"><h3 tabindex="-1">${escapeHtml(caption(record))}</h3><span class="badge">${escapeHtml(type)}</span></div>`
+      +notes.map(note=>`<p class="trace-note">${escapeHtml(note)}</p>`).join("")+`${onMap}</div>`
+      +group("Links from this record",outgoing)+group("Linked from other records",incoming);
   }
   function syncSelection(id,force=false){
     if(view==="systems")id=selectedSystem;
@@ -973,6 +1009,7 @@ const trace=(()=>{
     selectedLinks.setAttribute("aria-label",selectedLinks.disabled?"Links and trace findings":`Links and trace findings for ${id}`);
     pending=null;
     renderDetail();
+    if(!panel.hidden)renderIssues();
   }
   function viewForType(type){return view==="map"&&mapLanes[type]?"map":homeView(type);}
   function homeView(type){
@@ -989,7 +1026,7 @@ const trace=(()=>{
     panel.hidden=false;
     $("#open-trace").setAttribute("aria-expanded","true");
     selectedLinks.setAttribute("aria-expanded","true");
-    renderIssues();
+    showTab("links");
     syncSelection(id,true);
     renderLayout();
     (detail.querySelector("h3")??$("#trace-title")).focus({preventScroll:true});
@@ -1125,7 +1162,10 @@ const trace=(()=>{
     });
     restoreGridSelection(current,column);
   }
-  function updateLink(record,field,value){
+  function restoreCell(id,column){
+    if(!focusRequirement(id,column))restoreSelectedCell();
+  }
+  function updateLink(record,field,value,column=null){
     if(!writable()||!record||record.row[field]===value)return;
     remember();
     record.row[field]=value;
@@ -1133,8 +1173,47 @@ const trace=(()=>{
     render();
     if(view==="systems")focusRecord(record.id);
     else syncSelection(record.id,true);
+    if(column!==null){restoreCell(record.id,column);return;}
     if(!panel.hidden)focusControl(detail,"data-trace-pick",field);
     else if(view==="systems")focusControl(tree,"data-trace-system",record.id);
+  }
+  const menuLimit=8;
+  function linkActions(record,field){
+    const ids=[...new Set(traceIds(record.row[field]))].filter(id=>index.records.has(id)||!index.checks.isWord(id));
+    const few=ids.length<=3?ids:[],name=id=>index.records.has(id)?caption(index.records.get(id)):id;
+    const action=field==="Source refs"&&record.type==="Term"?"Link source…":traceLinkLabels[field][1];
+    return [{label:action,run:()=>editLink(field,record.id,field)},
+      ...few.filter(id=>index.records.has(id)).map(id=>({label:`Go to ${name(id)}`,run:()=>navigate(id)})),
+      ...few.map(id=>({label:`Unlink ${name(id)}`,
+        run:()=>updateLink(record,field,traceIds(record.row[field]).filter(other=>other!==id).join("; "),field)}))];
+  }
+  function valueActions(records,field,rule){
+    const applies=verificationStates[field]?.appliesTo;
+    if(rule.source||rule.values.size>menuLimit||records.some(({type})=>type==="Value"||type==="Field"||(applies&&type!==applies)))return [];
+    const rows=records.map(({row})=>row),column=columnLabel(field);
+    return [...rule.values.keys()].map(name=>{
+      const on=rows.every(row=>definedValues(rule,row[field]).includes(name));
+      return {label:`${column}: ${name}`,checked:on,run:()=>{
+        const changes=valueChoiceChanges(rule,rows,field,name,index.checks.isWord);
+        if(!writable()||!changes.length)return;
+        remember();
+        for(const {row,value} of changes)row[field]=value;
+        updateDirty();
+        render();
+        restoreCell(records[0].id,field);
+      }};
+    });
+  }
+  function contextActions(id,column,ids){
+    const record=index.records.get(id);
+    if(!writable()||!record)return [];
+    const records=ids.map(other=>index.records.get(other)).filter(Boolean),rule=index.values.get(column);
+    if(rule)return valueActions(records,column,rule);
+    if(records.length>1)return [];
+    if(traceFields[column]?.from.includes(record.type))return linkActions(record,column);
+    if(column!==data.meta.idColumn)return [];
+    return [...record.type==="Requirement"?[{label:"Add child requirement…",run:()=>editRecord("Requirement",{parent:id})}]:[],
+      ...mapLanes[record.type]?[{label:"Show on trace map",run:()=>{if(canNavigate())step(()=>{switchView("map");focusRecord(id);},id);}}]:[]];
   }
   function showCandidates(){
     const {id,field,checked}=linkEdit,record=index.records.get(id);
@@ -1159,20 +1238,21 @@ const trace=(()=>{
     if(checked){
       for(const id of checked){
         const target=index.records.get(id);
-        if(!target&&matches(id))names.set(id,`${id} (missing)`);
+        if(!target&&!names.has(id)&&matches(id))names.set(id,index.checks.isWord(id)?id:`${id} (missing)`);
       }
     }
-    $("#trace-candidates").innerHTML=names.size?[...names].map(([id,name])=>checked
+    const linked=linkEdit.linked,order=[...names].sort(([a],[b])=>linked.has(b)-linked.has(a));
+    $("#trace-candidates").innerHTML=names.size?order.map(([id,name])=>checked
       ?`<li><label><input type="checkbox" data-trace-target="${escapeHtml(id)}" ${checked.has(id)?"checked":""}> ${body(id,name)}</label></li>`
       :`<li><button type="button" data-trace-target="${escapeHtml(id)}">${body(id,name)}</button></li>`
     ).join(""):"<li>No eligible targets match.</li>";
   }
-  function editLink(field,id=selected){
+  function editLink(field,id=selected,column=null){
     if(!writable()||!index.records.has(id))return;
-    const checked=field==="Allocated to"?new Set(traceIds(index.records.get(id).row[field])):null;
-    linkEdit={id,field,checked};
+    const linked=new Set(traceIds(index.records.get(id).row[field])),checked=traceFields[field].single?null:new Set(linked);
+    linkEdit={id,field,checked,linked,column};
     $("#trace-picker-title").textContent=field==="Source refs"&&index.records.get(id).type==="Term"
-      ?"Link source":traceLinkLabels[field][1].replace("…","");
+      ?`Sources of ${id}`:`${traceLinkLabels[field][0]}: ${id}`;
     $("#trace-query").value="";
     $("#trace-picker-apply").hidden=!checked;
     showCandidates();
@@ -1256,6 +1336,11 @@ const trace=(()=>{
       clone.querySelector("#"+id).replaceChildren();
     }
     clone.querySelector("#trace-panel").hidden=true;
+    clone.querySelector("#trace-links").hidden=false;
+    clone.querySelector("#trace-findings").hidden=true;
+    for(const name of ["links","findings"])clone.querySelector("#trace-tab-"+name).setAttribute("aria-selected",String(name==="links"));
+    clone.querySelector("#trace-tab-findings").textContent="Findings";
+    clone.querySelector("#trace-tab-findings").classList.remove("has-findings");
     clone.querySelector("#trace-back").hidden=true;
     clone.querySelector(".table-wrap").hidden=false;
     clone.querySelector("#trace-systems").hidden=true;
@@ -1277,7 +1362,7 @@ const trace=(()=>{
     }
     clone.querySelector("#trace-delete-title").textContent="Delete system?";
     clone.querySelectorAll("#trace-delete-form select").forEach(select=>select.replaceChildren());
-    for(const id of ["trace-editor","trace-picker","trace-delete","trace-findings"]){
+    for(const id of ["trace-editor","trace-picker","trace-delete"]){
       clone.querySelector("#"+id).removeAttribute("open");
     }
   }
@@ -1402,6 +1487,18 @@ const trace=(()=>{
       },id);
     }
   });
+  panel.querySelector("[role=tablist]").addEventListener("click",event=>{
+    const tab=event.target.closest("[role=tab]");
+    if(tab)showTab(tab.dataset.traceTab);
+  });
+  panel.querySelector("[role=tablist]").addEventListener("keydown",event=>{
+    if(event.key!=="ArrowLeft"&&event.key!=="ArrowRight")return;
+    event.preventDefault();
+    event.stopPropagation();
+    const other=panel.querySelector('[role=tab][aria-selected="false"]');
+    showTab(other.dataset.traceTab);
+    other.focus();
+  });
   $("#trace-query").addEventListener("input",showCandidates);
   picker.addEventListener("keydown",event=>{
     if(event.key!=="ArrowDown"&&event.key!=="ArrowUp")return;
@@ -1415,9 +1512,9 @@ const trace=(()=>{
   });
   $("#trace-picker-cancel").addEventListener("click",()=>picker.close());
   $("#trace-picker-apply").addEventListener("click",()=>{
-    const {id,field,checked}=linkEdit;
+    const {id,field,checked,column}=linkEdit;
     picker.close();
-    updateLink(index.records.get(id),field,[...checked].join("; "));
+    updateLink(index.records.get(id),field,chosenLinks([...checked],index.records,index.checks.isWord).join("; "),column);
   });
   $("#trace-candidates").addEventListener("change",event=>{
     const input=event.target.closest("input[data-trace-target]");
@@ -1428,12 +1525,11 @@ const trace=(()=>{
   $("#trace-candidates").addEventListener("click",event=>{
     const targetId=event.target.closest("button[data-trace-target]")?.dataset.traceTarget;
     if(!targetId||!linkEdit)return;
-    const {id,field}=linkEdit,record=index.records.get(id),target=index.records.get(targetId);
+    const {id,field,column}=linkEdit,record=index.records.get(id),target=index.records.get(targetId);
     const removed=field==="Affects"&&!target&&removedSince(targetId)!==null&&!traceIds(record?.row.Affects).includes(targetId);
     if(!writable()||!record||!(removed||(target&&traceCanLink(record,field,target))))return;
     picker.close();
-    const value=traceFields[field].single?targetId:[...traceIds(record.row[field]),targetId].join("; ");
-    updateLink(record,field,value);
+    updateLink(record,field,targetId,column);
   });
   $("#trace-editor-cancel").addEventListener("click",()=>editor.close());
   $("#trace-record-form").addEventListener("submit",event=>{
@@ -1529,6 +1625,7 @@ const trace=(()=>{
     // Records keep their identity through edits and undo, so an index current at `since` stays current after
     // a change confined to columns outside indexColumns(since).
     keepIndex:since=>{if(indexVersion===since)indexVersion=dataVersion;},
+    contextActions,
     records:()=>index.records,
     checks:()=>index.checks,
     caption,
@@ -1690,17 +1787,22 @@ TRACE_SYSTEMS = (
 TRACE_HTML = """
 <aside id="trace-panel" class="review-panel" hidden aria-labelledby="trace-title">
   <div class="review-head"><h2 id="trace-title" tabindex="-1">Links</h2><button id="close-trace">Close</button></div>
-  <div class="review-body">
+  <div class="trace-tabs" role="tablist" aria-label="Links panel">
+    <button type="button" role="tab" id="trace-tab-links" data-trace-tab="links" aria-controls="trace-links" aria-selected="true">Links</button>
+    <button type="button" role="tab" id="trace-tab-findings" data-trace-tab="findings" aria-controls="trace-findings" aria-selected="false" tabindex="-1">Findings</button>
+  </div>
+  <div class="review-body" id="trace-links" role="tabpanel" aria-labelledby="trace-tab-links">
     <button type="button" id="trace-back" hidden>Back to previous record</button>
     <div id="trace-record"></div>
-    <details id="trace-findings"><summary>Trace findings</summary><ul id="trace-issues"></ul></details>
+  </div>
+  <div class="review-body" id="trace-findings" role="tabpanel" aria-labelledby="trace-tab-findings" hidden>
+    <div id="trace-issues"></div>
   </div>
 </aside>
 <dialog id="trace-picker" class="help-dialog sized" aria-labelledby="trace-picker-title">
-  <div class="help-head"><h2 id="trace-picker-title">Choose target</h2><button type="button" id="trace-picker-cancel">Cancel</button></div>
+  <div class="help-head"><h2 id="trace-picker-title">Choose target</h2><button type="button" id="trace-picker-apply" class="primary" hidden>Apply</button><button type="button" id="trace-picker-cancel">Cancel</button></div>
   <div class="help-body"><label for="trace-query">Search by ID, name or text</label>
     <input type="search" id="trace-query" autofocus><ul id="trace-candidates" aria-label="Eligible targets"></ul>
-    <button type="button" id="trace-picker-apply" class="primary" hidden>Apply allocations</button>
   </div>
 </dialog>
 <dialog id="trace-editor" class="help-dialog sized" aria-labelledby="trace-editor-title">
@@ -1793,18 +1895,32 @@ TRACE_CSS = (
 #trace-panel {width:min(380px,100vw)}
 #trace-panel h3 {font-size:1.05em;margin:8px 0 4px}
 #trace-record {margin:8px 0;overflow-wrap:anywhere}
-#trace-record h4 {font-size:inherit;margin:0}
-#trace-record section {border-top:1px solid var(--line);padding:7px 0}
+.trace-tabs {display:flex;gap:4px;padding:0 12px;border-bottom:1px solid var(--line);flex:none}
+.trace-tabs button {border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:8px 10px}
+.trace-tabs button[aria-selected="true"] {border-bottom-color:var(--accent);font-weight:700}
+.trace-tabs .has-findings {color:var(--trace-finding)}
+#trace-links[hidden],#trace-findings[hidden] {display:none}
+.trace-summary {border-inline-start:4px solid var(--accent);padding:2px 0 4px 10px}
+.trace-summary h3 {margin:0!important}
+.trace-group {color:var(--muted);font-size:.82em!important;text-transform:uppercase;letter-spacing:.05em;margin:18px 0 6px!important}
+.trace-card {border:1px solid var(--line);border-radius:7px;margin-bottom:10px;overflow:hidden}
+.trace-card h4 {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px;font-size:inherit;margin:0;padding:3px 6px 3px 10px;background:var(--bg);border-bottom:1px solid var(--line)}
+.trace-card h4 button {font-weight:400;padding:2px 8px;flex:none}
+.trace-card ul {list-style:none;padding:0!important;margin:0!important}
+.trace-card li,.trace-card>p {padding:5px 10px;margin:0!important}
+.trace-card li+li {border-top:1px solid var(--line)}
+.trace-card-row {display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.trace-card .trace-link {border:0;background:none;padding:0}
+.trace-card .trace-link:hover {text-decoration:underline}
+.trace-finding-head {justify-content:flex-start}
+.trace-count {color:var(--muted);font-weight:400}
 #trace-record p {margin:4px 0}
-#trace-record li {margin-bottom:3px}
 .trace-link {text-align:start;color:var(--accent);overflow-wrap:anywhere}
 .trace-note {white-space:pre-wrap}
-.trace-remove {min-width:24px}
+.trace-remove {min-width:24px;padding:0 6px;flex:none}
 .trace-reveal {background:var(--selected);padding:6px;border-radius:4px}
-#trace-findings summary {cursor:pointer}
-#trace-issues {padding-inline-start:20px;overflow-wrap:anywhere}
-#trace-issues li {margin-bottom:6px}
-#trace-issues li.trace-finding-active {background:var(--selected);outline:2px solid var(--accent);border-radius:4px;padding:2px 4px}
+#trace-issues {overflow-wrap:anywhere}
+#trace-issues li.trace-finding-active {background:var(--selected);box-shadow:inset 4px 0 var(--accent)}
 :root {--trace-finding:#b42318}
 @media(prefers-color-scheme:dark) {:root {--trace-finding:#ff9a8f}}
 .cell-wrap:has(.trace-marker) {padding-right:24px}
@@ -1814,6 +1930,7 @@ TRACE_CSS = (
   border:0; padding:0; background:transparent; color:var(--trace-finding); font-weight:700;
 }
 .quality-marker~.trace-marker {right:22px}
+#trace-picker .help-head {gap:8px}
 #trace-query {display:block;width:100%}
 #trace-picker {--dialog-width:min(1000px,calc(100vw - 24px))}
 #trace-candidates button,#trace-candidates label {display:flex;align-items:baseline;gap:12px;width:100%;text-align:start;margin-top:4px}
