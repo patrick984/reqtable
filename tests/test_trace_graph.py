@@ -56,7 +56,7 @@ for(const field of Object.keys(mapFields))assert.ok(field in traceLinkLabels,fie
 const labels=(type,develop)=>mapActions({type},develop).map(action=>action.label);
 const common=["Focus here","Links","Show in grid"];
 for(const type of Object.keys(mapLanes))assert.deepEqual(labels(type,false),common);
-assert.deepEqual(labels("Requirement",true),[...common,"Allocate to…","Set owner…","Link parent requirement…",
+assert.deepEqual(labels("Requirement",true),[...common,"Allocate to…","Link parent requirement…",
   "Link need or source…","Link test…","Add child requirement…"]);
 assert.deepEqual(labels("Test",true),[...common,"Set test plan…"]);
 assert.deepEqual(labels("Need",true),[...common,"Link need or source…"]);
@@ -78,11 +78,11 @@ assert.deepEqual(bar({system:"SYS"}),["trace-scope","trace-descendants","trace-m
         self.run_js(r"""
 const rows=[
   {ID:"SYS",Type:"System"},{ID:"OTHER",Type:"System"},{ID:"SRC",Type:"Source"},{ID:"NEED",Type:"Need"},
-  {ID:"P",Requirement:"Parent.","Source refs":"SRC",Category:"A",Owner:"SYS"},
-  {ID:"Y",Requirement:"Loops back.","Derived from":"F",Category:"A",Owner:"SYS"},
-  {ID:"F",Requirement:"Focus.","Derived from":"P; Y","Source refs":"NEED","Verified by":"T1",Category:"B",Owner:"OTHER"},
-  {ID:"C1","Derived from":"F","Verified by":"T2",Category:"A",Owner:"SYS"},
-  {ID:"C2","Derived from":"F","Source refs":"SRC",Category:"B",Owner:"OTHER"},
+  {ID:"P",Requirement:"Parent.","Source refs":"SRC",Category:"A","Allocated to":"SYS"},
+  {ID:"Y",Requirement:"Loops back.","Derived from":"F",Category:"A","Allocated to":"SYS"},
+  {ID:"F",Requirement:"Focus.","Derived from":"P; Y","Source refs":"NEED","Verified by":"T1",Category:"B","Allocated to":"OTHER"},
+  {ID:"C1","Derived from":"F","Verified by":"T2",Category:"A","Allocated to":"SYS"},
+  {ID:"C2","Derived from":"F","Source refs":"SRC",Category:"B","Allocated to":"OTHER"},
   {ID:"G","Derived from":"C1",Category:"A"},
   {ID:"T1",Type:"Test","Test plan":"TP"},{ID:"T2",Type:"Test"},{ID:"TP",Type:"Test plan"},
   {ID:"CR",Type:"Change request",Affects:"F; SYS"},

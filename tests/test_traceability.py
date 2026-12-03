@@ -365,7 +365,7 @@ const rows=[
   {ID:"B",Type:"System","Part of":"SYS"},
   {ID:"N",Type:"Need","Source refs":"S"},
   {ID:"S",Type:"Source"},
-  {ID:"P","Allocated to":" A; B ","Owner":"SYS","Source refs":"N"},
+  {ID:"P","Allocated to":" A; B ","Owner":"Pat; not a record ID","Source refs":"N"},
   {ID:"C","Derived from":"P"}
 ];
 const {records,issues}=buildTraceIndex(rows,row=>row.ID);

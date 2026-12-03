@@ -117,7 +117,6 @@ ROLES: tuple[Role, ...] = (
             Target("Allocated to", "Systems it is allocated to", True),
             Target("Derived from", "Parent requirements", True, ("parent",)),
             Target("Source refs", "Needs and sources", True, ("sources",)),
-            Target("Owner", "Owning system"),
             Target("Rationale", "Rationale"),
             Target("Compliance", "Compliance (is it met?)"),
             Target("Type", "Record type", hints=("kind",)),
