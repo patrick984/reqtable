@@ -416,7 +416,9 @@ class MappingEndpointTests(ServerTestCase):
             "/api/mapping/preview", {"path": "lookup.xlsx", "form": self.form()}
         )
         self.assertEqual(status, 200)
-        self.assertEqual(found["sources"], [{"name": "TestCases", "rows": 3}])
+        (entry,) = found["sources"]  # type: ignore[misc]
+        self.assertEqual((entry["name"], entry["rows"]), ("TestCases", 3))
+        self.assertEqual([row["ID"] for row in entry["sample"]], ["T-1", "T-2", "T-3"])
         self.assertEqual(found["types"], {"Test": 3})
         self.assertEqual(found["mapping"]["xlsx"]["sources"][0]["type"], "Test")  # type: ignore[index]
 

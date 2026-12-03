@@ -1,7 +1,7 @@
 """The look shared by the HTML reports and the point-and-click GUI.
 
 TOKENS defines the palette, light and dark. BASE styles the page, form controls and
-focus ring from those tokens. Pages add their own layout on top.
+focus ring from those tokens. DIALOG and DIALOG_JS size dialogs and let people resize them. Pages add their own layout on top.
 """
 
 TOKENS = r"""
@@ -11,4 +11,25 @@ TOKENS = r"""
 
 BASE = r"""
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}button,input,select,textarea{font:inherit;color:var(--text);background:var(--panel)}button{cursor:pointer}.control,button,input,select,textarea{border:1px solid var(--line);border-radius:5px;padding:5px 8px}button:hover{border-color:var(--accent)}button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid color-mix(in srgb,var(--accent),transparent 55%);outline-offset:-1px}.primary{background:var(--accent);color:var(--accentText);border-color:var(--accent)}kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:1px 5px;background:var(--bg)}
+"""
+
+DIALOG = r"""
+dialog.sized{width:var(--dialog-width,min(720px,calc(100vw - 24px)));height:var(--dialog-height,fit-content);min-width:min(320px,calc(100vw - 24px));min-height:min(120px,calc(100vh - 24px));max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);padding:0;overflow:hidden;resize:both}
+dialog.sized[open]{display:flex;flex-direction:column}
+dialog.sized>form,dialog.sized>.dlg{display:flex;flex-direction:column;flex:1;min-height:0}
+"""
+
+# A centred dialog grows both ways, so its corner would run from the pointer. Pin it where it is first.
+DIALOG_JS = r"""
+for(const dialog of document.querySelectorAll("dialog.sized")){
+  dialog.addEventListener("pointerdown",event=>{
+    if(event.target!==dialog)return;
+    const box=dialog.getBoundingClientRect();
+    if(event.clientX>box.right||event.clientY>box.bottom||event.clientX<box.left||event.clientY<box.top)return;
+    Object.assign(dialog.style,{margin:"0",left:`${box.left}px`,top:`${box.top}px`,
+      maxWidth:`${innerWidth-box.left-8}px`,maxHeight:`${innerHeight-box.top-8}px`});
+  });
+  dialog.addEventListener("close",()=>dialog.removeAttribute("style"));
+  addEventListener("resize",()=>dialog.removeAttribute("style"));
+}
 """

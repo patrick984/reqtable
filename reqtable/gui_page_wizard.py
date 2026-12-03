@@ -129,7 +129,7 @@ function stepper(pages, index) {
 }
 
 function runPage(w) {
-  return h("div", {},
+  return h("div", { class: "runpage" },
     w.fixed.length ? h("p", { class: "note", style: "margin:0 0 14px" }, "This task always runs with ", h("code", {}, w.fixed.join(" ")), ".") : null,
     h("div", { id: "commandcard" }), h("div", { id: "result" }));
 }
@@ -214,7 +214,7 @@ async function start() {
   }
   $("wfopen").addEventListener("click", openDrawer);
   $("drawer-close").addEventListener("click", () => $("drawer").close());
-  $("drawer").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+  $("drawer").addEventListener("click", (e) => { if (e.target === e.currentTarget && e.clientX < e.currentTarget.getBoundingClientRect().left) e.currentTarget.close(); });
   renderWorkflow();
   window.addEventListener("hashchange", route);
   route();

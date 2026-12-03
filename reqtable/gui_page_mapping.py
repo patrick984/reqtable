@@ -1,7 +1,7 @@
 """Page script for the "Import several tables" task: choose a workbook, say what each table holds, preview and save, then make the report."""
 
 MAPPING_JS = r"""
-const mp = { workbook: "", book: "", sources: [], idColumn: "ID", activityRule: true, views: {}, openViews: new Set(), extra: {}, xlsxExtra: {}, notes: [], loadPath: "", loaded: new Set(), loadError: "", savePath: "mapping.json",
+const mp = { workbook: "", book: "", sources: [], idColumn: "ID", activityRule: true, selected: 0, views: {}, openViews: new Set(), extra: {}, xlsxExtra: {}, notes: [], loadPath: "", loaded: new Set(), loadError: "", savePath: "mapping.json",
   preview: null, saved: "", savedForm: "", exists: false, follow: null, bookError: "" };
 
 const MAPPING_PAGES = {
@@ -306,7 +306,7 @@ function drawSource(s, i) {
     s.kind === "sheet" ? h("div", {}, h("label", { class: "mini", for: "hr-" + i }, "Header row"),
       h("input", { type: "number", id: "hr-" + i, min: "1", placeholder: "first", value: s.header_row, onchange: (e) => { s.header_row = e.target.value; if (s.role) fetchColumns(s, false); } })) : h("div", {})));
   const again = h("div", { class: "actions", style: "margin-top:8px" },
-    h("button", { class: "small", type: "button", onclick: () => { const c = newSource(s.kind, s.name, s.where); c.dup = true; mp.sources.splice(i + 1, 0, c); drawSources(); } }, "Add this table again with another role"),
+    h("button", { class: "small", type: "button", onclick: () => { const c = newSource(s.kind, s.name, s.where); c.dup = true; mp.selected = c.uid; mp.sources.splice(i + 1, 0, c); drawSources(); } }, "Add this table again with another role"),
     s.dup ? h("button", { class: "small", type: "button", onclick: () => { mp.sources.splice(i, 1); drawSources(); schedulePreview(); } }, "Remove this extra row") : null);
   if (!role) { row.append(again); return row; }
   row.append(h("p", { class: "note" }, role.help));
@@ -335,11 +335,44 @@ function activityRuleBox() {
     h("p", { class: "note" }, "Adds a column rule for Verification Activity, unless the workbook has one already."));
 }
 
+const WIDE = typeof matchMedia === "function" ? matchMedia("(min-width: 1200px)") : { matches: false, addEventListener() {} };
+WIDE.addEventListener("change", () => drawSources());
+const selectedSource = () => Math.max(0, mp.sources.findIndex((s) => s.uid === mp.selected));
+
+function sourceList() {
+  const at = selectedSource();
+  return h("div", { class: "mplist mpside", role: "group", "aria-label": "Tables and sheets" }, mp.sources.map((s, i) => {
+    const role = roleOf(s);
+    return h("button", { type: "button", id: "mp-pick-" + s.uid, "aria-current": i === at ? "true" : null, onclick: () => { mp.selected = s.uid; drawSources(); } }, s.name,
+      h("span", { class: "sub" }, s.raw ? "Kept as it is" : role ? role.label : "Not imported"), s.error ? h("span", { class: "sub bad" }, "Needs attention") : null);
+  }));
+}
+
+function wideSources() {
+  const at = selectedSource();
+  return h("div", { class: "mpgrid" }, sourceList(), h("div", {}, drawSource(mp.sources[at], at), activityRuleBox()), h("div", { class: "mpside", id: "mp-live" }));
+}
+
+function drawLive() {
+  const box = $("mp-live"); if (!box) return;
+  const p = mp.preview, source = mp.sources[selectedSource()];
+  const included = mp.sources.filter((s) => s.raw || s.role);
+  const found = p && p.sources && p.sources[included.indexOf(source)];
+  const sample = found && found.sample && found.sample.length ? found.sample : null;
+  const columns = sample ? p.headers.filter((name) => sample.some((r) => r[name])) : [];
+  fill(box, h("h2", {}, "Preview"), importStatus(p),
+    sample ? h("div", { class: "xscroll" }, h("table", { class: "grid" }, h("thead", {}, h("tr", {}, columns.map((c) => h("th", {}, c)))),
+      h("tbody", {}, sample.map((r) => h("tr", {}, columns.map((c) => h("td", { title: r[c] }, r[c]))))))) : null);
+}
+
 function drawSources() {
   updateFooter();
+  const focused = document.activeElement && document.activeElement.id;
   const box = $("mp-sources"); if (!box) return;
   if (!mp.workbook.trim() || mp.bookError) { box.replaceChildren(); return; }
-  fill(box, mp.sources.length ? [mp.sources.map(drawSource), activityRuleBox()] : h("p", { class: "empty" }, "Nothing found in this workbook."));
+  fill(box, mp.sources.length ? (WIDE.matches ? wideSources() : [mp.sources.map(drawSource), activityRuleBox()]) : h("p", { class: "empty" }, "Nothing found in this workbook."));
+  drawLive();
+  if (focused && $(focused) && box.contains($(focused))) $(focused).focus({ preventScroll: true });
 }
 
 function buildForm() {
@@ -359,11 +392,11 @@ function schedulePreview() {
 }
 async function fetchMapPreview() {
   const seq = ++mapPreviewSeq;
-  if (!mp.workbook.trim() || mp.bookError) { mp.preview = null; drawSave(); return; }
+  if (!mp.workbook.trim() || mp.bookError) { mp.preview = null; drawSave(); drawLive(); return; }
   let data;
   try { data = await api("/api/mapping/preview", { path: mp.workbook, form: buildForm() }); } catch (e) { data = { error: e.message }; }
   if (seq !== mapPreviewSeq) return;
-  mp.preview = data; drawSave();
+  mp.preview = data; drawSave(); drawLive();
 }
 
 const followValues = () => ({ input: mp.workbook, config: mp.savePath, traceability: "on", output: "requirements-report.html", document_mode: "review" });
@@ -464,6 +497,16 @@ function viewsSection(p) {
     h("p", { class: "help" }, "A view you leave alone keeps its usual columns."), h("div", { class: "viewgrid" }, views.map((v) => viewEditor(v, p.headers))));
 }
 
+function importStatus(p) {
+  return !p ? h("p", { class: "hint" }, "Say what each table holds. A preview of the import appears here.")
+    : p.error ? h("div", { class: p.mapping ? "banner fail" : "banner soft", role: "status" }, h("strong", {}, p.mapping ? "This mapping does not import yet." : "Not ready yet."), h("span", { class: p.mapping ? "cli-error" : "" }, p.error))
+    : h("div", { class: "banner ok", role: "status" }, h("strong", {}, p.total + " row" + (p.total === 1 ? "" : "s") + " would be imported."),
+        h("div", { class: "xscroll" }, h("table", { class: "grid", style: "margin-top:8px;background:var(--panel)" }, h("thead", {}, h("tr", {}, h("th", {}, "Table"), h("th", {}, "Rows"))),
+          h("tbody", {}, p.sources.map((s) => h("tr", {}, h("td", {}, s.name), h("td", {}, s.rows == null ? "fills in existing rows" : String(s.rows))))))),
+        h("div", { style: "margin-top:6px" }, "Record types: " + Object.entries(p.types).map(([k, v]) => k + " " + v).join(", ")),
+        p.sources.filter((x) => x.headings).map(headingSummary));
+}
+
 function drawSave() {
   updateFooter();
   const focused = document.activeElement && document.activeElement.id;
@@ -472,13 +515,7 @@ function drawSave() {
   const pathInput = h("input", { type: "text", id: "mp-save", spellcheck: "false", onchange: (e) => setSavePath(e.target.value.trim()) });
   pathInput.value = mp.savePath;
   const ready = p && p.mapping && !p.error;
-  const status = !p ? h("p", { class: "hint" }, "Say what each table holds on the previous page. A preview of the import appears here.")
-    : p.error ? h("div", { class: p.mapping ? "banner fail" : "banner soft", role: "status" }, h("strong", {}, p.mapping ? "This mapping does not import yet." : "Not ready yet."), h("span", { class: p.mapping ? "cli-error" : "" }, p.error))
-    : h("div", { class: "banner ok", role: "status" }, h("strong", {}, p.total + " row" + (p.total === 1 ? "" : "s") + " would be imported."),
-        h("div", { class: "xscroll" }, h("table", { class: "grid", style: "margin-top:8px;background:var(--panel)" }, h("thead", {}, h("tr", {}, h("th", {}, "Table"), h("th", {}, "Rows"))),
-          h("tbody", {}, p.sources.map((s) => h("tr", {}, h("td", {}, s.name), h("td", {}, s.rows == null ? "fills in existing rows" : String(s.rows))))))),
-        h("div", { style: "margin-top:6px" }, "Record types: " + Object.entries(p.types).map(([k, v]) => k + " " + v).join(", ")),
-        p.sources.filter((x) => x.headings).map(headingSummary));
+  const status = importStatus(p);
   const warnings = p && p.warnings && p.warnings.length ? h("div", { class: "banner warn" }, h("strong", {}, "Worth a look"), p.warnings.map((x) => h("div", {}, x))) : null;
   const json = p && p.mapping ? JSON.stringify(p.mapping, null, 2) : "";
   const confirm = mp.exists ? h("div", { class: "banner warn", role: "alert" }, h("strong", {}, baseName(mp.savePath) + " already exists."), "Replacing it throws away what is in it now.",
@@ -486,9 +523,10 @@ function drawSave() {
   const saved = mp.saved ? h("div", { class: "banner ok", role: "status" }, h("strong", {}, "Saved " + mp.saved + "."),
     mp.stepAdded ? "The report command was added to your workflow, with a note that it needs " + baseName(mp.saved) + ". " : "", "Press Next to make the report.") : null;
   fill(box,
-    status, warnings, viewsSection(p),
+    h("div", { class: "savegrid" }, h("div", {}, status, warnings),
     json ? h("div", {}, h("div", { class: "commandbar" }, h("strong", {}, "mapping.json"), h("button", { class: "small", type: "button", onclick: (e) => copyText(json, e.target) }, "Copy JSON")),
-      h("pre", { class: "json", tabindex: "0", "aria-label": "Mapping JSON" }, json)) : null,
+      h("pre", { class: "json", tabindex: "0", "aria-label": "Mapping JSON" }, json)) : null),
+    viewsSection(p),
     h("div", { class: "field", style: "margin-top:14px" }, h("label", { for: "mp-save" }, "Save the mapping as"),
       h("div", { class: "pathrow" }, pathInput, h("button", { type: "button", onclick: () => pickPath({ kind: "save", label: "mapping", extensions: [".json"], default: "mapping.json" }, pathInput, setSavePath) }, "Choose location…")),
       h("p", { class: "help" }, "Saving never replaces an existing file without asking.")),

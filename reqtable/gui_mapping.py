@@ -26,6 +26,7 @@ FIELD_COLUMN = "Field"
 SEPARATORS = ((",", "Comma"), (";", "Semicolon"), ("newline", "New line"))
 LIST_SEPARATOR = ","
 DEFAULT_CATEGORY = "Category"
+SAMPLE_ROWS = 5
 KEEP, MAP, EXCLUDE = "keep", "map", "exclude"
 FIELD_CHOICES = (
     ("Priority", "Priority"),
@@ -936,8 +937,17 @@ def preview_mapping(workbook: Path, mapping: Mapping[str, Any]) -> dict[str, Any
     except (ReqtableError, OSError) as exc:
         return {"error": str(exc)}
     counts = []
+    headers, *records = imported.block.rows
+    start = 0
     for source, stats in zip(sources, imported.sources):
         entry: dict[str, Any] = {"name": stats.name, "rows": stats.rows}
+        if stats.rows is not None:
+            end = start + stats.rows
+            entry["sample"] = [
+                dict(zip(headers, row))
+                for row in records[start : min(end, start + SAMPLE_ROWS)]
+            ]
+            start = end
         if "headings" in source:
             entry["headings"] = _heading_summary(source["headings"], stats)
         counts.append(entry)

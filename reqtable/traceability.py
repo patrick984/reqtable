@@ -1651,14 +1651,14 @@ TRACE_HTML = """
     <details id="trace-findings"><summary>Trace findings</summary><ul id="trace-issues"></ul></details>
   </div>
 </aside>
-<dialog id="trace-picker" class="help-dialog" aria-labelledby="trace-picker-title">
+<dialog id="trace-picker" class="help-dialog sized" aria-labelledby="trace-picker-title">
   <div class="help-head"><h2 id="trace-picker-title">Choose target</h2><button type="button" id="trace-picker-cancel">Cancel</button></div>
   <div class="help-body"><label for="trace-query">Search by ID, name or text</label>
     <input type="search" id="trace-query" autofocus><ul id="trace-candidates" aria-label="Eligible targets"></ul>
     <button type="button" id="trace-picker-apply" class="primary" hidden>Apply allocations</button>
   </div>
 </dialog>
-<dialog id="trace-editor" class="help-dialog" aria-labelledby="trace-editor-title">
+<dialog id="trace-editor" class="help-dialog sized" aria-labelledby="trace-editor-title">
   <form id="trace-record-form">
     <div class="help-head"><h2 id="trace-editor-title">Add record</h2><button type="button" id="trace-editor-cancel">Cancel</button></div>
     <div class="help-body">
@@ -1677,7 +1677,7 @@ TRACE_HTML = """
     </div>
   </form>
 </dialog>
-<dialog id="trace-delete" class="help-dialog" aria-labelledby="trace-delete-title">
+<dialog id="trace-delete" class="help-dialog sized" aria-labelledby="trace-delete-title">
   <form id="trace-delete-form">
     <div class="help-head"><h2 id="trace-delete-title">Delete system?</h2><button type="button" id="trace-delete-cancel">Cancel</button></div>
     <div class="help-body">
@@ -1769,7 +1769,7 @@ TRACE_CSS = (
 }
 .quality-marker~.trace-marker {right:22px}
 #trace-query {display:block;width:100%}
-#trace-picker {width:min(900px,calc(100vw - 24px));max-height:calc(100vh - 80px)}
+#trace-picker {--dialog-width:min(1000px,calc(100vw - 24px))}
 #trace-candidates button,#trace-candidates label {display:flex;align-items:baseline;gap:12px;width:100%;text-align:start;margin-top:4px}
 .trace-candidate-name {flex:none;max-width:60%;overflow-wrap:anywhere}
 .trace-candidate-detail {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
