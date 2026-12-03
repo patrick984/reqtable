@@ -24,7 +24,7 @@ Drag across cells to select a range, or use Shift+click or Shift+Arrow to extend
 
 Copy one cell and paste it onto a selected range to fill the whole range. Press Ctrl+Space, or choose **Edit → Select column**, to select the active column in every row the current filters show.
 
-In a report with traceability, select rows and choose **Set links…** from the right-click menu or the **Edit** menu to allocate, set the parent of, or otherwise link all of them at once. **Add** keeps the links a record has, **Replace all** removes them first, and **Remove** takes links away. Targets that would form a loop are not offered. Ctrl/Cmd+click an ID to pick rows that are not next to each other. Picked rows apply to **Set links…** only. One Undo reverses the change.
+In a report with traceability, select rows and choose **Set links…** from the right-click menu or the **Edit** menu to allocate, set the parent of, or otherwise link all of them at once. **Add** keeps the links a record has, **Replace all** removes them first, and **Remove** takes links away. Targets that would form a loop are not offered. Ctrl/Cmd+click an ID to pick rows that are not next to each other. Picked rows apply to **Set links…** only. The rows stay selected after **Apply**, so you can make another change to them. One Undo reverses the change.
 
 Click an ID cell to select the row, then Shift+click another ID or use Shift+Up/Down to select a block. Drag any selected row’s grip to move the whole block in its existing order.
 

@@ -63,7 +63,6 @@ CSS = (
 @media(max-width:600px){.toolbar .popover button:not([hidden]){white-space:normal}}
 .toolbar .popover button:enabled:hover,.toolbar .popover button:focus-visible,.toolbar .popover label:focus-within,.toolbar .popover label:hover{background:var(--selected)}
 .toolbar .popover button[aria-pressed="true"]::before{content:"";position:absolute;left:13px;top:50%;width:5px;height:9px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-62%) rotate(45deg)}
-.toolbar .popover button:disabled{opacity:.55;cursor:default}
 .toolbar .popover label:not([hidden]){padding:5px 12px;cursor:pointer}
 .toolbar .popover kbd{font:inherit;font-size:.8em;color:var(--muted);white-space:nowrap;border:0;padding:0}
 .toolbar .popover .menu-label{padding:3px 12px;color:var(--muted);font-size:.85em}
@@ -325,6 +324,9 @@ function togglePickedRow(id){
   rangeSelection=null;
   if(!pickedRows.delete(id))pickedRows.add(id);
   paintSelection();
+  paintPickedRows();
+}
+function paintPickedRows(){
   for(const row of tableBody.querySelectorAll("tr[data-row-id]")){
     for(const cell of row.querySelectorAll("[data-grid-cell]")){
       cell.classList.toggle("picked-row",pickedRows.has(row.dataset.rowId));
@@ -1224,12 +1226,12 @@ function nextRecordId(preferredPrefix=null){
 function newRequirement(id){
   return Object.fromEntries(data.source.new.headers.map(header=>[header,header===data.meta.idColumn?id:""]));
 }
-function focusRequirement(id,column){
+function focusRequirement(id,column,keepSelection=false){
   const row=displayIndex(id),columns=visibleColumns();
   if(row<0||!columns.length)return null;
   let index=columns.findIndex(c=>c.name===column);
   if(index<0)index=Math.max(0,columns.findIndex(c=>c.name!==data.meta.idColumn));
-  focusGridCell(row,index);
+  focusGridCell(row,index,keepSelection);
   return cellElement(row,index);
 }
 function addRequirement(position){
