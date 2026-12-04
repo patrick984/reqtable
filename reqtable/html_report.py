@@ -188,8 +188,19 @@ tr.drop-before>td,tr.drop-before>th{box-shadow:inset 0 3px var(--accent)}
 #reviewer-initials {display:block; width:10rem; margin-top:4px}
 #reviewer-label {display:inline-block; max-width:9rem; overflow:hidden; text-overflow:ellipsis; vertical-align:bottom; white-space:nowrap}
 .dirty>summary {color:#b54708; font-weight:700}
-#save-status {flex-basis:100%; overflow-wrap:anywhere}
-#save-status:empty,.print-details {display:none}
+.status-bar {display:flex; align-items:center; gap:4px; order:1; flex-basis:100%; min-width:0}
+@media screen {
+  .page {container-type:inline-size}
+  @container (min-width:701px) {
+    .report-header {flex-wrap:nowrap}
+    .report-identity {flex-shrink:10000; min-width:10rem}
+    .status-bar {order:0; flex:1 1 auto; min-width:8rem}
+  }
+}
+#save-status {min-width:0; overflow-wrap:anywhere}
+#dismiss-status {flex:none; padding:0 6px; line-height:1.2; border:0; background:transparent; color:inherit}
+#dismiss-status:hover {background:var(--selected)}
+.status-bar:has(#save-status:empty),.print-details {display:none}
 @media screen and (min-width:701px) {
   .page {height:100vh; display:flex; flex-direction:column}
   .report-header,.toolbar,.draft-banner {flex:none}
@@ -201,7 +212,7 @@ tr.drop-before>td,tr.drop-before>th{box-shadow:inset 0 3px var(--accent)}
   .report-identity .report-info {margin-inline-start:1px}
 }
 @media print {
-  .report-header .header-disclosure,#save-status {display:none}
+  .report-header .header-disclosure,.status-bar {display:none}
   .report-identity h1 {white-space:normal; overflow:visible}
   .print-details {display:block; flex-basis:100%}
 }
@@ -622,7 +633,7 @@ document.addEventListener("keydown",e=>{
   e.preventDefault();
   focusGridCell(row,column);
 });
-document.querySelectorAll("#reviewer-filter,#comment-column-filter,#comment-status-filter").forEach(el=>el.addEventListener("change",renderReviewPanel));if(data.meta.mode!=="diff")document.querySelectorAll(".diff-only").forEach(el=>el.hidden=true);if(!data.options.commentsEnabled)document.querySelectorAll(".comments-only").forEach(el=>el.hidden=true);const storedInitials=loadReviewerInitials();if(storedInitials)$("#reviewer-initials").value=storedInitials;syncReviewerLabel();populateReviewFilters();
+$("#dismiss-status").addEventListener("click",()=>{$("#save-status").textContent="";document.querySelector('[data-grid-cell][tabindex="0"]')?.focus({preventScroll:true});});document.querySelectorAll("#reviewer-filter,#comment-column-filter,#comment-status-filter").forEach(el=>el.addEventListener("change",renderReviewPanel));if(data.meta.mode!=="diff")document.querySelectorAll(".diff-only").forEach(el=>el.hidden=true);if(!data.options.commentsEnabled)document.querySelectorAll(".comments-only").forEach(el=>el.hidden=true);const storedInitials=loadReviewerInitials();if(storedInitials)$("#reviewer-initials").value=storedInitials;syncReviewerLabel();populateReviewFilters();
 
 /* Develop-mode editing and browser-side persistence. */
 function developMode(){return data.meta.documentMode==="develop";}function diffActive(){return state.compareWith!==null;}function rowId(row){return String(row[data.meta.idColumn]??"").trim();}function byId(rows){return new Map(rows.map(row=>[rowId(row),row]));}
@@ -2557,6 +2568,7 @@ TEMPLATE = r"""<!doctype html>
     </details>
     <span id="document-mode" class="badge mode-badge __DOCUMENT_MODE__">__DOCUMENT_MODE_LABEL__</span>
   </div>
+  <div class="status-bar meta"><span id="save-status" role="status"></span><button id="dismiss-status" type="button" aria-label="Dismiss status message" title="Dismiss">×</button></div>
   <div class="save-area">
     <details id="dirty-indicator" class="header-disclosure dirty" hidden>
       <summary>Unsaved changes</summary>
@@ -2568,7 +2580,6 @@ TEMPLATE = r"""<!doctype html>
         <input id="reviewer-initials" maxlength="16" value="__INITIALS__"></div>
     </details>
   </div>
-  <div id="save-status" class="meta" role="status"></div>
   <div id="dirty-announcement" class="sr-only" role="status"></div>
   <div class="print-details meta">__META__<div class="summary">__SUMMARY__</div></div>
 </header>
