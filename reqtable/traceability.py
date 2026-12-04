@@ -709,7 +709,7 @@ const trace=(()=>{
     }));
   }
 
-  const viewColumns=()=>configuredViewColumns(data.options.columnViews?.[view==="glossary"?glossaryKind:view],data.meta.idColumn);
+  const viewColumns=(at=view,kind=glossaryKind)=>configuredViewColumns(data.options.columnViews?.[at==="glossary"?kind:at],data.meta.idColumn);
   // A test's own columns are offered for requirements only where the table already fills them there.
   // Keyed on the data, since an edit to these columns can leave the index as it was.
   let used=new Map(),usedVersion=null;
@@ -718,12 +718,12 @@ const trace=(()=>{
     if(!used.has(name))used.set(name,[...syncIndex().records.values()].some(({type,row})=>type==="Requirement"&&row[name]?.trim()));
     return used.get(name);
   }
-  function columnAvailable(name){
-    const configured=viewColumns();
+  function columnAvailable(name,at=view,kind=glossaryKind){
+    const configured=viewColumns(at,kind);
     if(configured)return configured.order.includes(name);
-    if(view==="requirements")return !traceMetadata.has(name)&&(!testColumns.has(name)||usedByRequirements(name));
-    if(listViews[view])return listViews[view].columns.has(name);
-    if(view==="glossary")return glossaryKinds[glossaryKind].columns.has(name);
+    if(at==="requirements")return !traceMetadata.has(name)&&(!testColumns.has(name)||usedByRequirements(name));
+    if(listViews[at])return listViews[at].columns.has(name);
+    if(at==="glossary")return glossaryKinds[kind].columns.has(name);
     return true;
   }
   function defaultHidden(){
@@ -1780,11 +1780,18 @@ const trace=(()=>{
       ...(newId?renameRecordUses(state.currentRows,index.values,index.records.get(oldId)?.type,oldId,newId):[])],
     isRequirement:row=>traceType(row)==="Requirement",
     allocate:row=>{if(view==="requirements"&&system)row["Allocated to"]=system;},
+    // Stay in the current grid when it can show the cell, else take the first view that can, in menu order.
     reveal:(id,column)=>{
-      const destination=homeView(index.records.get(id)?.type);
-      if(view!=="all"&&(view!==destination||(destination==="glossary"&&glossaryKind!==kindOf(id))))
-        switchView(destination==="systems"?"all":destination,null,kindOf(id));
-      if(view==="systems"||(column&&!columnAvailable(column)))switchView("all");
+      const type=index.records.get(id)?.type??(data.rows.find(row=>row.id===id)?.cells.Type?.old?.trim()||"Requirement");
+      const shows=(at,kind)=>{
+        const listed=at==="all"||(at==="glossary"?glossaryKinds[kind].types:at==="requirements"?["Requirement"]:listViews[at]?.types??[]).includes(type);
+        const modes=Object.keys(listViews[at]?.modes??{});
+        return listed&&(!modes.length||(viewModes.get(at)??modes[0])===modes[0])&&(!column||columnAvailable(column,at,kind));
+      };
+      if(!shows(view,glossaryKind)){
+        const views=[...viewBar.querySelectorAll("[data-trace-view]")].map(button=>button.dataset.traceView);
+        switchView(views.find(at=>shows(at,kindOf(id)))??"all",null,kindOf(id));
+      }
       revealed=id;
     },
     panel};
