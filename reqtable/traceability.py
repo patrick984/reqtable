@@ -495,9 +495,13 @@ function workspaceControls({view,develop,systemScope,modes,matrix,system,glossar
     + GRAPH_MODEL_JS
 )
 
+# Where the links panel docks beside the table; on a narrower screen it covers the table.
+PANEL_DOCKS = "screen and (min-width:901px)"
+
 TRACE_UI_JS = (
     GLOSSARY_UI_JS
     + GRAPH_UI_JS
+    + f"const tracePanelDocks={PANEL_DOCKS!r};\n"
     + r"""
 const trace=(()=>{
   const panel=$("#trace-panel"),detail=$("#trace-record"),tree=$("#trace-tree");
@@ -767,7 +771,7 @@ const trace=(()=>{
   }
   function selectView(next){
     if(view===next||!canNavigate())return;
-    close();
+    closeOverlay();
     const carry=next==="map"&&mapLanes[index.records.get(selected)?.type]?selected:"";
     step(()=>{switchView(next);if(carry)focusRecord(carry);},carry);
   }
@@ -909,7 +913,7 @@ const trace=(()=>{
   function showGateRecords(gate,check){
     const result={...check,failing:check.failing.filter(Boolean)};
     if(!canNavigate())return;
-    close();
+    closeOverlay();
     step(()=>{
       if(gate.scope==="system")descendants=true;
       else{system="";unallocated=false;}
@@ -1074,6 +1078,7 @@ const trace=(()=>{
     renderLayout();
     (detail.querySelector("h3")??$("#trace-title")).focus({preventScroll:true});
   }
+  const closeOverlay=()=>{if(!matchMedia(tracePanelDocks).matches)close();};
   function close(){
     if(panel.hidden)return;
     panel.hidden=true;
@@ -1501,7 +1506,7 @@ const trace=(()=>{
   $("#trace-glossary-kind").addEventListener("click",event=>{
     const kind=event.target.closest("[data-glossary-kind]")?.dataset.glossaryKind;
     if(!kind||kind===glossaryKind||!canNavigate())return;
-    close();
+    closeOverlay();
     step(()=>switchView("glossary",null,kind));
   });
   modeBar.addEventListener("click",event=>{
@@ -1522,7 +1527,7 @@ const trace=(()=>{
   $("#trace-system-delete").addEventListener("click",()=>openDeletion(selectedSystem));
   $("#trace-system-requirements").addEventListener("click",()=>{
     if(!canNavigate())return;
-    close();
+    closeOverlay();
     changeScope(selectedSystem);
     systemSelect.focus();
   });
@@ -2068,8 +2073,9 @@ TRACE_CSS = (
 .vcrm-legend {display:flex;flex-wrap:wrap;gap:2px 18px;font-weight:400;color:var(--muted);margin-top:3px}
 #trace-matrix-table tbody td:nth-child(2) {min-width:12rem;width:100%}
 #trace-matrix[hidden],#trace-controls[hidden],#trace-view-mode[hidden],#trace-systems[hidden],#trace-gates[hidden],#trace-scope[hidden],#trace-glossary-kind[hidden],.trace-actions[hidden],#trace-record-form label[hidden],#trace-delete-form label[hidden] {display:none}
-@media screen and (min-width:901px) {body:has(#trace-panel:not([hidden])) .page {margin-right:380px}}
-@media screen and (max-width:650px) {#trace-systems {grid-template-columns:1fr}}
+"""
+    + f"@media {PANEL_DOCKS} {{body:has(#trace-panel:not([hidden])) .page {{margin-right:380px}}}}\n"
+    + """@media screen and (max-width:650px) {#trace-systems {grid-template-columns:1fr}}
 @page matrix {size:landscape}
 @media print {
   body:has(#trace-matrix:not([hidden])) {page:matrix}
