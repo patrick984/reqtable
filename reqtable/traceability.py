@@ -1783,6 +1783,7 @@ const trace=(()=>{
     // Stay in the current grid when it can show the cell, else take the first view that can, in menu order.
     reveal:(id,column)=>{
       const type=index.records.get(id)?.type??(data.rows.find(row=>row.id===id)?.cells.Type?.old?.trim()||"Requirement");
+      const kind=glossaryKinds.values.types.includes(type)?"values":"terms";
       const shows=(at,kind)=>{
         const listed=at==="all"||(at==="glossary"?glossaryKinds[kind].types:at==="requirements"?["Requirement"]:listViews[at]?.types??[]).includes(type);
         const modes=Object.keys(listViews[at]?.modes??{});
@@ -1790,7 +1791,7 @@ const trace=(()=>{
       };
       if(!shows(view,glossaryKind)){
         const views=[...viewBar.querySelectorAll("[data-trace-view]")].map(button=>button.dataset.traceView);
-        switchView(views.find(at=>shows(at,kindOf(id)))??"all",null,kindOf(id));
+        switchView(views.find(at=>shows(at,kind))??"all",null,kind);
       }
       revealed=id;
     },
