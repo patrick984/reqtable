@@ -1932,7 +1932,7 @@ TRACE_HTML = """
       <label id="trace-record-id-field">ID <input id="trace-record-id" required></label>
       <label id="trace-record-name-field">Name <input id="trace-record-name"></label>
       <label id="trace-record-content-field"><span id="trace-record-content-label"></span>
-        <textarea id="trace-record-content" rows="3"></textarea></label>
+        <textarea id="trace-record-content" class="grow" rows="3"></textarea></label>
       <label id="trace-test-plan-label" hidden>Test plan <select id="trace-test-plan"></select></label>
       <div id="trace-test-fields"></div>
       <label id="trace-value-aliases-label" hidden>Aliases (separated by semicolons) <input id="trace-value-aliases"></label>
@@ -2062,6 +2062,7 @@ TRACE_CSS = (
 .trace-candidate-name {flex:none;max-width:60%;overflow-wrap:anywhere}
 .trace-candidate-detail {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
 #trace-record-form label,#trace-delete-form label {display:grid;gap:3px;margin-bottom:10px}
+#trace-record-form label:has(>.grow) {display:flex;flex-direction:column}
 #trace-matrix {padding:14px 18px;background:var(--panel)}
 .trace-matrix-actions {display:flex;gap:6px;margin-bottom:10px}
 .trace-matrix-scroll {overflow:auto}
