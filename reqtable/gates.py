@@ -123,7 +123,8 @@ def _excuses_in(value: dict[str, list[str]], row: dict[str, str], c: Checks) -> 
 
 
 def _excuses_linked(column: str, row: dict[str, str], checks: Checks) -> bool:
-    return checks.is_advisory(row)
+    waived = column == "Verified by" and row.get("Compliance", "").strip() == "Waived"
+    return checks.is_advisory(row) or waived
 
 
 CONDITIONS: dict[str, Condition] = {
@@ -362,7 +363,7 @@ def format_result(result: dict[str, Any]) -> list[str]:
     for check in result["checks"]:
         level = f"({check['enforcement']})"
         excused = check.get("excused")
-        note = f" ({len(excused)} passed as N/A or advice)" if excused else ""
+        note = f" ({len(excused)} passed as N/A, advice or waived)" if excused else ""
         if check["error"]:
             lines.append(f"  ERROR {level} {check['id']}  {check['error']}")
         elif check["failing"]:

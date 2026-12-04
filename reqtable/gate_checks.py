@@ -12,7 +12,7 @@ const gateConditions={
     ||!String(row[column]??"").trim()||checks.saysNotApplicable(row,column))},
   linked:{columns:spec=>[spec],passes:(row,spec,context,check)=>context.parts(context.cell(row,spec)).some(target=>
     check.leaf?context.leaves.has(target):context.records.has(target)),
-    excuses:(row,spec,checks)=>checks.isAdvisory(row)},
+    excuses:(row,spec,checks)=>checks.isAdvisory(row)||spec==="Verified by"&&String(row.Compliance??"").trim()==="Waived"},
   no_findings:{columns:()=>[],passes:(row,spec,context)=>!context.findingIds.has(context.id(row))},
   unchanged_since:{columns:()=>[]},
 };

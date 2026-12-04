@@ -38,7 +38,7 @@ Each gate in the configuration can list `checks`, declarative conditions that sa
 | `no_findings: true` | No record in scope has a trace finding, and the table has no table-level findings. |
 | `unchanged_since: true` | No record in scope changed, was added or was removed since its baseline without an approved change request (see Change control). |
 
-A record that is advice (see `checks` in [Configuration](configuration.md#advice-and-na)) passes `filled` and `linked`, and passes `in` when the cell is blank or N/A or the column is Compliance. Elsewhere an N/A cell counts as blank, unless N/A is a defined value of that column. Each result says how many records passed this way.
+A record that is advice (see `checks` in [Configuration](configuration.md#advice-and-na)) passes `filled` and `linked`, and passes `in` when the cell is blank or N/A or the column is Compliance. Elsewhere an N/A cell counts as blank, unless N/A is a defined value of that column. A requirement whose Compliance is `Waived` passes `linked` on `Verified by`, since a waived requirement needs no verifying test. Each result says how many records passed this way.
 
 `applies_to` selects the records a check covers. It defaults to `{"type": "Requirement"}` (or every record for `no_findings`). `type` takes a record type or a list, and any other key is a column whose value must equal the given text or be one of a list. A check that names a column the table lacks reports an error rather than passing. For a system-scoped gate such as DDR, checks cover only that system's scope.
 

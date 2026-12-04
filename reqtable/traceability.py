@@ -893,7 +893,7 @@ const trace=(()=>{
   function gateCheckItem(result,gateIndex,checkIndex){
     const {tone,mark}=gateCheckLabel(result);
     const records=result.error?[]:result.failing.filter(Boolean);
-    const count=result.error?escapeHtml(result.error):`${result.failing.length} of ${result.total} failing`+(result.excused.length?` · ${result.excused.length} passed as N/A or advice`:"");
+    const count=result.error?escapeHtml(result.error):`${result.failing.length} of ${result.total} failing`+(result.excused.length?` · ${result.excused.length} passed as N/A, advice or waived`:"");
     const show=records.length?` <button type="button" data-gate-show="${gateIndex}:${checkIndex}">Show records</button>`:"";
     const table=result.global?.length?`<ul class="gate-table-findings"><li><strong>Table-level findings</strong> (${result.global.length}): ${result.global.map(escapeHtml).join(" ")}</li></ul>`:"";
     return `<li data-check="${escapeHtml(result.id)}"><span class="gate-mark ${tone}">${mark}</span> ${escapeHtml(result.description||result.id)} <span class="meta">${count}</span>${show}${table}</li>`;

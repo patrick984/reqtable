@@ -217,7 +217,7 @@ class GateTests(unittest.TestCase):
             "blocked": False,
             "checks": [result],
         }
-        self.assertIn("(4 passed as N/A or advice)", format_result(gate)[1])
+        self.assertIn("(4 passed as N/A, advice or waived)", format_result(gate)[1])
 
 
 class VerificationCountTests(unittest.TestCase):
