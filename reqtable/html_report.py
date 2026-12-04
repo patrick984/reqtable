@@ -2622,7 +2622,7 @@ __TRACE_HTML__
   <form id="quality-dismiss-form"><div class="help-head"><h2 id="quality-dismiss-title">Dismiss finding</h2><button type="button" id="quality-dismiss-cancel">Cancel</button></div>
     <div class="help-body"><p id="quality-dismiss-description"></p>
       <label for="quality-dismiss-reason">Reason for accepting this wording</label>
-      <textarea id="quality-dismiss-reason" required rows="3"></textarea>
+      <textarea id="quality-dismiss-reason" class="grow" required rows="3"></textarea>
       <p class="meta">This exception applies to this cell content and rule. Editing the content triggers a fresh review. Save a report copy to retain it.</p>
       <button type="submit" class="primary">Dismiss finding</button>
     </div>

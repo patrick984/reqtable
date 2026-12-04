@@ -17,17 +17,30 @@ DIALOG = r"""
 dialog.sized{width:var(--dialog-width,min(720px,calc(100vw - 24px)));height:var(--dialog-height,fit-content);min-width:min(320px,calc(100vw - 24px));min-height:min(120px,calc(100vh - 24px));max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);padding:0;overflow:hidden;resize:both}
 dialog.sized[open]{display:flex;flex-direction:column}
 dialog.sized>form,dialog.sized>.dlg{display:flex;flex-direction:column;flex:1;min-height:0}
+dialog.sized .help-body:has(.grow){display:flex;flex-direction:column}
+dialog.sized .help-body:has(.grow)>button{align-self:flex-start}
+dialog.sized .help-body>:has(>.grow),dialog.sized .grow{flex:1 0 auto}
 """
 
 # A centred dialog grows both ways, so its corner would run from the pointer. Pin it where it is first.
+# The marked text box and the dialog share the height: dragging either one resizes both.
 DIALOG_JS = r"""
 for(const dialog of document.querySelectorAll("dialog.sized")){
+  const pin=box=>Object.assign(dialog.style,{margin:"0",left:`${box.left}px`,top:`${box.top}px`,
+    maxWidth:`${innerWidth-box.left-8}px`,maxHeight:`${innerHeight-box.top-8}px`});
   dialog.addEventListener("pointerdown",event=>{
-    if(event.target!==dialog)return;
     const box=dialog.getBoundingClientRect();
+    if(event.target.matches(".grow")){
+      pin(box);
+      event.target.style.height=getComputedStyle(event.target).height;
+      dialog.style.removeProperty("height");
+      return;
+    }
+    if(event.target!==dialog)return;
     if(event.clientX>box.right||event.clientY>box.bottom||event.clientX<box.left||event.clientY<box.top)return;
-    Object.assign(dialog.style,{margin:"0",left:`${box.left}px`,top:`${box.top}px`,
-      maxWidth:`${innerWidth-box.left-8}px`,maxHeight:`${innerHeight-box.top-8}px`});
+    pin(box);
+    dialog.style.height=`${box.height}px`;
+    for(const area of dialog.querySelectorAll(".grow"))area.style.removeProperty("height");
   });
   dialog.addEventListener("close",()=>dialog.removeAttribute("style"));
   addEventListener("resize",()=>dialog.removeAttribute("style"));
