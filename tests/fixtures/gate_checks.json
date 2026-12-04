@@ -186,6 +186,18 @@
     "applies_to": {
      "type": "Requirement"
     },
+    "linked": "Verified by"
+   },
+   "total": 3,
+   "failing": [
+    "R2"
+   ]
+  },
+  {
+   "check": {
+    "applies_to": {
+     "type": "Requirement"
+    },
     "linked": "Allocated to",
     "leaf": true
    },

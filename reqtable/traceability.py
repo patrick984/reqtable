@@ -495,9 +495,13 @@ function workspaceControls({view,develop,systemScope,modes,matrix,system,glossar
     + GRAPH_MODEL_JS
 )
 
+# Where the links panel docks beside the table; on a narrower screen it covers the table.
+PANEL_DOCKS = "screen and (min-width:901px)"
+
 TRACE_UI_JS = (
     GLOSSARY_UI_JS
     + GRAPH_UI_JS
+    + f"const tracePanelDocks={PANEL_DOCKS!r};\n"
     + r"""
 const trace=(()=>{
   const panel=$("#trace-panel"),detail=$("#trace-record"),tree=$("#trace-tree");
@@ -705,7 +709,7 @@ const trace=(()=>{
     }));
   }
 
-  const viewColumns=()=>configuredViewColumns(data.options.columnViews?.[view==="glossary"?glossaryKind:view],data.meta.idColumn);
+  const viewColumns=(at=view,kind=glossaryKind)=>configuredViewColumns(data.options.columnViews?.[at==="glossary"?kind:at],data.meta.idColumn);
   // A test's own columns are offered for requirements only where the table already fills them there.
   // Keyed on the data, since an edit to these columns can leave the index as it was.
   let used=new Map(),usedVersion=null;
@@ -714,12 +718,12 @@ const trace=(()=>{
     if(!used.has(name))used.set(name,[...syncIndex().records.values()].some(({type,row})=>type==="Requirement"&&row[name]?.trim()));
     return used.get(name);
   }
-  function columnAvailable(name){
-    const configured=viewColumns();
+  function columnAvailable(name,at=view,kind=glossaryKind){
+    const configured=viewColumns(at,kind);
     if(configured)return configured.order.includes(name);
-    if(view==="requirements")return !traceMetadata.has(name)&&(!testColumns.has(name)||usedByRequirements(name));
-    if(listViews[view])return listViews[view].columns.has(name);
-    if(view==="glossary")return glossaryKinds[glossaryKind].columns.has(name);
+    if(at==="requirements")return !traceMetadata.has(name)&&(!testColumns.has(name)||usedByRequirements(name));
+    if(listViews[at])return listViews[at].columns.has(name);
+    if(at==="glossary")return glossaryKinds[kind].columns.has(name);
     return true;
   }
   function defaultHidden(){
@@ -767,7 +771,7 @@ const trace=(()=>{
   }
   function selectView(next){
     if(view===next||!canNavigate())return;
-    close();
+    closeOverlay();
     const carry=next==="map"&&mapLanes[index.records.get(selected)?.type]?selected:"";
     step(()=>{switchView(next);if(carry)focusRecord(carry);},carry);
   }
@@ -893,7 +897,7 @@ const trace=(()=>{
   function gateCheckItem(result,gateIndex,checkIndex){
     const {tone,mark}=gateCheckLabel(result);
     const records=result.error?[]:result.failing.filter(Boolean);
-    const count=result.error?escapeHtml(result.error):`${result.failing.length} of ${result.total} failing`+(result.excused.length?` · ${result.excused.length} passed as N/A or advice`:"");
+    const count=result.error?escapeHtml(result.error):`${result.failing.length} of ${result.total} failing`+(result.excused.length?` · ${result.excused.length} passed as N/A, advice or waived`:"");
     const show=records.length?` <button type="button" data-gate-show="${gateIndex}:${checkIndex}">Show records</button>`:"";
     const table=result.global?.length?`<ul class="gate-table-findings"><li><strong>Table-level findings</strong> (${result.global.length}): ${result.global.map(escapeHtml).join(" ")}</li></ul>`:"";
     return `<li data-check="${escapeHtml(result.id)}"><span class="gate-mark ${tone}">${mark}</span> ${escapeHtml(result.description||result.id)} <span class="meta">${count}</span>${show}${table}</li>`;
@@ -909,7 +913,7 @@ const trace=(()=>{
   function showGateRecords(gate,check){
     const result={...check,failing:check.failing.filter(Boolean)};
     if(!canNavigate())return;
-    close();
+    closeOverlay();
     step(()=>{
       if(gate.scope==="system")descendants=true;
       else{system="";unallocated=false;}
@@ -1074,6 +1078,7 @@ const trace=(()=>{
     renderLayout();
     (detail.querySelector("h3")??$("#trace-title")).focus({preventScroll:true});
   }
+  const closeOverlay=()=>{if(!matchMedia(tracePanelDocks).matches)close();};
   function close(){
     if(panel.hidden)return;
     panel.hidden=true;
@@ -1501,7 +1506,7 @@ const trace=(()=>{
   $("#trace-glossary-kind").addEventListener("click",event=>{
     const kind=event.target.closest("[data-glossary-kind]")?.dataset.glossaryKind;
     if(!kind||kind===glossaryKind||!canNavigate())return;
-    close();
+    closeOverlay();
     step(()=>switchView("glossary",null,kind));
   });
   modeBar.addEventListener("click",event=>{
@@ -1522,7 +1527,7 @@ const trace=(()=>{
   $("#trace-system-delete").addEventListener("click",()=>openDeletion(selectedSystem));
   $("#trace-system-requirements").addEventListener("click",()=>{
     if(!canNavigate())return;
-    close();
+    closeOverlay();
     changeScope(selectedSystem);
     systemSelect.focus();
   });
@@ -1775,11 +1780,19 @@ const trace=(()=>{
       ...(newId?renameRecordUses(state.currentRows,index.values,index.records.get(oldId)?.type,oldId,newId):[])],
     isRequirement:row=>traceType(row)==="Requirement",
     allocate:row=>{if(view==="requirements"&&system)row["Allocated to"]=system;},
+    // Stay in the current grid when it can show the cell, else take the first view that can, in menu order.
     reveal:(id,column)=>{
-      const destination=homeView(index.records.get(id)?.type);
-      if(view!=="all"&&(view!==destination||(destination==="glossary"&&glossaryKind!==kindOf(id))))
-        switchView(destination==="systems"?"all":destination,null,kindOf(id));
-      if(view==="systems"||(column&&!columnAvailable(column)))switchView("all");
+      const type=index.records.get(id)?.type??(data.rows.find(row=>row.id===id)?.cells.Type?.old?.trim()||"Requirement");
+      const kind=glossaryKinds.values.types.includes(type)?"values":"terms";
+      const shows=(at,kind)=>{
+        const listed=at==="all"||(at==="glossary"?glossaryKinds[kind].types:at==="requirements"?["Requirement"]:listViews[at]?.types??[]).includes(type);
+        const modes=Object.keys(listViews[at]?.modes??{});
+        return listed&&(!modes.length||(viewModes.get(at)??modes[0])===modes[0])&&(!column||columnAvailable(column,at,kind));
+      };
+      if(!shows(view,glossaryKind)){
+        const views=[...viewBar.querySelectorAll("[data-trace-view]")].map(button=>button.dataset.traceView);
+        switchView(views.find(at=>shows(at,kind))??"all",null,kind);
+      }
       revealed=id;
     },
     panel};
@@ -2068,8 +2081,9 @@ TRACE_CSS = (
 .vcrm-legend {display:flex;flex-wrap:wrap;gap:2px 18px;font-weight:400;color:var(--muted);margin-top:3px}
 #trace-matrix-table tbody td:nth-child(2) {min-width:12rem;width:100%}
 #trace-matrix[hidden],#trace-controls[hidden],#trace-view-mode[hidden],#trace-systems[hidden],#trace-gates[hidden],#trace-scope[hidden],#trace-glossary-kind[hidden],.trace-actions[hidden],#trace-record-form label[hidden],#trace-delete-form label[hidden] {display:none}
-@media screen and (min-width:901px) {body:has(#trace-panel:not([hidden])) .page {margin-right:380px}}
-@media screen and (max-width:650px) {#trace-systems {grid-template-columns:1fr}}
+"""
+    + f"@media {PANEL_DOCKS} {{body:has(#trace-panel:not([hidden])) .page {{margin-right:380px}}}}\n"
+    + """@media screen and (max-width:650px) {#trace-systems {grid-template-columns:1fr}}
 @page matrix {size:landscape}
 @media print {
   body:has(#trace-matrix:not([hidden])) {page:matrix}
