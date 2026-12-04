@@ -27,7 +27,14 @@ uv tool install /tmp/reqtable-dist/reqtable-*.whl
 reqtable --version
 ```
 
-To release, bump `__version__` in a pull request and merge it, then create a GitHub release whose tag is `v` plus the version (for example `v0.2.0`). The `publish` workflow builds the package and uploads it to PyPI. It fails if the tag and `__version__` disagree.
+To release:
+
+1. Bump `__version__` in a pull request and merge it.
+2. Create a **draft** GitHub release whose tag is `v` plus the version (for example `v0.2.0`), targeting `main`, with notes for the pull requests merged since the last tag. A draft does not create the tag.
+3. Publish the draft. Publishing creates the tag on the current tip of `main` and starts the `publish` workflow, which builds the package and uploads it to PyPI. The workflow fails if the tag and `__version__` disagree.
+4. Approve the `pypi` deployment. The environment requires the maintainer's approval before the upload runs.
+
+An agent working through the machine account (`patrick984-bot`) can do steps 1 and 2: open the version pull request and write the draft. Only the maintainer merges, publishes the draft and approves the deployment. The `protect-release-tags` ruleset stops anyone from deleting or moving a `v*` tag, so a published tag cannot be withdrawn. This is why the agent stops at a draft.
 
 One-time PyPI setup (trusted publishing, so no token is stored):
 
