@@ -2380,16 +2380,25 @@ WORD_DIFF_JS = r"""
 // Indexes of the tokens only in a (removed) and only in b (added), from a longest common subsequence.
 function wordChanges(a,b){
   const removed=new Set(),added=new Set();
-  if(!a.length||!b.length||a.length*b.length>20000)return [removed,added];
-  const dp=Array.from({length:a.length+1},()=>new Uint32Array(b.length+1));
-  for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--){
-    dp[i][j]=a[i]===b[j]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
+  if(!a.length||!b.length)return [removed,added];
+  let start=0,endA=a.length,endB=b.length;
+  while(start<endA&&start<endB&&a[start]===b[start])start++;
+  while(endA>start&&endB>start&&a[endA-1]===b[endB-1]){endA--;endB--;}
+  const n=endA-start,m=endB-start;
+  if(n*m>1000000){
+    for(let i=start;i<endA;i++)removed.add(i);
+    for(let j=start;j<endB;j++)added.add(j);
+    return [removed,added];
+  }
+  const dp=Array.from({length:n+1},()=>new Uint32Array(m+1));
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--){
+    dp[i][j]=a[start+i]===b[start+j]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
   }
   let i=0,j=0;
-  while(i<a.length||j<b.length){
-    if(i<a.length&&j<b.length&&a[i]===b[j]){i++;j++;}
-    else if(j>=b.length||(i<a.length&&dp[i+1][j]>=dp[i][j+1]))removed.add(i++);
-    else added.add(j++);
+  while(i<n||j<m){
+    if(i<n&&j<m&&a[start+i]===b[start+j]){i++;j++;}
+    else if(j>=m||(i<n&&dp[i+1][j]>=dp[i][j+1]))removed.add(start+i++);
+    else added.add(start+j++);
   }
   return [removed,added];
 }
