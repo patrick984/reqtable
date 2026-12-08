@@ -637,22 +637,6 @@ $("#dismiss-status").addEventListener("click",()=>{$("#save-status").textContent
 
 /* Develop-mode editing and browser-side persistence. */
 function developMode(){return data.meta.documentMode==="develop";}function diffActive(){return state.compareWith!==null;}function rowId(row){return String(row[data.meta.idColumn]??"").trim();}function byId(rows){return new Map(rows.map(row=>[rowId(row),row]));}
-function wordChanges(a,b){
-  const removed=new Set(),added=new Set();
-  if(!a.length||!b.length||a.length*b.length>20000)return [removed,added];
-  const dp=Array.from({length:a.length+1},()=>new Uint32Array(b.length+1));
-  for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--){
-    dp[i][j]=a[i]===b[j]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
-  }
-  let i=0,j=0;
-  while(i<a.length||j<b.length){
-    if(i<a.length&&j<b.length&&a[i]===b[j]){i++;j++;}
-    else if(j>=b.length||(i<a.length&&dp[i+1][j]>=dp[i][j+1]))removed.add(i++);
-    else added.add(j++);
-  }
-  return [removed,added];
-}
-const diffTokens=/\s+|[\p{L}\p{N}_]+|[^\p{L}\p{N}_\s]/gu;
 function highlightToken(token,changed,kind){
   const text=escapeHtml(token);
   return changed&&token.trim()?`<span class="diff-word ${kind}-word">${text}</span>`:text;
@@ -2392,6 +2376,26 @@ document.addEventListener("keydown",event=>{
     + QUALITY_JS
 )
 
+WORD_DIFF_JS = r"""
+// Indexes of the tokens only in a (removed) and only in b (added), from a longest common subsequence.
+function wordChanges(a,b){
+  const removed=new Set(),added=new Set();
+  if(!a.length||!b.length||a.length*b.length>20000)return [removed,added];
+  const dp=Array.from({length:a.length+1},()=>new Uint32Array(b.length+1));
+  for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--){
+    dp[i][j]=a[i]===b[j]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
+  }
+  let i=0,j=0;
+  while(i<a.length||j<b.length){
+    if(i<a.length&&j<b.length&&a[i]===b[j]){i++;j++;}
+    else if(j>=b.length||(i<a.length&&dp[i+1][j]>=dp[i][j+1]))removed.add(i++);
+    else added.add(j++);
+  }
+  return [removed,added];
+}
+const diffTokens=/\s+|[\p{L}\p{N}_]+|[^\p{L}\p{N}_\s]/gu;
+"""
+
 FILTER_JS = r"""
 const naturalCompare=new Intl.Collator(undefined,{numeric:true,sensitivity:"base"}).compare;
 // Listed options are never blank, so "" cannot collide with a real value.
@@ -2728,6 +2732,7 @@ def render_report(data: dict[str, Any]) -> str:
             + GATE_CHECKS_JS
             + POPOVER_JS
             + COLUMN_MODEL_JS
+            + WORD_DIFF_JS
             + JS
             + FILTER_JS
             + WINDOW_JS
