@@ -954,15 +954,6 @@ def _ordered_diff_ids(old: CsvTable, new: CsvTable) -> list[str]:
     return result
 
 
-def _cell(
-    column: str,
-    old_value: str | None,
-    new_value: str | None,
-    changed: bool,
-) -> dict[str, Any]:
-    return {"column": column, "old": old_value, "new": new_value, "changed": changed}
-
-
 def generation_time() -> str:
     epoch = os.environ.get("SOURCE_DATE_EPOCH")
     if epoch is not None:
@@ -1144,7 +1135,12 @@ def build_report_data(
                 and _comparison_value("" if old_value is None else old_value, config)
                 != _comparison_value("" if new_value is None else new_value, config)
             )
-            cells[column] = _cell(column, old_value, new_value, changed)
+            cells[column] = {
+                "column": column,
+                "old": old_value,
+                "new": new_value,
+                "changed": changed,
+            }
         rows.append(
             {
                 "id": requirement_id,
