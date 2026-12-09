@@ -30,14 +30,14 @@ def contrast(a, b):
 # (foreground token, tokens it sits on, minimum ratio, what it draws)
 PAIRS = [
     ("placeholder", ("panel",), 4.5, "placeholder text, inputs are var(--panel)"),
-    ("line", ("panel", "bg"), 3.0, "input and button borders (WCAG 1.4.11)"),
+    ("border", ("panel", "bg"), 3.0, "input and button borders (WCAG 1.4.11)"),
 ]
 
 
 class ThemeContrastTests(unittest.TestCase):
     def test_base_draws_controls_from_these_tokens(self):
         self.assertIn("background:var(--panel)", BASE)
-        self.assertIn("border:1px solid var(--line)", BASE)
+        self.assertIn("border:1px solid var(--border)", BASE)
 
     def test_tokens_meet_wcag_2_1_contrast(self):
         for scheme, tokens in palettes().items():
