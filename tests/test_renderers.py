@@ -6,9 +6,6 @@ import unittest
 
 from reqtable.html_report import RENDER_JS, WORD_DIFF_JS
 
-# markdownDiff walks the rendered Markdown as DOM text nodes. This stand-in
-# parses the small, well-formed HTML the renderer writes and serializes it the
-# way a browser does (text escapes only & < >).
 FAKE_DOM = r"""
 const entities={"&amp;":"&","&lt;":"<","&gt;":">","&quot;":'"',"&#39;":"'"};
 class FakeText{

@@ -2348,7 +2348,6 @@ function wordChanges(a,b){
 const diffTokens=/\s+|[\p{L}\p{N}_]+|[^\p{L}\p{N}_\s]/gu;
 """
 
-# The Markdown and diff renderers the report runs in the browser. Tests load this on its own.
 RENDER_JS = r"""
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function commentInline(text){
