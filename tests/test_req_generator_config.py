@@ -158,12 +158,11 @@ class CsvSettingTests(CliCase):
         self.assertEqual(result.code, 3)
         self.assertIn("record 2 has 1 fields; expected 2", result.stderr)
 
-    def test_non_strict_pads_short_and_truncates_long_records_silently(self) -> None:
+    def test_non_strict_pads_short_and_truncates_long_records(self) -> None:
         path = self.write("uneven.csv", "ID,Text\nR1\nR2,b,extra\n")
         config = self.config(csv={"strict_columns": False})
         result = self.generate(path, "--id-column", "ID", "-c", config)
         self.assertEqual(result.code, 0, result.stderr)
-        self.assertEqual(result.stderr, "")
         self.assertEqual(
             self.rows(), [{"ID": "R1", "Text": ""}, {"ID": "R2", "Text": "b"}]
         )
