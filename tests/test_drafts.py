@@ -94,6 +94,49 @@ assert.equal(draftMessage(decisions,"restore",()=>"then"),"Unsaved edits from th
 """
         )
 
+    def test_quality_review_survives_a_draft_round_trip(self):
+        self.run_js(
+            self.PRELUDE
+            + r"""
+const cloneValue=value=>JSON.parse(JSON.stringify(value));
+const saved={settings:{requirement_column:"Text",obligation:"shall"},dismissals:[]};
+const edited=cloneValue(saved);
+edited.settings.obligation="must";
+edited.settings.required_columns=["Text"];
+edited.dismissals.push({id:"R1",column:"Text",value:"One",finding:"vague",reason:"Agreed with the customer"});
+const write=extra=>draft({rowsDirty:false,qualityReview:edited,qualityDirty:true,...extra});
+const record=JSON.parse(JSON.stringify(write()));
+assert.deepEqual(record.qualityReview,edited);
+assert.equal(draft().qualityReview,null);
+const offer=(over={})=>draftOffer({record,fingerprint:"fp",developMode:true,savedRows:table().rows,
+  savedComments:[],savedQualityReview:saved,...over});
+assert.equal(offer(),"restore");
+assert.equal(offer({savedQualityReview:edited}),null);
+assert.equal(draftMessage(record,"restore",()=>"then"),"Unsaved edits from then (quality review changed).");
+const state={qualityReview:cloneValue(saved),decisions:[]};
+applyDraftReview(record,state);
+assert.deepEqual(state.qualityReview,edited);
+assert.equal(state.qualityReview.dismissals[0].reason,"Agreed with the customer");
+assert.notEqual(state.qualityReview,record.qualityReview);
+"""
+        )
+
+    def test_a_draft_from_the_previous_release_still_restores(self):
+        self.run_js(
+            self.PRELUDE
+            + r"""
+const cloneValue=value=>JSON.parse(JSON.stringify(value));
+const old=draft();
+delete old.qualityReview;
+assert.equal(draftOffer({record:old,fingerprint:"fp",developMode:true,savedRows:table().rows,
+  savedComments:[],savedQualityReview:{settings:{},dismissals:[]}}),"restore");
+assert.equal(draftMessage(old,"restore",()=>"then"),"Unsaved edits from then (2 rows changed).");
+const review={settings:{obligation:"shall"},dismissals:[]},state={qualityReview:review,decisions:[]};
+applyDraftReview(old,state);
+assert.equal(state.qualityReview,review);
+"""
+        )
+
     def test_banner_message(self):
         self.run_js(
             self.PRELUDE
