@@ -7,6 +7,8 @@ on:
 
 jobs:
   unittest:
+    # The main ruleset requires a check named "unittest", so the 3.14 leg keeps that name.
+    name: ${{ matrix.python-version == '3.14' && 'unittest' || format('unittest ({0})', matrix.python-version) }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
