@@ -2406,7 +2406,35 @@ function markdownDiff(oldText,newText){
   const oldHtml=highlight(left,removed,"removed"),newHtml=highlight(right,added,"added");
   return {oldHtml,newHtml,unifiedHtml:oldHtml+newHtml};
 }
-function browserDiff(oldText,newText){oldText=String(oldText);newText=String(newText);if(!oldText&&newText){const h=newText.split("\n").map(x=>`<div class="diff-line added-line">${escapeHtml(x)||"&nbsp;"}</div>`).join("");return{oldHtml:"",newHtml:h,unifiedHtml:h};}if(oldText&&!newText){const h=oldText.split("\n").map(x=>`<div class="diff-line removed-line">${escapeHtml(x)||"&nbsp;"}</div>`).join("");return{oldHtml:h,newHtml:"",unifiedHtml:h};}const a=oldText.split("\n"),b=newText.split("\n"),count=Math.max(a.length,b.length),oldParts=[],newParts=[],unified=[];for(let i=0;i<count;i++){if(i>=a.length){const h=`<div class="diff-line added-line">${escapeHtml(b[i])||"&nbsp;"}</div>`;newParts.push(h);unified.push(h);}else if(i>=b.length){const h=`<div class="diff-line removed-line">${escapeHtml(a[i])||"&nbsp;"}</div>`;oldParts.push(h);unified.push(h);}else if(a[i]===b[i]){const h=`<div class="diff-line context-line">${escapeHtml(a[i])||"&nbsp;"}</div>`;oldParts.push(h);newParts.push(h);unified.push(h);}else{const pair=diffWords(a[i],b[i]),oh=`<div class="diff-line removed-line">${pair[0]||"&nbsp;"}</div>`,nh=`<div class="diff-line added-line">${pair[1]||"&nbsp;"}</div>`;oldParts.push(oh);newParts.push(nh);unified.push(oh,nh);}}return{oldHtml:oldParts.join(""),newHtml:newParts.join(""),unifiedHtml:unified.join("")};}
+function browserDiff(oldText,newText){
+  oldText=String(oldText);newText=String(newText);
+  const line=(kind,html)=>`<div class="diff-line ${kind}-line">${html||"&nbsp;"}</div>`;
+  const plain=(kind,text)=>line(kind,escapeHtml(text));
+  if(!oldText&&newText){const h=newText.split("\n").map(x=>plain("added",x)).join("");return{oldHtml:"",newHtml:h,unifiedHtml:h};}
+  if(oldText&&!newText){const h=oldText.split("\n").map(x=>plain("removed",x)).join("");return{oldHtml:h,newHtml:"",unifiedHtml:h};}
+  const a=oldText.split("\n"),b=newText.split("\n"),[removed,added]=wordChanges(a,b);
+  const oldParts=[],newParts=[],unified=[];
+  let i=0,j=0;
+  while(i<a.length||j<b.length){
+    let endA=i,endB=j;
+    while(removed.has(endA))endA++;
+    while(added.has(endB))endB++;
+    if(endA===i&&endB===j){
+      const h=plain("context",a[i++]);j++;
+      oldParts.push(h);newParts.push(h);unified.push(h);
+      continue;
+    }
+    for(let k=0;i+k<endA||j+k<endB;k++){
+      if(i+k<endA&&j+k<endB){
+        const [left,right]=diffWords(a[i+k],b[j+k]),oh=line("removed",left),nh=line("added",right);
+        oldParts.push(oh);newParts.push(nh);unified.push(oh,nh);
+      }else if(i+k<endA){const h=plain("removed",a[i+k]);oldParts.push(h);unified.push(h);}
+      else{const h=plain("added",b[j+k]);newParts.push(h);unified.push(h);}
+    }
+    i=endA;j=endB;
+  }
+  return{oldHtml:oldParts.join(""),newHtml:newParts.join(""),unifiedHtml:unified.join("")};
+}
 """
 
 FILTER_JS = r"""
