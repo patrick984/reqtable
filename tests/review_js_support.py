@@ -4,14 +4,19 @@ import shutil
 import subprocess
 import unittest
 
-from reqtable.html_report import JS
+from reqtable import html_report
+
+REPORT_JS = "\n".join(
+    [html_report.JS]
+    + [value for name, value in vars(html_report).items() if name.endswith("_JS")]
+)
 
 NEEDS_NODE = unittest.skipUnless(
     shutil.which("node"), "Node is needed to exercise the report's JavaScript"
 )
 
 
-def js_function(name: str, source: str = JS) -> str:
+def js_function(name: str, source: str = REPORT_JS) -> str:
     """Return one top-level `function name(...)` declaration from report JS."""
     start = source.index(f"function {name}(")
     depth, index, seen = 0, source.index("){", start) + 1, False
