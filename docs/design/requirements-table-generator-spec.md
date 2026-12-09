@@ -315,7 +315,7 @@ Rows are matched by normalized requirement ID.
 
 ### 9.1 Row ordering
 
-The report uses the new CSV's row order. Removed rows are inserted near their former neighbors where a stable insertion point can be determined; otherwise they appear in a final “Removed requirements” section. This preserves current-document readability without implying that row reordering is a content change.
+The report uses the new CSV's row order. Removed rows are inserted near their former neighbors where a stable insertion point can be determined; otherwise they are appended after all other rows. This preserves current-document readability without implying that row reordering is a content change.
 
 Pure row movement is not treated as a requirement change.
 
@@ -380,7 +380,6 @@ The report header contains:
 - Document mode: a prominent `Review mode` or `Develop mode` badge
 - Input filenames, not full paths
 - Generation timestamp, expressed in local time with UTC offset
-- Requirement count
 - In diff mode: counts for added, removed, changed, and unchanged rows
 - A clear indication when configuration caused columns to be ignored for change detection
 
