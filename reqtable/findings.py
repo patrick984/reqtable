@@ -202,18 +202,24 @@ def check_test_coverage(
         return [name for name in found if not checks.is_word(name)]
 
     methods = values.get("Verification Method")
+    # prepare_trace_table adds blank trace columns, so a table that never fills Verified by has no such column.
+    tracks_tests = any(_trim(_cell(r.row, "Verified by")) for r in records.values())
     for record in records.values():
         if checks.is_advisory(record.row):
             continue
         tests = record.outgoing.get("Verified by", [])
         if not tests:
             if (
-                record.type == "Requirement"
+                tracks_tests
+                and record.type == "Requirement"
                 and not _trim(_cell(record.row, "Verified by"))
                 and methods
                 and "Test"
                 in defined_values(methods, record.row.get("Verification Method"))
-                and _trim(_cell(record.row, "Compliance")) != "Waived"
+                and verification_state(
+                    values, "Compliance", record.row.get("Compliance")
+                )
+                != "Waived"
             ):
                 issue(
                     record.id,
