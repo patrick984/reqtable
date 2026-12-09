@@ -72,6 +72,19 @@ python reqtable.pyz --extract-comments requirements-reviewed-PN.html \
 
 Use `--csv-base union` when extracting a diff report if comments on removed requirements must be retained.
 
+## Exit codes
+
+Errors are written to standard error. The exit code tells scripts what happened:
+
+| Code | Meaning |
+| ---: | --- |
+| 0 | Success |
+| 1 | The command ran, and its answer is no: `--check-gate` found the gate not ready, `--create-baseline` was blocked by a failing check, `--verify-baseline` found the baseline changed or not approved, or `--explain-record` found the record unchanged |
+| 2 | Command-line usage or configuration error |
+| 3 | Input file or CSV validation error |
+| 4 | Output write error |
+| 5 | Unexpected internal error |
+
 ## Documentation
 
 - [Point-and-click GUI](docs/gui.md): run every task from a browser form instead of the command line.
