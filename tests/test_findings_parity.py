@@ -1031,6 +1031,45 @@ class FindingParityTests(unittest.TestCase):
         self.assertEqual(self.assert_parity([item]), [[]])
         self.assertEqual(trace_findings(item["rows"], item["headers"], "ID"), [])
 
+    def test_a_requirement_verified_by_test_needs_linked_tests(self):
+        def method(name, aliases=""):
+            return {
+                "ID": f"M-{name}",
+                "Type": "Value",
+                "Field": "Verification Method",
+                "Name": name,
+                "Aliases": aliases,
+                "Definition": "Defined.",
+            }
+
+        rows = [
+            {"ID": "SYS", "Type": "System"},
+            {
+                "ID": "F-METHOD",
+                "Type": "Field",
+                "Name": "Verification Method",
+                "Multiple": "Yes",
+                "Definition": "How it is shown.",
+            },
+            method("Test"),
+            method("Demonstration"),
+            {"ID": "T-1", "Type": "Test", "Verification Method": "Test"},
+            {"ID": "R-GAP", "Verification Method": "Demonstration; Test"},
+            {"ID": "R-DEMO", "Verification Method": "Demonstration"},
+            {"ID": "R-LINKED", "Verification Method": "Test", "Verified by": "T-1"},
+            {
+                "ID": "R-WAIVED",
+                "Verification Method": "Test",
+                "Compliance": "Waived",
+            },
+        ]
+        item = case("tested requirements", rows)
+        message = "Verification Method includes “Test”, but Verified by lists no test."
+        expected = [
+            ("R-GAP", "Verified by", message),
+        ]
+        self.assertEqual(self.assert_parity([item]), [expected])
+
     def test_fixture_tables(self):
         found = self.assert_parity(fixture_cases())
         self.assertGreater(sum(map(len, found)), 50)
