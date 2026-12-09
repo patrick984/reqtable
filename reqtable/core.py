@@ -1344,6 +1344,10 @@ def extract_comments_csv(
     source = data["source"]
     mode = data["meta"].get("mode")
     if mode == "snapshot":
+        if csv_base != "new":
+            raise ConfigError(
+                "--csv-base applies only to a diff report; a snapshot report has one CSV"
+            )
         selected = source["new"]
         allowed_ids = {
             str(row.get(data["meta"]["idColumn"], "")).strip()
