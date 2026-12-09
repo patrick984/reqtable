@@ -1,5 +1,6 @@
 import re
 import unittest
+from typing import NamedTuple
 
 from reqtable.theme import BASE, TOKENS
 
@@ -27,10 +28,16 @@ def contrast(a, b):
     return (hi + 0.05) / (lo + 0.05)
 
 
-# (foreground token, tokens it sits on, minimum ratio, what it draws)
+class Pair(NamedTuple):
+    foreground: str
+    backgrounds: tuple
+    minimum: float
+    draws: str
+
+
 PAIRS = [
-    ("placeholder", ("panel",), 4.5, "placeholder text, inputs are var(--panel)"),
-    ("border", ("panel", "bg"), 3.0, "input and button borders (WCAG 1.4.11)"),
+    Pair("placeholder", ("panel",), 4.5, "placeholder text, inputs are var(--panel)"),
+    Pair("border", ("panel", "bg"), 3.0, "input and button borders (WCAG 1.4.11)"),
 ]
 
 
@@ -41,7 +48,7 @@ class ThemeContrastTests(unittest.TestCase):
 
     def test_tokens_meet_wcag_2_1_contrast(self):
         for scheme, tokens in palettes().items():
-            for foreground, backgrounds, minimum, what in PAIRS:
+            for foreground, backgrounds, minimum, draws in PAIRS:
                 for background in backgrounds:
                     with self.subTest(
                         scheme=scheme, pair=f"{foreground} on {background}"
@@ -50,7 +57,7 @@ class ThemeContrastTests(unittest.TestCase):
                         self.assertGreaterEqual(
                             ratio,
                             minimum,
-                            f"{what}: {tokens[foreground]} on {tokens[background]} is {ratio:.2f}:1",
+                            f"{draws}: {tokens[foreground]} on {tokens[background]} is {ratio:.2f}:1",
                         )
 
 
