@@ -77,6 +77,12 @@ class GitDifftoolWrapperTests(unittest.TestCase):
         id_column = self.run_wrapper(*self.csvs("ID"))
         self.assertEqual(id_column, "ID")
 
+    def test_config_without_an_id_column_falls_back_to_id(self) -> None:
+        config = self.root / "config.json"
+        config.write_text(json.dumps({"title": "Changes"}), encoding="utf-8")
+        id_column = self.run_wrapper(*self.csvs("ID"), REQTABLE_CONFIG=str(config))
+        self.assertEqual(id_column, "ID")
+
     def test_id_column_variable_wins_over_the_config(self) -> None:
         config = self.root / "config.json"
         config.write_text(json.dumps({"id_column": "Key"}), encoding="utf-8")

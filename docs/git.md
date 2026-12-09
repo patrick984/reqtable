@@ -17,7 +17,7 @@ git config difftool.prompt false
 git difftool --tool=reqtable REVISION_A REVISION_B -- path/to/requirements.csv
 ```
 
-The wrapper accepts `REQTABLE_CONFIG=/path/to/config.json`. With a configuration, the ID column comes from its `id_column` unless you also set `REQTABLE_ID_COLUMN`. Without one, the ID column is `REQTABLE_ID_COLUMN`, or `ID` when that is unset. The wrapper runs `python3`. Git may provide `/dev/null` for a newly added or deleted file; generate a snapshot for that case or compare two commits in which the CSV exists.
+The wrapper accepts `REQTABLE_CONFIG=/path/to/config.json`. With a configuration, the ID column comes from its `id_column` unless you also set `REQTABLE_ID_COLUMN`. Without one, or when its configuration has no `id_column`, the ID column is `REQTABLE_ID_COLUMN`, or `ID` when that is unset. The wrapper runs `python3`, or `python` when `python3` is not on `PATH`. Git may provide `/dev/null` for a newly added or deleted file; generate a snapshot for that case or compare two commits in which the CSV exists.
 
 ## Compare against a git checkpoint
 
