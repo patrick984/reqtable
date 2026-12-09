@@ -59,8 +59,6 @@ RENDER_JS = (
     shutil.which("node"), "Node is needed to exercise the report's JavaScript"
 )
 class WordDiffBoundTests(unittest.TestCase):
-    """Word diff is skipped when the tokens left after trimming the common prefix and suffix pair up to more than 1,000,000."""
-
     def run_js(self, assertions):
         subprocess.run(
             ["node"],
@@ -68,7 +66,6 @@ class WordDiffBoundTests(unittest.TestCase):
             + WORD_DIFF_JS
             + RENDER_JS
             + r"""
-// Old has 1000 tokens, new has `newTokens`; only the middle "=" is shared.
 const render=newTokens=>{
   const old="(".repeat(500)+"="+"(".repeat(499);
   const now=")".repeat(newTokens-501)+"="+")".repeat(500);
