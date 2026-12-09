@@ -17,6 +17,10 @@ ruff format .
 
 CI runs `ruff format --check .` and fails the pull request if any file would change. It pins ruff `0.17.5`, so install the same version locally to get identical output (`pip install ruff==0.17.5`). Only formatting is enforced; lint rules are off.
 
+## Offline checks
+
+reqtable must stay offline and dependency-free. `tests/test_offline.py` fails if `pyproject.toml` declares a dependency, if the package imports a non-stdlib module, or if a generated report or the GUI page would load an external resource. The `offline` CI job also runs the suite with networking disabled and installs the built wheel with no package index.
+
 ## Releasing
 
 `pyproject.toml` takes the package version from `__version__` in `reqtable/__init__.py`. To check the package locally:
