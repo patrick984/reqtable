@@ -1,0 +1,61 @@
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import re
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+
+from reqtable.cli import main
+
+DATA_BLOCK = re.compile(
+    r'<script\s+id="reqtable-data"\s+type="application/json">(.*?)</script>',
+    re.DOTALL,
+)
+
+
+class Result:
+    def __init__(self, code: int, stdout: str, stderr: str) -> None:
+        self.code = code
+        self.stdout = stdout
+        self.stderr = stderr
+
+
+class CliCase(unittest.TestCase):
+    def setUp(self) -> None:
+        self._directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self._directory.cleanup)
+        self.root = Path(self._directory.name)
+
+    def write(self, name: str, content: str | bytes) -> Path:
+        path = self.root / name
+        if isinstance(content, bytes):
+            path.write_bytes(content)
+        else:
+            path.write_text(content, encoding="utf-8")
+        return path
+
+    def config(self, **values: Any) -> Path:
+        return self.write("config.json", json.dumps(values))
+
+    def run_cli(self, *argv: object) -> Result:
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = main([str(item) for item in argv])
+        return Result(code, stdout.getvalue(), stderr.getvalue())
+
+    def generate(self, *argv: object, name: str = "out.html") -> Result:
+        output = self.root / name
+        return self.run_cli(*argv, "-o", output)
+
+    def data(self, name: str = "out.html") -> dict[str, Any]:
+        return report_data((self.root / name).read_text(encoding="utf-8"))
+
+
+def report_data(html: str) -> dict[str, Any]:
+    match = DATA_BLOCK.search(html)
+    assert match, "no embedded report data"
+    return json.loads(match.group(1))
