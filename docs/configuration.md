@@ -10,7 +10,7 @@ Pass it with `--config reqtable.json`. Explicit command-line options override co
 
 ## CSV record width
 
-By default (`"csv": {"strict_columns": true}`) a record whose field count differs from the header stops the run with an error naming the record. With `"strict_columns": false`, a short record is padded with empty values and a record with extra fields is cut to the header width. Each cut record produces a warning that names the file, the record number, the record's ID and how many fields were dropped. The warning prints to stderr and appears in the report's warnings.
+By default (`"csv": {"strict_columns": true}`) a record whose field count differs from the header stops the run with an error naming the record. With `"strict_columns": false`, a short record is padded with empty values and a record with extra fields is cut to the header width. A file that has cut records produces one warning that names the file, how many records lost fields, and the first such record and its ID. Records whose extra fields are all empty (trailing delimiters) produce no warning. The warning goes to standard error, and to the GUI run log; the report does not display it.
 
 ## Columns in each view
 

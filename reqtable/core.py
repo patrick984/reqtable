@@ -835,6 +835,8 @@ def read_csv_source(csv_source: CsvSource, config: dict[str, Any]) -> CsvTable:
         warnings = list(csv_source.warnings)
         by_id: dict[str, dict[str, str]] = {}
         record_by_id: dict[str, int] = {}
+        dropped_records = 0
+        first_dropped: tuple[int, str] | None = None
         try:
             for record_number, values in enumerate(reader, start=2):
                 if values == []:
@@ -845,7 +847,7 @@ def read_csv_source(csv_source: CsvSource, config: dict[str, Any]) -> CsvTable:
                     )
                 if len(values) < len(headers):
                     values += [""] * (len(headers) - len(values))
-                dropped = max(len(values) - len(headers), 0)
+                dropped = any(v.strip() for v in values[len(headers) :])
                 values = values[: len(headers)]
                 row = {
                     header: value.replace("\r\n", "\n").replace("\r", "\n")
@@ -862,11 +864,9 @@ def read_csv_source(csv_source: CsvSource, config: dict[str, Any]) -> CsvTable:
                         f"{record_by_id[normalized_id]} and {record_number}"
                     )
                 if dropped:
-                    warnings.append(
-                        f"{source}: record {record_number} (ID {normalized_id}) has "
-                        f"{len(headers) + dropped} fields; expected {len(headers)}; "
-                        f"dropped {dropped} extra field{'s' if dropped > 1 else ''}"
-                    )
+                    dropped_records += 1
+                    if first_dropped is None:
+                        first_dropped = (record_number, normalized_id)
                 rows.append(row)
                 ids.append(normalized_id)
                 by_id[normalized_id] = row
@@ -875,6 +875,12 @@ def read_csv_source(csv_source: CsvSource, config: dict[str, Any]) -> CsvTable:
             raise InputError(
                 f"{source}: invalid CSV near record {reader.line_num}: {exc}"
             ) from exc
+    if first_dropped:
+        warnings.append(
+            f"{source}: dropped extra fields from {dropped_records} "
+            f"record{'s' if dropped_records > 1 else ''} "
+            f"(first: record {first_dropped[0]}, ID {first_dropped[1]})"
+        )
     return CsvTable(
         source,
         csv_source.filename,
