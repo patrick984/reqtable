@@ -39,6 +39,17 @@ Things to know about the numbers:
 
 Reqtable only reads workbooks; it never writes one.
 
+## Find a change you cannot see
+
+A comparison can mark a record changed when the two versions look the same. Excel and other tools can add characters that are hard to see: a no-break space in place of a space, a curly quote in place of a straight one, or line breaks at the end of a cell. To list the cells of one record that differ, add `--explain-record` with the record's ID:
+
+```sh
+python reqtable.pyz --old requirements.csv --new requirements.xlsx --sheet Requirements \
+  --id-column ID --explain-record TERM-CSV
+```
+
+Each line names a column, then the older and newer values, separated by tabs. Each value is cut to where the versions differ, with `…` where text is left out. Characters that look like other characters are written out by name, such as `<U+00A0 NO-BREAK SPACE>` or `<U+000A LINE FEED>`. The command uses the comparison's own rules, so it lists exactly the cells the report marks changed. It exits with 1 when the record is the same in both files. In the GUI, use **Why is a record marked changed?**.
+
 ## Real-world workbooks
 
 CSV inputs stay strict. A workbook is repaired while it is imported, so a report or a diff of two workbooks does not stop on a few untidy rows. Each repair prints a `warning:` line on stderr and is listed in the report's warnings.

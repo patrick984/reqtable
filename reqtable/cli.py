@@ -4,6 +4,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 from . import __version__
 from .baselines import (
@@ -36,6 +37,7 @@ from .core import (
     load_config,
     read_csv_source,
 )
+from .explain import explain_record
 from .gates import evaluate_gate, format_result, table_findings
 from .html_report import render_report
 from .review import build_package, import_decisions, sign_off, verify_baseline
@@ -61,6 +63,12 @@ def parser() -> argparse.ArgumentParser:
         help="old/baseline CSV or .xlsx for diff mode, or git:REV[:PATH] to read a CSV from a git revision",
     )
     result.add_argument("--new", help="new/current CSV or .xlsx for diff mode")
+    result.add_argument(
+        "--explain-record",
+        metavar="ID",
+        help="with --old and --new, print each cell of this record that the diff marks changed, cut to where the "
+        "versions differ, with hidden characters such as no-break spaces named; exit 1 if the record is unchanged",
+    )
     result.add_argument(
         "--extract-comments",
         metavar="REPORT.html",
@@ -574,11 +582,16 @@ def run(argv: list[str] | None = None) -> int:
         raise ConfigError("--reason applies only with --waive")
     if args.system and not (args.create_baseline or args.check_gate):
         raise ConfigError("--system applies only to --create-baseline and --check-gate")
+    if args.explain_record and (args.output or not (args.old and args.new)):
+        raise ConfigError(
+            "--explain-record needs --old and --new and prints its answer instead of writing --output"
+        )
     if (
         not args.output
         and not baseline_command
         and not args.check_gate
         and not review_command
+        and not args.explain_record
     ):
         raise ConfigError("--output is required")
     selection = XlsxSelection(args.table, args.sheet, args.header_row)
@@ -627,6 +640,8 @@ def run(argv: list[str] | None = None) -> int:
             old_source = input_source(args.old, selection, config)
         old = read_csv_source(old_source, config)
         new = read_csv_source(input_source(args.new, selection, config), config)
+        if args.explain_record:
+            return print_explanation(old, new, args.explain_record, config)
     else:
         if not args.input:
             raise ConfigError("snapshot mode requires an input CSV")
@@ -658,6 +673,17 @@ def run(argv: list[str] | None = None) -> int:
         print(f"warning: {warning}", file=sys.stderr)
     atomic_write_text(args.output, render_report(data))
     return 0
+
+
+def print_explanation(
+    old: CsvTable, new: CsvTable, record_id: str, config: dict[str, Any]
+) -> int:
+    differences = explain_record(old, new, record_id, config)
+    for difference in differences:
+        print(f"{difference.column}\t{difference.old}\t{difference.new}")
+    if not differences:
+        print(f"{record_id} is the same in both files.", file=sys.stderr)
+    return 0 if differences else 1
 
 
 def main(argv: list[str] | None = None) -> int:

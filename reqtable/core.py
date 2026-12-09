@@ -901,6 +901,23 @@ def _comparison_value(value: str, config: dict[str, Any]) -> str:
     return value
 
 
+def changed_columns(
+    old_row: dict[str, str],
+    new_row: dict[str, str],
+    columns: list[str],
+    config: dict[str, Any],
+) -> list[str]:
+    """The columns a diff report marks changed for a record present in both versions."""
+    ignored = set(config["diff"]["ignore_columns"])
+    return [
+        column
+        for column in columns
+        if column not in ignored
+        and _comparison_value(old_row.get(column, ""), config)
+        != _comparison_value(new_row.get(column, ""), config)
+    ]
+
+
 def _tokens(line: str) -> list[str]:
     return re.findall(r"\s+|\w+|[^\w\s]", line, flags=re.UNICODE)
 
@@ -1229,14 +1246,11 @@ def build_report_data(
         elif new_row is None:
             status = "removed"
         else:
-            changed_columns = [
-                column
-                for column in columns
-                if column not in ignored
-                and _comparison_value(old_row.get(column, ""), config)
-                != _comparison_value(new_row.get(column, ""), config)
-            ]
-            status = "changed" if changed_columns else "unchanged"
+            status = (
+                "changed"
+                if changed_columns(old_row, new_row, columns, config)
+                else "unchanged"
+            )
         counts[status] += 1
         cells: dict[str, dict[str, Any]] = {}
         for column in columns:
