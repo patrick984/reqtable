@@ -388,6 +388,36 @@ WORKFLOWS: tuple[Workflow, ...] = (
         group=COMPARE,
     ),
     Workflow(
+        "explain_record",
+        "Why is a record marked changed?",
+        "Show each cell of one record that differs between two versions, with hidden characters such as no-break "
+        "spaces and line breaks named, for when the comparison marks a change you cannot see.",
+        (
+            _source("old", "Older version", "--old", "The file to compare against."),
+            _source(
+                "new", "Newer version", "--new", "The file with the latest changes."
+            ),
+            *READ_BLOCK,
+            Field(
+                "record",
+                "Record ID",
+                "text",
+                "--explain-record",
+                "The ID of the record the comparison marks changed, such as TERM-CSV.",
+                required=True,
+            ),
+            TRACEABILITY,
+            ENCODING,
+            DELIMITER,
+        ),
+        group=COMPARE,
+        outcomes=(
+            (0, "These cells differ"),
+            (1, "The record is the same in both files"),
+        ),
+        table=("Column", "Older version", "Newer version"),
+    ),
+    Workflow(
         "comments",
         "Collect review comments from a reviewed report",
         "Pull the comments reviewers made in a report back out into a CSV file.",
