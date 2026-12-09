@@ -15,12 +15,14 @@ fi
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 reqtable_pyz=${REQTABLE_PYZ:-"$script_dir/../dist/reqtable.pyz"}
-id_column=${REQTABLE_ID_COLUMN:-ID}
 output=$(mktemp "${TMPDIR:-/tmp}/reqtable-diff.XXXXXX.html")
 
-set -- python "$reqtable_pyz" --old "$old_csv" --new "$new_csv" --id-column "$id_column" -o "$output"
+set -- python3 "$reqtable_pyz" --old "$old_csv" --new "$new_csv" -o "$output"
 if [ -n "${REQTABLE_CONFIG:-}" ]; then
     set -- "$@" --config "$REQTABLE_CONFIG"
+fi
+if [ -n "${REQTABLE_ID_COLUMN:-}" ] || [ -z "${REQTABLE_CONFIG:-}" ]; then
+    set -- "$@" --id-column "${REQTABLE_ID_COLUMN:-ID}"
 fi
 "$@"
 
