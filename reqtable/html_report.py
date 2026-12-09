@@ -2411,7 +2411,7 @@ const naturalCompare=new Intl.Collator(undefined,{numeric:true,sensitivity:"base
 const EMPTY_FILTER="";
 function isBlankValue(value){return String(value??"").trim()==="";}
 function valueFilterMatches(selected,value){return selected.has(value)||(selected.has(EMPTY_FILTER)&&isBlankValue(value));}
-function compareRows(av,bv,direction,aOrder,bOrder){if(!av&&!bv)return aOrder-bOrder;if(!av)return 1;if(!bv)return-1;return(naturalCompare(av,bv)||aOrder-bOrder)*direction;}
+function compareRows(av,bv,direction,aOrder,bOrder){if(!av&&!bv)return aOrder-bOrder;if(!av)return 1;if(!bv)return-1;return naturalCompare(av,bv)*direction||aOrder-bOrder;}
 function filteredToEmpty(activeFilters,shown,total){return activeFilters>0&&shown===0&&total>0;}
 function valueFilterLabel(value){return value===EMPTY_FILTER?"Empty":`“${value}”`;}
 function valueFilterOptions(values){
