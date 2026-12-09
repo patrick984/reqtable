@@ -832,6 +832,7 @@ def read_csv_source(csv_source: CsvSource, config: dict[str, Any]) -> CsvTable:
             raise InputError(f"{source}: ID column {id_column!r} is not present")
         rows: list[dict[str, str]] = []
         ids: list[str] = []
+        warnings = list(csv_source.warnings)
         by_id: dict[str, dict[str, str]] = {}
         record_by_id: dict[str, int] = {}
         try:
@@ -844,8 +845,8 @@ def read_csv_source(csv_source: CsvSource, config: dict[str, Any]) -> CsvTable:
                     )
                 if len(values) < len(headers):
                     values += [""] * (len(headers) - len(values))
-                elif len(values) > len(headers):
-                    values = values[: len(headers)]
+                dropped = max(len(values) - len(headers), 0)
+                values = values[: len(headers)]
                 row = {
                     header: value.replace("\r\n", "\n").replace("\r", "\n")
                     for header, value in zip(headers, values)
@@ -859,6 +860,12 @@ def read_csv_source(csv_source: CsvSource, config: dict[str, Any]) -> CsvTable:
                     raise InputError(
                         f"{source}: duplicate ID {normalized_id!r} at records "
                         f"{record_by_id[normalized_id]} and {record_number}"
+                    )
+                if dropped:
+                    warnings.append(
+                        f"{source}: record {record_number} (ID {normalized_id}) has "
+                        f"{len(headers) + dropped} fields; expected {len(headers)}; "
+                        f"dropped {dropped} extra field{'s' if dropped > 1 else ''}"
                     )
                 rows.append(row)
                 ids.append(normalized_id)
@@ -875,7 +882,7 @@ def read_csv_source(csv_source: CsvSource, config: dict[str, Any]) -> CsvTable:
         rows,
         ids,
         by_id,
-        csv_source.warnings,
+        tuple(warnings),
         csv_source.comments,
     )
 

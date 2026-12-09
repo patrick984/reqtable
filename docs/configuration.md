@@ -8,6 +8,10 @@ python reqtable.pyz --print-default-config > reqtable.json
 
 Pass it with `--config reqtable.json`. Explicit command-line options override configuration values.
 
+## CSV record width
+
+By default (`"csv": {"strict_columns": true}`) a record whose field count differs from the header stops the run with an error naming the record. With `"strict_columns": false`, a short record is padded with empty values and a record with extra fields is cut to the header width. Each cut record produces a warning that names the file, the record number, the record's ID and how many fields were dropped. The warning prints to stderr and appears in the report's warnings.
+
 ## Columns in each view
 
 In a report with traceability, `columns.views` chooses the columns of a view and their order. `visible` columns show from the start. `optional` columns start hidden and can be turned on in the **Columns** menu. By default, optional columns come after the visible ones. To give them another place, list the columns in `order`; any column it leaves out follows. Columns in neither `visible` nor `optional` are not offered in that view. The ID always comes first.
