@@ -70,6 +70,16 @@ function applyDraftReview(record,target){
   if(record.qualityReview)target.qualityReview=cloneValue(record.qualityReview);
 }
 
+// A restored quality review changes markers that the partial row render does not repaint.
+function restoreDraft(record){
+  remember();
+  applyDraftReview(record,state);
+  restoreHistory({rows:developMode()&&record.rows?cloneRecords(record.rows):state.currentRows,comments:record.comments?cloneRecords(record.comments):state.comments});
+  if(record.qualityReview)render();
+  $("#save-status").textContent="Unsaved edits restored";
+  restoreSelectedCell();
+}
+
 const draftStore={
   run(mode,work){
     return new Promise(resolve=>{
@@ -151,11 +161,7 @@ $("#draft-restore").addEventListener("click",()=>{
   const record=drafts.record;
   if(!record||(state.dirty&&!confirm("Replace the current changes with the unsaved draft?")))return;
   closeDraftBanner();
-  remember();
-  applyDraftReview(record,state);
-  restoreHistory({rows:developMode()&&record.rows?cloneRecords(record.rows):state.currentRows,comments:record.comments?cloneRecords(record.comments):state.comments});
-  $("#save-status").textContent="Unsaved edits restored";
-  restoreSelectedCell();
+  restoreDraft(record);
 });
 $("#draft-download").addEventListener("click",()=>{
   const record=drafts.record;

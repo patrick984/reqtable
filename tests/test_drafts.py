@@ -121,6 +121,26 @@ assert.notEqual(state.qualityReview,record.qualityReview);
 """
         )
 
+    def test_restoring_a_quality_review_repaints_the_grid(self):
+        self.run_js(
+            r"""
+const calls=[];
+const state={qualityReview:{settings:{},dismissals:[]}};
+const record={qualityReview:{settings:{obligation:"must"},dismissals:[]}};
+const cloneValue=value=>JSON.parse(JSON.stringify(value));
+const cloneRecords=value=>value;
+const developMode=()=>false;
+const remember=()=>calls.push("remember");
+const restoreHistory=()=>calls.push("restoreHistory");
+const render=()=>calls.push("render");
+const restoreSelectedCell=()=>{};
+const $=()=>({});
+restoreDraft(record);
+assert.ok(calls.indexOf("render")>calls.indexOf("restoreHistory"));
+assert.equal(state.qualityReview.settings.obligation,"must");
+"""
+        )
+
     def test_a_draft_from_the_previous_release_still_restores(self):
         self.run_js(
             self.PRELUDE
