@@ -62,3 +62,28 @@ saveInlineComment({preventDefault(){},currentTarget:form});
 assert.deepEqual([c.text,c.initials,c.modified],["new","ab","now"]);
 """,
         )
+
+    def test_changing_initials_refreshes_the_open_sidebar(self) -> None:
+        self.run_js(
+            "CD",
+            ["sameReviewer", "refreshSidebarAuthor"],
+            """
+const c={id:"1",initials:"AB"};
+const state={comments:[c],editingId:"1"};
+let rendered=0;
+const renderReviewPanel=()=>{rendered++;};
+let review={hidden:true};
+refreshSidebarAuthor();
+assert.equal(rendered,0);
+review={hidden:false};
+refreshSidebarAuthor();
+assert.equal(rendered,1);
+assert.equal(state.editingId,null);
+""",
+        )
+
+    def test_edit_click_ignores_other_reviewers_comments(self) -> None:
+        self.assertIn(
+            "if(c&&sameReviewer(c)){state.editingId=c.id;renderReviewPanel(true);}return;",
+            JS,
+        )
