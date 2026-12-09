@@ -32,25 +32,27 @@ function changedCommentCount(saved,comments){
   const before=new Set(saved.map(c=>JSON.stringify(c))),after=new Set(comments.map(c=>JSON.stringify(c)));
   return Math.max([...after].filter(json=>!before.has(json)).length,[...before].filter(json=>!after.has(json)).length);
 }
-function buildDraft({path,fingerprint,title,headers,rows,baseRows,comments,savedComments,rowsDirty,commentsDirty,idOf,now,decisions=[],decisionsDirty=false}){
+function buildDraft({path,fingerprint,title,headers,rows,baseRows,comments,savedComments,rowsDirty,commentsDirty,idOf,now,decisions=[],decisionsDirty=false,qualityReview=null,qualityDirty=false}){
   return {key:path,fingerprint,savedAt:now.toISOString(),title,headers:[...headers],
     rows:rowsDirty?JSON.parse(JSON.stringify(rows)):null,
     comments:commentsDirty?JSON.parse(JSON.stringify(comments)):null,
     changedCount:rowsDirty?changedRowCount(baseRows,rows,idOf):0,
     changedComments:commentsDirty?changedCommentCount(savedComments,comments):0,
-    decisions:decisionsDirty?JSON.parse(JSON.stringify(decisions)):null};
+    decisions:decisionsDirty?JSON.parse(JSON.stringify(decisions)):null,
+    qualityReview:qualityDirty?JSON.parse(JSON.stringify(qualityReview)):null};
 }
 function draftIsStale(record,now){
   const age=now-Date.parse(record.savedAt);
   return !(age<=DRAFT_MAX_AGE_MS);
 }
-function draftOffer({record,fingerprint,developMode,savedRows,savedComments,savedDecisions=[]}){
+function draftOffer({record,fingerprint,developMode,savedRows,savedComments,savedDecisions=[],savedQualityReview=null}){
   if(!record)return null;
   if(record.fingerprint!==fingerprint)return developMode&&record.rows?"download":null;
   const rows=developMode&&record.rows&&JSON.stringify(record.rows)!==JSON.stringify(savedRows),
     comments=record.comments&&JSON.stringify(record.comments)!==JSON.stringify(savedComments),
-    decisions=record.decisions&&JSON.stringify(record.decisions)!==JSON.stringify(savedDecisions);
-  return rows||comments||decisions?"restore":null;
+    decisions=record.decisions&&JSON.stringify(record.decisions)!==JSON.stringify(savedDecisions),
+    review=record.qualityReview&&JSON.stringify(record.qualityReview)!==JSON.stringify(savedQualityReview);
+  return rows||comments||decisions||review?"restore":null;
 }
 function draftMessage(record,offer,formatDate){
   const when=formatDate(record.savedAt),count=(n,noun)=>`${n} ${noun}${n===1?"":"s"} changed`;
@@ -59,7 +61,13 @@ function draftMessage(record,offer,formatDate){
   if(record.rows)parts.push(count(record.changedCount,"row"));
   if(record.comments)parts.push(count(record.changedComments,"comment"));
   if(record.decisions)parts.push("decisions changed");
+  if(record.qualityReview)parts.push("quality review changed");
   return`Unsaved edits from ${when}`+(parts.length?` (${parts.join(", ")}).`:".");
+}
+
+function applyDraftReview(record,target){
+  if(record.decisions)target.decisions=cloneValue(record.decisions);
+  if(record.qualityReview)target.qualityReview=cloneValue(record.qualityReview);
 }
 
 const draftStore={
@@ -94,7 +102,7 @@ const draftStore={
 };
 
 const drafts={phase:"none",timer:0,record:null,enabled:false,fingerprint:""};
-function draftWanted(){return $("#autosave").checked&&(state.commentsDirty||(developMode()&&state.requirementsDirty)||state.decisionsDirty);}
+function draftWanted(){return $("#autosave").checked&&(state.commentsDirty||(developMode()&&state.requirementsDirty)||state.decisionsDirty||state.qualityDirty);}
 function draftChanged(){
   if(!drafts.enabled||drafts.phase==="offered")return;
   clearTimeout(drafts.timer);
@@ -113,7 +121,7 @@ function draftFlush(){
   draftStore.put(buildDraft({path:location.pathname,fingerprint:drafts.fingerprint,title:data.meta.title,
     headers:data.source.new.headers,rows:state.currentRows,baseRows:data.source.new.rows,comments:state.comments,
     savedComments:state.savedComments,rowsDirty:developMode()&&state.requirementsDirty,commentsDirty:state.commentsDirty,
-    idOf:rowId,now:new Date(),decisions:state.decisions,decisionsDirty:state.decisionsDirty}));
+    idOf:rowId,now:new Date(),decisions:state.decisions,decisionsDirty:state.decisionsDirty,qualityReview:state.qualityReview,qualityDirty:state.qualityDirty}));
 }
 function closeDraftBanner(){
   $("#draft-banner").hidden=true;
@@ -125,7 +133,7 @@ async function draftsStart(){
   drafts.fingerprint=reportFingerprint(data.source.new);
   await draftStore.prune(Date.now());
   const record=await draftStore.get(location.pathname),
-    offer=draftOffer({record,fingerprint:drafts.fingerprint,developMode:developMode(),savedRows:state.savedRows,savedComments:state.savedComments,savedDecisions:state.savedDecisions});
+    offer=draftOffer({record,fingerprint:drafts.fingerprint,developMode:developMode(),savedRows:state.savedRows,savedComments:state.savedComments,savedDecisions:state.savedDecisions,savedQualityReview:state.savedQualityReview});
   drafts.enabled=true;
   if(offer&&!state.dirty){
     drafts.record=record;
@@ -144,7 +152,7 @@ $("#draft-restore").addEventListener("click",()=>{
   if(!record||(state.dirty&&!confirm("Replace the current changes with the unsaved draft?")))return;
   closeDraftBanner();
   remember();
-  if(record.decisions)state.decisions=cloneValue(record.decisions);
+  applyDraftReview(record,state);
   restoreHistory({rows:developMode()&&record.rows?cloneRecords(record.rows):state.currentRows,comments:record.comments?cloneRecords(record.comments):state.comments});
   $("#save-status").textContent="Unsaved edits restored";
   restoreSelectedCell();
