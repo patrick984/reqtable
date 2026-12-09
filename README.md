@@ -70,7 +70,7 @@ python reqtable.pyz --extract-comments requirements-reviewed-PN.html \
   --id-column ID -o requirements-reviewed.csv
 ```
 
-Use `--csv-base union` when extracting a diff report if comments on removed requirements must be retained.
+Use `--csv-base union` when extracting a diff report if comments on removed requirements must be retained. `--csv-base` applies only to diff reports. Extraction stops if a comment belongs to a row the output leaves out; pass `--allow-comment-loss` to write the CSV without those comments.
 
 ## Documentation
 

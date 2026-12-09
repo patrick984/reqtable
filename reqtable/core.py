@@ -1416,7 +1416,11 @@ def extract_comments_csv(
         raise InputError(
             "selected CSV base would omit comments for requirement(s): "
             + ", ".join(excluded_ids)
-            + "; select another --csv-base or pass --allow-comment-loss"
+            + (
+                "; pass --allow-comment-loss to extract without them"
+                if mode == "snapshot"
+                else "; select another --csv-base or pass --allow-comment-loss"
+            )
         )
     headers = list(selected["headers"])
     if comments_column in headers:
