@@ -59,3 +59,30 @@ def report_data(html: str) -> dict[str, Any]:
     match = DATA_BLOCK.search(html)
     assert match, "no embedded report data"
     return json.loads(match.group(1))
+
+
+class DiffCase(CliCase):
+    """Builds comparison payloads in process, with the row model the report starts from."""
+
+    def tables(self, old: str, new: str, **config: Any) -> dict[str, Any]:
+        from reqtable.core import build_report_data, load_config, read_csv_table
+
+        configuration = load_config(
+            str(self.config(**config)) if config else None, {"id_column": "ID"}
+        )
+        old_table = read_csv_table(str(self.write("old.csv", old)), configuration)
+        new_table = read_csv_table(str(self.write("new.csv", new)), configuration)
+        return build_report_data(new_table, configuration, "out.html", old_table)
+
+    @staticmethod
+    def statuses(data: dict[str, Any]) -> dict[str, str]:
+        return {row["id"]: row["status"] for row in data["rows"]}
+
+    @staticmethod
+    def order(data: dict[str, Any]) -> list[str]:
+        return [row["id"] for row in data["rows"]]
+
+    @staticmethod
+    def cell(data: dict[str, Any], rid: str, column: str) -> dict[str, Any]:
+        row = next(row for row in data["rows"] if row["id"] == rid)
+        return row["cells"][column]
