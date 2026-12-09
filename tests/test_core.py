@@ -142,6 +142,21 @@ class ReportTests(TempFiles):
         self.assertNotRegex(report, r"<(?:link|script)[^>]+src=")
         self.assertNotIn("https://cdn", report)
 
+    def test_one_long_value_does_not_widen_the_initial_column(self) -> None:
+        def text_width(values: list[str]) -> int:
+            rows = "".join(f"R{n},{value}\n" for n, value in enumerate(values))
+            path = self.write("widths.csv", "ID,Text\n" + rows)
+            data = build_report_data(
+                read_csv_table(str(path), self.config()), self.config(), "r.html"
+            )
+            return next(c for c in data["columns"] if c["name"] == "Text")[
+                "estimatedWidth"
+            ]
+
+        usual = ["Short value"] * 19
+        self.assertEqual(text_width(usual + ["x" * 400]), text_width(usual * 2))
+        self.assertGreater(text_width(["x" * 400] * 20), text_width(usual * 2))
+
     def test_report_includes_interactive_uat_controls(self) -> None:
         path = self.write("input.csv", "ID,Text\nR1,Hello world\n")
         table = read_csv_table(str(path), self.config())
