@@ -1026,10 +1026,22 @@ class FindingParityTests(unittest.TestCase):
                 self.assertEqual(py_findings(item), js)
         return expected
 
-    def test_shipped_uat_csv_has_no_findings(self):
-        item = case("uat", self.source["rows"], self.source["headers"])
-        self.assertEqual(self.assert_parity([item]), [[]])
-        self.assertEqual(trace_findings(item["rows"], item["headers"], "ID"), [])
+    def test_shipped_uat_csv_findings_are_its_untested_requirements(self):
+        rows = self.source["rows"]
+        untested = [
+            row["ID"]
+            for row in rows
+            if row.get("Type", "") in ("", "Requirement")
+            and "Test" in trace_ids(row.get("Verification Method"))
+            and not row.get("Verified by", "").strip()
+        ]
+        self.assertEqual(len(untested), 108)
+        message = "Verification Method includes “Test”, but Verified by lists no test."
+        item = case("uat", rows, self.source["headers"])
+        self.assertEqual(
+            self.assert_parity([item]),
+            [[(record_id, "Verified by", message) for record_id in untested]],
+        )
 
     def test_a_requirement_verified_by_test_needs_linked_tests(self):
         def method(name, aliases=""):
@@ -1056,6 +1068,7 @@ class FindingParityTests(unittest.TestCase):
             {"ID": "T-1", "Type": "Test", "Verification Method": "Test"},
             {"ID": "R-GAP", "Verification Method": "Demonstration; Test"},
             {"ID": "R-DEMO", "Verification Method": "Demonstration"},
+            {"ID": "R-BROKEN", "Verification Method": "Test", "Verified by": "T-404"},
             {"ID": "R-LINKED", "Verification Method": "Test", "Verified by": "T-1"},
             {
                 "ID": "R-WAIVED",
@@ -1066,6 +1079,7 @@ class FindingParityTests(unittest.TestCase):
         item = case("tested requirements", rows)
         message = "Verification Method includes “Test”, but Verified by lists no test."
         expected = [
+            ("R-BROKEN", "Verified by", "Target T-404 is missing."),
             ("R-GAP", "Verified by", message),
         ]
         self.assertEqual(self.assert_parity([item]), [expected])

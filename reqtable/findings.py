@@ -201,11 +201,25 @@ def check_test_coverage(
         found = defined_values(rule, row.get(field_name))
         return [name for name in found if not checks.is_word(name)]
 
+    methods = values.get("Verification Method")
     for record in records.values():
         if checks.is_advisory(record.row):
             continue
         tests = record.outgoing.get("Verified by", [])
         if not tests:
+            if (
+                record.type == "Requirement"
+                and not _trim(_cell(record.row, "Verified by"))
+                and methods
+                and "Test"
+                in defined_values(methods, record.row.get("Verification Method"))
+                and _trim(_cell(record.row, "Compliance")) != "Waived"
+            ):
+                issue(
+                    record.id,
+                    "Verified by",
+                    "Verification Method includes “Test”, but Verified by lists no test.",
+                )
             continue
         for field_name, rule in values.items():
             planned = answers(rule, record.row, field_name)

@@ -42,7 +42,7 @@ def read_back(path: Path):
 
 
 class StarterTableTests(unittest.TestCase):
-    def test_every_combination_of_parts_reads_back_with_no_trace_findings(
+    def test_every_combination_of_parts_reads_back_with_only_the_untested_findings(
         self,
     ) -> None:
         self.assertEqual(len(combinations()), 16)
@@ -56,8 +56,16 @@ class StarterTableTests(unittest.TestCase):
                     table, _ = prepare_trace_table(table, config)
                     self.assertEqual(len(table.rows), count)
                     self.assertEqual(len(set(table.ids)), len(table.ids))
+                    untested = {
+                        (finding.id, finding.field)
+                        for finding in trace_findings(table.rows, table.headers, "ID")
+                    }
+                    names = {part.id for part in chosen}
                     self.assertEqual(
-                        trace_findings(table.rows, table.headers, "ID"), []
+                        untested,
+                        {("REQ-001", "Verified by"), ("REQ-002", "Verified by")}
+                        if names >= {"values"} and "tests" not in names
+                        else set(),
                     )
                     build_report_data(read_back(path)[1], config, path.name)
 

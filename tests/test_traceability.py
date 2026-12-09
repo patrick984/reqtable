@@ -820,6 +820,15 @@ assert.deepEqual(verificationMatrixCsvRows(m),[
                 ["node"], input=script, text=True, check=True, capture_output=True
             ).stdout
         )
-        self.assertEqual(result["issues"], [])
+        self.assertEqual(
+            {(issue["field"], issue["message"]) for issue in result["issues"]},
+            {
+                (
+                    "Verified by",
+                    "Verification Method includes “Test”, but Verified by lists no test.",
+                )
+            },
+        )
+        self.assertEqual(len(result["issues"]), 108)
         self.assertEqual((result["plans"], result["tests"]), (2, 7))
         self.assertGreaterEqual(result["verified"], 1)
