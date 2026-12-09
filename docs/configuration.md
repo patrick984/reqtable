@@ -44,3 +44,47 @@ The views are `requirements`, `verification`, `tests`, `test-plans`, `activities
 `not_applicable` lists the words, ignoring case and spaces. The list above is the default, and `[]` turns the rule off. In other records, N/A is accepted only where it is a defined value of the column. Anywhere else it counts as unanswered and gets a finding. Name, Type, the ID column, and Value and Field records are not checked. N/A cannot be combined with other values in one cell. A record whose ID is one of the words is still a link target. A defined N/A in Compliance or Result does not mean Compliant or Passed.
 
 Set them in the file, or under **Advice and N/A** when you import several tables in the GUI. They cannot be changed in the report.
+
+## Comparison
+
+`diff` controls how a report compares two CSVs:
+
+```json
+"diff": {
+  "initial_view": "unified",
+  "initial_changes_only": false,
+  "include_unchanged": true,
+  "ignore_columns": [],
+  "ignore_trailing_whitespace": false
+}
+```
+
+The values above are the defaults. By default, a cell counts as changed when its text differs in any way, including case and leading or trailing spaces.
+
+- `initial_view` is `unified` or `side-by-side`. It sets the view the report opens in. `--initial-diff-view` sets it from the command line.
+- `initial_changes_only` opens the report with unchanged rows hidden. The **Filter** menu shows them again. `--changes-only` sets it.
+- `include_unchanged` set to `false` leaves unchanged rows out of the report. `--include-unchanged` and `--no-include-unchanged` set it.
+- `ignore_columns` lists columns whose changes do not mark a row changed. A listed column must exist in one of the CSVs. The report header names the ignored columns.
+- `ignore_trailing_whitespace` set to `true` ignores spaces at the end of each line when comparing cells.
+
+## Comments
+
+`comments` controls review comments:
+
+```json
+"comments": {
+  "enabled": true,
+  "reviewer_initials": null,
+  "csv_column": "Comments",
+  "csv_format": "json"
+}
+```
+
+The values above are the defaults.
+
+- `enabled` set to `false` removes the comment controls from the report. **Save CSV** then writes no comments column, and Excel comments are not imported.
+- `reviewer_initials` fills in the reviewer initials when the report opens. It must have 1 to 16 characters and no control characters. `--reviewer-initials` sets it.
+- `csv_column` names the column that **Save CSV** and `--extract-comments` add to the CSV. `--comments-column` sets it.
+- `csv_format` is `json` or `text`. JSON keeps every detail of each comment. Text is easier to read in a spreadsheet and shows one timestamp per comment, the time it was last edited or else created. `--comments-format` sets it.
+
+In a report with traceability, a `json` comments column in the input CSV is read back as comments and removed from the table. In a report without traceability, the column stays ordinary data. Such a Develop report cannot save its CSV with comments, and `--extract-comments` stops because the column already exists. Give the output another name with `--comments-column`.
