@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import csv
-import difflib
-import html
 import io
 import json
 import os
@@ -15,7 +13,6 @@ from pathlib import Path
 from typing import Any, Iterable, Sequence
 
 from .checks import DEFAULT_CHECKS
-from .markdown import render_markdown
 from .traceability import TRACE_COLUMNS
 
 
@@ -918,107 +915,6 @@ def changed_columns(
     ]
 
 
-def _tokens(line: str) -> list[str]:
-    return re.findall(r"\s+|\w+|[^\w\s]", line, flags=re.UNICODE)
-
-
-def _word_pair(old: str, new: str) -> tuple[str, str]:
-    a, b = _tokens(old), _tokens(new)
-    matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
-    old_parts: list[str] = []
-    new_parts: list[str] = []
-    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
-        left = html.escape("".join(a[i1:i2]))
-        right = html.escape("".join(b[j1:j2]))
-        if tag == "equal":
-            old_parts.append(left)
-            new_parts.append(right)
-        else:
-            if left:
-                old_parts.append(f'<span class="diff-word removed-word">{left}</span>')
-            if right:
-                new_parts.append(f'<span class="diff-word added-word">{right}</span>')
-    return "".join(old_parts), "".join(new_parts)
-
-
-def render_diff(old: str, new: str) -> dict[str, str]:
-    # Do not manufacture a highlighted blank line for a genuinely empty side.
-    # This is especially important for added and removed rows in unified view.
-    if old == "" and new != "":
-        new_html = "".join(
-            f'<div class="diff-line added-line">{html.escape(line) or "&nbsp;"}</div>'
-            for line in new.splitlines()
-        )
-        return {"oldHtml": "", "newHtml": new_html, "unifiedHtml": new_html}
-    if new == "" and old != "":
-        old_html = "".join(
-            f'<div class="diff-line removed-line">{html.escape(line) or "&nbsp;"}</div>'
-            for line in old.splitlines()
-        )
-        return {"oldHtml": old_html, "newHtml": "", "unifiedHtml": old_html}
-    if max(len(old), len(new)) > 100_000:
-        old_html = html.escape(old)
-        new_html = html.escape(new)
-        return {
-            "oldHtml": f'<div class="diff-line removed-line">{old_html}</div>',
-            "newHtml": f'<div class="diff-line added-line">{new_html}</div>',
-            "unifiedHtml": (
-                f'<div class="diff-line removed-line">{old_html}</div>'
-                f'<div class="diff-line added-line">{new_html}</div>'
-            ),
-        }
-    a = old.splitlines() or ([""] if old == "" else [])
-    b = new.splitlines() or ([""] if new == "" else [])
-    matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
-    old_out: list[str] = []
-    new_out: list[str] = []
-    unified: list[str] = []
-    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
-        if tag == "equal":
-            for line in a[i1:i2]:
-                escaped = html.escape(line) or "&nbsp;"
-                block = f'<div class="diff-line context-line">{escaped}</div>'
-                old_out.append(block)
-                new_out.append(block)
-                unified.append(block)
-        elif tag == "delete":
-            for line in a[i1:i2]:
-                block = f'<div class="diff-line removed-line">{html.escape(line) or "&nbsp;"}</div>'
-                old_out.append(block)
-                unified.append(block)
-        elif tag == "insert":
-            for line in b[j1:j2]:
-                block = f'<div class="diff-line added-line">{html.escape(line) or "&nbsp;"}</div>'
-                new_out.append(block)
-                unified.append(block)
-        else:
-            old_lines, new_lines = a[i1:i2], b[j1:j2]
-            count = max(len(old_lines), len(new_lines))
-            for index in range(count):
-                left = old_lines[index] if index < len(old_lines) else None
-                right = new_lines[index] if index < len(new_lines) else None
-                if left is not None and right is not None:
-                    left_html, right_html = _word_pair(left, right)
-                    old_block = f'<div class="diff-line removed-line">{left_html or "&nbsp;"}</div>'
-                    new_block = f'<div class="diff-line added-line">{right_html or "&nbsp;"}</div>'
-                    old_out.append(old_block)
-                    new_out.append(new_block)
-                    unified.extend((old_block, new_block))
-                elif left is not None:
-                    block = f'<div class="diff-line removed-line">{html.escape(left) or "&nbsp;"}</div>'
-                    old_out.append(block)
-                    unified.append(block)
-                elif right is not None:
-                    block = f'<div class="diff-line added-line">{html.escape(right) or "&nbsp;"}</div>'
-                    new_out.append(block)
-                    unified.append(block)
-    return {
-        "oldHtml": "".join(old_out),
-        "newHtml": "".join(new_out),
-        "unifiedHtml": "".join(unified),
-    }
-
-
 def _estimated_column_width(name: str, rows: list[dict[str, Any]]) -> int:
     """Estimate a compact initial pixel width without letting outliers dominate."""
     lengths = [len(name)]
@@ -1063,30 +959,16 @@ def _cell(
     old_value: str | None,
     new_value: str | None,
     changed: bool,
-    markdown: bool,
 ) -> dict[str, Any]:
     old_text = "" if old_value is None else old_value
     new_text = "" if new_value is None else new_value
-    result: dict[str, Any] = {
+    return {
         "column": column,
         "old": old_value,
         "new": new_value,
         "changed": changed,
         "search": f"{old_text}\n{new_text}".casefold(),
     }
-    if changed:
-        result.update(render_diff(old_text, new_text))
-    else:
-        display = new_text if new_value is not None else old_text
-        rendered = (
-            render_markdown(display)
-            if markdown
-            else html.escape(display).replace("\n", "<br>")
-        )
-        result.update(
-            {"oldHtml": rendered, "newHtml": rendered, "unifiedHtml": rendered}
-        )
-    return result
 
 
 def generation_time() -> str:
@@ -1270,9 +1152,7 @@ def build_report_data(
                 and _comparison_value("" if old_value is None else old_value, config)
                 != _comparison_value("" if new_value is None else new_value, config)
             )
-            cells[column] = _cell(
-                column, old_value, new_value, changed, column in markdown_set
-            )
+            cells[column] = _cell(column, old_value, new_value, changed)
         rows.append(
             {
                 "id": requirement_id,
