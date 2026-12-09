@@ -1,9 +1,8 @@
-import re
 import shutil
 import subprocess
 import unittest
 
-from reqtable.html_report import JS, WORD_DIFF_JS
+from reqtable.html_report import RENDER_JS, WORD_DIFF_JS
 
 
 @unittest.skipUnless(
@@ -46,13 +45,6 @@ const [removed,added]=changes(old,now);
 assert.deepEqual(words(old,removed),["event"]);
 assert.deepEqual(words(now,added),["Every","incident"]);
 """)
-
-
-RENDER_JS = (
-    re.search(r"function escapeHtml\(s\)\{.*?\[c\]\)\);\}", JS).group(0)
-    + JS[JS.index("function highlightToken") : JS.index("function markdownDiff")]
-    + re.search(r"function browserDiff\(.*", JS).group(0)
-)
 
 
 @unittest.skipUnless(
