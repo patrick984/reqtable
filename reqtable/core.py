@@ -960,15 +960,7 @@ def _cell(
     new_value: str | None,
     changed: bool,
 ) -> dict[str, Any]:
-    old_text = "" if old_value is None else old_value
-    new_text = "" if new_value is None else new_value
-    return {
-        "column": column,
-        "old": old_value,
-        "new": new_value,
-        "changed": changed,
-        "search": f"{old_text}\n{new_text}".casefold(),
-    }
+    return {"column": column, "old": old_value, "new": new_value, "changed": changed}
 
 
 def generation_time() -> str:
