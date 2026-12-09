@@ -816,8 +816,11 @@ def read_csv_source(csv_source: CsvSource, config: dict[str, Any]) -> CsvTable:
             raise InputError(f"{source}: invalid CSV header: {exc}") from exc
         if not headers:
             raise InputError(f"{source}: CSV header is empty")
-        if any(h == "" for h in headers):
-            raise InputError(f"{source}: empty column name in header")
+        empty = [str(i) for i, h in enumerate(headers, 1) if h == ""]
+        if empty:
+            raise InputError(
+                f"{source}: empty column name in header at column {', '.join(empty)}"
+            )
         duplicates = sorted({h for h in headers if headers.count(h) > 1})
         if duplicates:
             raise InputError(
