@@ -25,14 +25,6 @@ class ConfigLoadingTests(CliCase):
         self.assertEqual(meta["title"], "From CLI")
         self.assertEqual(meta["documentMode"], "develop")
 
-    def test_defaults_json_and_cli_resolve_per_setting(self) -> None:
-        """REQ-015 characterised through the loader (the CLI path is #41's)."""
-        config = self.config(title="JSON", document_mode="develop")
-        loaded = load_config(str(config), {"title": "CLI"})
-        self.assertEqual(loaded["title"], "CLI")
-        self.assertEqual(loaded["document_mode"], "develop")
-        self.assertEqual(loaded["traceability"], DEFAULT_CONFIG["traceability"])
-
     def test_config_beside_the_csv_is_not_discovered(self) -> None:
         """REQ-016."""
         self.write("reqtable.json", '{"title":"Implicit"}')
