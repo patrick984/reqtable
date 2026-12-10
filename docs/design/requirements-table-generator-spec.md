@@ -500,7 +500,7 @@ The following saving section is numbered 10.10, and the CSV comment representati
 - The downloaded copy retains all original report data, rendering code, and comments, and remains fully functional offline.
 - Review reports use `-reviewed-<initials>-YYYYMMDD-HHMMSS.html`. Develop reports use `-developed-<initials>-YYYYMMDD-HHMMSS.html`.
 - Saving requires non-empty reviewer initials even when the report contains no new comments, because the initials identify who produced that reviewed copy.
-- For filename safety, runs of characters outside ASCII letters, digits, hyphens, and underscores in the initials are replaced with a single hyphen, and leading or trailing separators are removed. The initials stored inside comments remain unchanged. If normalization produces an empty filename component, saving is blocked and the reviewer is asked to enter filename-safe initials.
+- For filename safety, runs of characters outside ASCII letters, digits, hyphens, and underscores in the initials are replaced with a single hyphen, and leading or trailing separators are removed. The initials stored inside comments remain unchanged. If normalization produces an empty filename component, the neutral token `reviewer` is used instead and saving is not blocked.
 - The timestamp suffix reduces accidental replacement across repeated saves; the browser may still add a numeric suffix on collision.
 - The baseline mechanism uses an in-browser `Blob` and a temporary download link. It does not require a server or third-party library.
 - Develop reports use the File System Access API for `Save CSV…` where available and fall back to a browser download when it is unavailable or disallowed.
