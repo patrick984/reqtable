@@ -12,6 +12,7 @@ FUNCTIONS = "\n".join(
         "commentInline",
         "renderCommentMarkdown",
         "highlightToken",
+        "diffLine",
         "diffWords",
         "browserDiff",
         "renderRequirementValue",

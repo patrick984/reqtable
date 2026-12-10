@@ -334,8 +334,9 @@ Whitespace remains visible through normal browser wrapping and preserved line br
 ### 9.3 Unified view
 
 - A changed cell contains old/removal blocks followed by new/addition blocks where applicable.
-- Removed lines/fragments use a muted red background and strike-through only where it remains legible.
-- Added lines/fragments use a muted green background.
+- Removed lines/fragments use a muted red background, and removed words are struck through.
+- Added lines/fragments use a muted green background, and added words are underlined.
+- Each removed or added line starts with a visually hidden "Old: " or "New: " label, so screen readers and selected-text copies tell the lines apart. Copying cells with Ctrl/Cmd+C uses the cell values and leaves the labels out.
 - Unchanged context within a changed cell remains neutral.
 - Added and removed rows receive a status-colored edge and badge.
 
