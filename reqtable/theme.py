@@ -11,7 +11,24 @@ TOKENS = r"""
 
 BASE = r"""
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}button,input,select,textarea{font:inherit;color:var(--text);background:var(--panel)}button{cursor:pointer}.control,button,input,select,textarea{border:1px solid var(--border);border-radius:5px;padding:5px 8px}button:hover{border-color:var(--accent)}button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid color-mix(in srgb,var(--accent),transparent 55%);outline-offset:-1px}.primary{background:var(--accent);color:var(--accentText);border-color:var(--accent)}kbd{border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:1px 5px;background:var(--bg)}
+select{appearance:none;-webkit-appearance:none;padding-right:28px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 15px) 50%,calc(100% - 10px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+svg.icon{display:block;width:10px;height:10px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}button:has(>svg.icon):not([hidden]){display:inline-flex;align-items:center;justify-content:center}
 """
+
+ICONS = {
+    "__ICON_X__": "M3 3l6 6M9 3l-6 6",
+    "__ICON_PLUS__": "M6 2.5v7M2.5 6h7",
+    "__ICON_CHECK__": "M2.5 6.5l2.5 2.5 4.5-5",
+}
+
+
+def with_icons(text: str) -> str:
+    """Replace each icon placeholder with its SVG, drawn in the button's text color and centered whatever the font."""
+    for name, path in ICONS.items():
+        svg = f"<svg class='icon' viewBox='0 0 12 12' aria-hidden='true' focusable='false'><path d='{path}'/></svg>"
+        text = text.replace(name, svg)
+    return text
+
 
 DIALOG = r"""
 dialog.sized{width:var(--dialog-width,min(720px,calc(100vw - 24px)));height:var(--dialog-height,fit-content);min-width:min(320px,calc(100vw - 24px));min-height:min(120px,calc(100vh - 24px));max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);padding:0;overflow:hidden;resize:both}

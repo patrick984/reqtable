@@ -5,7 +5,7 @@ import json
 from typing import Any
 
 from .quality import QUALITY_JS
-from .theme import BASE, DIALOG, DIALOG_JS, TOKENS
+from .theme import BASE, DIALOG, DIALOG_JS, TOKENS, with_icons
 from .glossary import GLOSSARY_CSS, GLOSSARY_HTML
 from .drafts import DRAFTS_CSS, DRAFTS_HTML, DRAFTS_JS
 from .bulk_links import (
@@ -301,7 +301,7 @@ function canDragRows(){
   return developMode()&&!diffActive()&&!state.sort&&!state.commentsOnly&&!state.idFilter
     &&!quality.only&&!trace?.scoped()&&state.statuses.has("unchanged")&&!data.columns.some(column=>filterActive(column.name));
 }
-function renderHead(){const cols=visibleColumns();headRow.innerHTML=statusHead()+cols.map((c,i)=>`<th scope="col" role="columnheader" aria-colindex="${firstDataColumn()+i}" class="heading-cell" data-header-column="${escapeHtml(c.name)}"><button class="sort-button" data-sort="${escapeHtml(c.name)}">${escapeHtml(c.label)} <span aria-hidden="true">${state.sort&&state.sort.column===c.name?(state.sort.direction===1?'▲':'▼'):''}</span></button><span class="resize-handle" data-resize="${escapeHtml(c.name)}" role="separator" aria-orientation="vertical" aria-label="Resize ${escapeHtml(c.label)} column" title="Drag to resize; double-click to auto-size"></span></th>`).join("");filterRow.innerHTML=statusFilterHead()+cols.map((c,i)=>{const value=state.filters.get(c.name)||'',selected=state.valueFilters.get(c.name),active=value||selected?.size;return `<th role="gridcell" aria-colindex="${firstDataColumn()+i}"><label class="sr-only" for="filter-${escapeHtml(c.name)}">Filter ${escapeHtml(c.label)}</label><div class="filter-control"><input id="filter-${escapeHtml(c.name)}" data-filter="${escapeHtml(c.name)}" value="${escapeHtml(value)}" placeholder="${selected?.size?`${selected.size} selected`:'Filter…'}"><button class="clear-filter" data-clear-filter="${escapeHtml(c.name)}" aria-label="Clear ${escapeHtml(c.label)} filter" ${active?'':'hidden'}>×</button></div></th>`;}).join("");}
+function renderHead(){const cols=visibleColumns();headRow.innerHTML=statusHead()+cols.map((c,i)=>`<th scope="col" role="columnheader" aria-colindex="${firstDataColumn()+i}" class="heading-cell" data-header-column="${escapeHtml(c.name)}"><button class="sort-button" data-sort="${escapeHtml(c.name)}">${escapeHtml(c.label)} <span aria-hidden="true">${state.sort&&state.sort.column===c.name?(state.sort.direction===1?'▲':'▼'):''}</span></button><span class="resize-handle" data-resize="${escapeHtml(c.name)}" role="separator" aria-orientation="vertical" aria-label="Resize ${escapeHtml(c.label)} column" title="Drag to resize; double-click to auto-size"></span></th>`).join("");filterRow.innerHTML=statusFilterHead()+cols.map((c,i)=>{const value=state.filters.get(c.name)||'',selected=state.valueFilters.get(c.name),active=value||selected?.size;return `<th role="gridcell" aria-colindex="${firstDataColumn()+i}"><label class="sr-only" for="filter-${escapeHtml(c.name)}">Filter ${escapeHtml(c.label)}</label><div class="filter-control"><input id="filter-${escapeHtml(c.name)}" data-filter="${escapeHtml(c.name)}" value="${escapeHtml(value)}" placeholder="${selected?.size?`${selected.size} selected`:'Filter…'}"><button class="clear-filter" data-clear-filter="${escapeHtml(c.name)}" aria-label="Clear ${escapeHtml(c.label)} filter" ${active?'':'hidden'}>__ICON_X__</button></div></th>`;}).join("");}
 let rangeSelection=null;
 // Rows picked one at a time. A range and picked rows never exist together.
 const pickedRows=new Set();
@@ -433,7 +433,7 @@ function renderActiveFilters(){
       const button=document.createElement("button");
       button.type="button";
       button.className="remove-filter";
-      button.textContent="×";
+      button.innerHTML="__ICON_X__";
       button.setAttribute("aria-label",`Remove filter: ${description}`);
       button.addEventListener("click",event=>{
         event.stopPropagation();
@@ -791,7 +791,7 @@ function restoreDeletedRequirement(){
 function renderCellEditor(id,column,value,expanded,compact){
   const heading=expanded?`<div class="cell-editor-label">${escapeHtml(column.label)} · ${escapeHtml(id||"New requirement")}</div>`:"";
   return `<form class="cell-editor${expanded?" cell-editor-expanded":""}${compact?" cell-editor-compact":""}" data-cell-editor data-row-id="${escapeHtml(id)}" data-column="${escapeHtml(column.name)}">${heading}<textarea${compact?' rows="1"':""} aria-label="Edit ${escapeHtml(column.label)}">
-${escapeHtml(value)}</textarea><div class="cell-suggestions" role="group" aria-label="Suggested values" hidden></div><div class="cell-editor-actions"><button class="apply-edit" type="submit" aria-label="Apply" title="Apply">✓</button><button class="cancel-edit" type="button" data-cancel-cell-edit aria-label="Cancel" title="Cancel">✕</button></div></form>`;
+${escapeHtml(value)}</textarea><div class="cell-suggestions" role="group" aria-label="Suggested values" hidden></div><div class="cell-editor-actions"><button class="apply-edit" type="submit" aria-label="Apply" title="Apply">__ICON_CHECK__</button><button class="cancel-edit" type="button" data-cancel-cell-edit aria-label="Cancel" title="Cancel">__ICON_X__</button></div></form>`;
 }
 function renderBooleanCell(row,column){
   const on=booleanOn(valueFor(row,column.name));
@@ -814,11 +814,11 @@ function renderCell(row,column){
     ?renderCellEditor(row.id,column,edit.draft??valueFor(row,column.name),edit.expanded,edit.source.defined):"";
   if(editor&&!edit.expanded)return editor;
   let content;if(row.id!==""&&diffActive()&&state.view==="side-by-side"&&(cell.changed||cell.old===null||cell.new===null)){content=`<div class="split"><div class="pane"><span class="pane-label">Old</span>${cell.old===null?'<div class="missing">Not present</div>':cellHtml(cell,column,"oldHtml")}</div><div class="pane"><span class="pane-label">New</span>${cell.new===null?'<div class="missing">Not present</div>':cellHtml(cell,column,"newHtml")}</div></div>`;}else if(row.id===""){
-  if(column.name===data.meta.idColumn)content='<button type="button" class="entry-add" tabindex="-1" data-add-entry aria-label="Add requirement…" title="Add requirement…">+</button>';
+  if(column.name===data.meta.idColumn)content=`<button type="button" class="entry-add" tabindex="-1" data-add-entry aria-label="Add requirement…" title="Add requirement…">__ICON_PLUS__</button>`;
   else if(column.name===requirementColumn){
     content='<span class="entry-hint">Type to add a requirement…</span>';
   }else content="";
-}else content=(booleanApplies(column.name,trace?.recordType(row.id))&&renderBooleanCell(row,column))||(!cell.changed&&trace?.cellDisplay(row.id,column.name))||cellHtml(cell,column,"unifiedHtml");const allowed=row.id!==""&&data.options.commentsEnabled&&column.name!==data.meta.idColumn,button=allowed?`<button class="comment-button ${count?'has-comments':''}" data-comment-row="${escapeHtml(row.id)}" data-comment-column="${escapeHtml(column.name)}" aria-label="${count?plural(count,"comment"):'Add comment'} for ${escapeHtml(row.id)}, ${escapeHtml(column.label)}">${count||'+'}</button>`:"",saved=savedRowIndex.get(row.id),edited=developMode()&&cell.new!==null&&String(saved?.[column.name]??"")!==cell.new;
+}else content=(booleanApplies(column.name,trace?.recordType(row.id))&&renderBooleanCell(row,column))||(!cell.changed&&trace?.cellDisplay(row.id,column.name))||cellHtml(cell,column,"unifiedHtml");const allowed=row.id!==""&&data.options.commentsEnabled&&column.name!==data.meta.idColumn,button=allowed?`<button class="comment-button ${count?'has-comments':''}" data-comment-row="${escapeHtml(row.id)}" data-comment-column="${escapeHtml(column.name)}" aria-label="${count?plural(count,"comment"):'Add comment'} for ${escapeHtml(row.id)}, ${escapeHtml(column.label)}">${count||"__ICON_PLUS__"}</button>`:"",saved=savedRowIndex.get(row.id),edited=developMode()&&cell.new!==null&&String(saved?.[column.name]??"")!==cell.new;
 return `<div class="cell-wrap markdown ${edited?'edited-cell':''}">${content}</div>${button}${editor}`;}
 function firstDataColumn(){return diffActive()?2:1;}function statusHead(){return diffActive()?'<th scope="col" role="columnheader" aria-colindex="1" class="heading-cell">Status</th>':"";}function statusFilterHead(){return diffActive()?'<th role="gridcell" aria-colindex="1"><span class="sr-only">Status filters</span></th>':"";}function statusCell(row){return diffActive()?(row.id===""?'<td role="gridcell" aria-colindex="1" class="status-cell"></td>':`<td role="gridcell" aria-colindex="1" class="status-cell"><span class="badge ${row.status}">${row.status}</span>${row.moved?'<small class="order-change">Order changed</small>':""}</td>`):"";}
 const resizedColumns=new Set();
@@ -2622,7 +2622,7 @@ TEMPLATE = r"""<!doctype html>
     </details>
     <span id="document-mode" class="badge mode-badge __DOCUMENT_MODE__">__DOCUMENT_MODE_LABEL__</span>
   </div>
-  <div class="status-bar meta"><span id="save-status" role="status"></span><button id="dismiss-status" type="button" aria-label="Dismiss status message" title="Dismiss">×</button></div>
+  <div class="status-bar meta"><span id="save-status" role="status"></span><button id="dismiss-status" type="button" aria-label="Dismiss status message" title="Dismiss">__ICON_X__</button></div>
   <div class="save-area">
     <details id="dirty-indicator" class="header-disclosure dirty" hidden>
       <summary>Unsaved changes</summary>
@@ -2658,7 +2658,7 @@ __TRACE_SYSTEMS__
 <div id="row-drag-preview" aria-hidden="true" hidden></div>
 <div id="table-context-menu" class="popover" role="group" aria-label="Record actions" hidden></div>
 <div id="comment-hover" class="floating-popover comment-tooltip" role="tooltip" hidden></div><div id="quick-comment" class="floating-popover" role="dialog" aria-label="Add comment" hidden></div><div id="value-filter-popover" class="floating-popover value-filter" role="group" aria-label="Filter values" hidden></div>
-<section id="finding-popover" class="floating-popover" role="dialog" aria-labelledby="finding-popover-title" hidden><div class="popover-head"><h3 id="finding-popover-title" tabindex="-1"></h3><button type="button" class="popover-close" id="finding-popover-close" aria-label="Close findings">×</button></div><ul id="finding-popover-list"></ul><div id="finding-popover-actions" class="comment-actions"></div></section>
+<section id="finding-popover" class="floating-popover" role="dialog" aria-labelledby="finding-popover-title" hidden><div class="popover-head"><h3 id="finding-popover-title" tabindex="-1"></h3><button type="button" class="popover-close" id="finding-popover-close" aria-label="Close findings">__ICON_X__</button></div><ul id="finding-popover-list"></ul><div id="finding-popover-actions" class="comment-actions"></div></section>
 <aside id="review-panel" class="review-panel" hidden aria-label="Comments"><div class="sidebar-resize" data-sidebar-resize role="separator" aria-orientation="vertical" aria-label="Resize comments sidebar"></div><div class="review-head"><button id="back-comments" hidden aria-label="Back to all comments">Back</button><h2 id="review-title">Comments</h2><button id="close-review" aria-label="Close comments">Close</button></div><div class="review-body"><label class="sr-only" for="comment-search">Search comments</label><input id="comment-search" class="comment-search" placeholder="Search comments…"><div class="comment-actions"><label class="sr-only" for="reviewer-filter">Reviewer</label><select id="reviewer-filter"><option value="">All reviewers</option></select><label class="sr-only" for="comment-column-filter">Column</label><select id="comment-column-filter"><option value="">All columns</option></select><label class="sr-only" for="comment-status-filter">Status</label><select id="comment-status-filter"><option value="">All statuses</option><option value="added">Added</option><option value="removed">Removed</option><option value="changed">Changed</option><option value="unchanged">Unchanged</option></select></div><div id="comment-counts" class="meta"></div><div id="comment-list"></div></div></aside>
 __TRACE_HTML__
 <aside id="quality-panel" class="review-panel" hidden aria-labelledby="quality-title">
@@ -2743,20 +2743,22 @@ def render_report(data: dict[str, Any]) -> str:
         else CHECKS_JS + "const trace=null;\n"
     )
     return (
-        TEMPLATE.replace("__TRACE_MENU__", TRACE_MENU if traceability else "")
-        .replace(
-            "__TRACE_HTML__",
-            TRACE_HTML + GLOSSARY_HTML + BULK_LINKS_HTML if traceability else "",
+        with_icons(
+            TEMPLATE.replace("__TRACE_MENU__", TRACE_MENU if traceability else "")
+            .replace(
+                "__TRACE_HTML__",
+                TRACE_HTML + GLOSSARY_HTML + BULK_LINKS_HTML if traceability else "",
+            )
+            .replace(
+                "__BULK_LINKS_BUTTON__",
+                '<button id="set-links">Set links…</button>' if traceability else "",
+            )
+            .replace("__TRACE_WORKSPACE__", TRACE_WORKSPACE if traceability else "")
+            .replace("__TRACE_SYSTEMS__", TRACE_SYSTEMS if traceability else "")
+            .replace("__TRACE_HELP__", TRACE_HELP if traceability else "")
+            .replace("__DRAFTS_HTML__", DRAFTS_HTML)
+            .replace("__PACKAGE_HTML__", PACKAGE_HTML if has_package else "")
         )
-        .replace(
-            "__BULK_LINKS_BUTTON__",
-            '<button id="set-links">Set links…</button>' if traceability else "",
-        )
-        .replace("__TRACE_WORKSPACE__", TRACE_WORKSPACE if traceability else "")
-        .replace("__TRACE_SYSTEMS__", TRACE_SYSTEMS if traceability else "")
-        .replace("__TRACE_HELP__", TRACE_HELP if traceability else "")
-        .replace("__DRAFTS_HTML__", DRAFTS_HTML)
-        .replace("__PACKAGE_HTML__", PACKAGE_HTML if has_package else "")
         .replace("__TITLE__", title)
         .replace(
             "__DOCUMENT_MODE_LABEL__",
@@ -2778,21 +2780,23 @@ def render_report(data: dict[str, Any]) -> str:
         .replace("__DATA__", _safe_json(embedded))
         .replace(
             "__JS__",
-            COMPARISON_JS
-            + GATE_CHECKS_JS
-            + POPOVER_JS
-            + COLUMN_MODEL_JS
-            + WORD_DIFF_JS
-            + RENDER_JS
-            + JS
-            + FILTER_JS
-            + WINDOW_JS
-            + COLUMN_UI_JS
-            + VALUE_EDIT_JS
-            + trace_js
-            + (PACKAGE_JS if has_package else "const renderPackage=null;\n")
-            + DRAFTS_JS
-            + DIALOG_JS
-            + INITIAL_RENDER_JS,
+            with_icons(
+                COMPARISON_JS
+                + GATE_CHECKS_JS
+                + POPOVER_JS
+                + COLUMN_MODEL_JS
+                + WORD_DIFF_JS
+                + RENDER_JS
+                + JS
+                + FILTER_JS
+                + WINDOW_JS
+                + COLUMN_UI_JS
+                + VALUE_EDIT_JS
+                + trace_js
+                + (PACKAGE_JS if has_package else "const renderPackage=null;\n")
+                + DRAFTS_JS
+                + DIALOG_JS
+                + INITIAL_RENDER_JS
+            ),
         )
     )

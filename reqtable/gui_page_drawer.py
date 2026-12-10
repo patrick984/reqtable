@@ -13,7 +13,7 @@ function renderWorkflow() {
       h("div", { class: "head" }, h("span", { class: "name" }, (i + 1) + ". " + s.title),
         h("button", { class: "small", type: "button", "aria-label": "Move step " + (i + 1) + " up", disabled: i === 0, onclick: () => move(-1) }, "↑"),
         h("button", { class: "small", type: "button", "aria-label": "Move step " + (i + 1) + " down", disabled: i === steps.length - 1, onclick: () => move(1) }, "↓"),
-        h("button", { class: "small", type: "button", "aria-label": "Remove step " + (i + 1), onclick: () => { steps.splice(i, 1); remember(); renderWorkflow(); } }, "✕")),
+        h("button", { class: "small", type: "button", "aria-label": "Remove step " + (i + 1), onclick: () => { steps.splice(i, 1); remember(); renderWorkflow(); } }, icon("__ICON_X__"))),
       s.records ? h("p", { class: "note", style: "margin:4px 0" }, "Running the script again records this again.") : null,
       h("pre", {}, s[state.shell])));
   });

@@ -120,6 +120,7 @@ table.cols th { text-align: left; font-size: 12px; color: var(--muted); font-wei
 table.cols td { padding: 3px 6px; vertical-align: middle; border-top: 1px solid var(--line); }
 table.cols td.src { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; word-break: break-word; }
 table.cols select, table.cols input { padding: 4px 6px; }
+table.cols select { padding-right: 28px; }
 pre.json { margin: 0; padding: 12px 14px; background: var(--head); color: var(--headText); border-radius: 6px; overflow: auto; max-height: 340px; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: all; }
 .field { margin: 0 0 16px; } .field[hidden] { display: none; }
 .field label { display: block; font-weight: 600; margin-bottom: 4px; }
