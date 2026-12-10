@@ -205,3 +205,22 @@ class CsvParsingTests(CliCase):
         self.assertEqual(self.generate(path, "--id-column", "ID").code, 0)
         counts = self.data()["meta"]["counts"]
         self.assertEqual(sum(counts.values()), 1)
+
+
+class FieldLimitTests(CliCase):
+    LIMIT = 131072
+
+    def test_field_over_the_limit_exits_3_naming_file_and_record(self) -> None:
+        path = self.write("big.csv", f"ID,Text\nR1,{'x' * 200000}\nR2,a\n")
+        result = self.generate(path, "--id-column", "ID")
+        self.assertEqual(result.code, 3)
+        self.assertIn("big.csv", result.stderr)
+        self.assertIn("record 2", result.stderr)
+        self.assertIn("field larger than field limit (131072)", result.stderr)
+        self.assertFalse((self.root / "out.html").exists())
+
+    def test_field_at_the_limit_is_accepted(self) -> None:
+        path = self.write("edge.csv", f"ID,Text\nR1,{'x' * self.LIMIT}\n")
+        result = self.generate(path, "--id-column", "ID")
+        self.assertEqual(result.code, 0, result.stderr)
+        self.assertTrue((self.root / "out.html").exists())

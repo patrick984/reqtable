@@ -11,6 +11,7 @@ from reqtable.core import build_report_data, load_config, read_csv_table
 from reqtable.drafts import DRAFTS_JS
 from reqtable.html_report import JS
 from reqtable.traceability import TRACE_MODEL_JS
+from tests.generator_support import CliCase
 
 CSV_JS = DRAFTS_JS.split("const draftStore=")[0]
 EXPORT_JS = (
@@ -311,3 +312,89 @@ state.currentRows=empty.currentRows;state.savedRows=[];
 assert.equal(nextRecordId("TERM-"),"TERM-001");
 """
         )
+
+
+WORKSPACE_DOM = Path(__file__).with_name("workspace_dom.js")
+WORKSPACE_CSV = (
+    "ID,Type,Name,Part of,Allocated to,Derived from,Requirement\n"
+    "SYS-GRID,System,Grid,,,,\n"
+    "SYS-REVIEW,System,Review,,,,\n"
+    "REQ-145,Requirement,,,,,The parent requirement.\n"
+    "REQ-146,Requirement,,,,REQ-145,Another requirement.\n"
+)
+
+
+@unittest.skipUnless(NODE, "Node is needed to exercise the report's JavaScript")
+class DevelopLinkActionTests(CliCase):
+    def run_probe(self, probe: str) -> None:
+        source = self.write("a.csv", WORKSPACE_CSV)
+        config = self.config(document_mode="develop")
+        result = self.generate(
+            source, "--id-column", "ID", "--traceability", "-c", config
+        )
+        self.assertEqual(result.code, 0, result.stderr)
+        script = self.write("probe.js", probe)
+        completed = subprocess.run(
+            [NODE, str(WORKSPACE_DOM), str(self.root / "out.html"), str(script)],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    def test_allocate_to_sets_several_systems_in_one_apply_and_one_undo_clears_them(
+        self,
+    ) -> None:
+        self.run_probe(r"""
+const allocated=id=>state.currentRows.find(row=>row.ID===id)["Allocated to"];
+trace.syncSelection("REQ-145");
+__get("#trace-selected-links").dispatch("click");
+const links=__get("#trace-record").innerHTML;
+assert.ok(links.includes('data-trace-pick="Allocated to">Allocate to…'));
+const pick=new El("button");
+pick.dataset.tracePick="Allocated to";
+pick.closest=()=>pick;
+__get("#trace-panel").dispatch("click",{target:pick});
+const candidates=__get("#trace-candidates");
+for(const id of ["SYS-GRID","SYS-REVIEW"]){
+  const box=new El("input");
+  box.checked=true;
+  box.dataset.traceTarget=id;
+  box.closest=()=>box;
+  candidates.dispatch("change",{target:box});
+}
+assert.equal(allocated("REQ-145"),"");
+__get("#trace-picker-apply").dispatch("click");
+assert.equal(allocated("REQ-145"),"SYS-GRID; SYS-REVIEW");
+assert.equal(allocated("REQ-146"),"");
+__get("#undo-edit").dispatch("click");
+assert.equal(allocated("REQ-145"),"");
+""")
+
+    def test_add_child_requirement_derives_from_the_selected_requirement(self) -> None:
+        self.run_probe(r"""
+trace.syncSelection("REQ-145");
+__get("#trace-selected-links").dispatch("click");
+const add=new El("button");
+add.id="trace-add-child";
+add.closest=()=>add;
+__get("#trace-panel").dispatch("click",{target:add});
+assert.equal(__get("#trace-editor-title").textContent,"Add child requirement");
+__get("#trace-record-id").value="REQ-147";
+__get("#trace-record-content").value="A child requirement.";
+__get("#trace-record-form").dispatch("submit");
+const child=state.currentRows.find(row=>row.ID==="REQ-147");
+assert.equal(child["Derived from"],"REQ-145");
+assert.equal(child.Type,"Requirement");
+assert.equal(child.Requirement,"A child requirement.");
+__get("#trace-selected-links").dispatch("click");
+const parent=__get("#trace-record").innerHTML;
+assert.ok(parent.includes('<h3 tabindex="-1">REQ-147</h3>'));
+assert.ok(parent.includes('data-trace-jump="REQ-145"'));
+const jump=new El("button");
+jump.dataset.traceJump="REQ-145";
+jump.closest=()=>jump;
+__get("#trace-panel").dispatch("click",{target:jump});
+const section=__get("#trace-record").innerHTML.split("<h4><span>Child requirements")[1];
+assert.ok(section.includes('data-trace-jump="REQ-147"'));
+assert.ok(section.includes('data-trace-jump="REQ-146"'));
+""")

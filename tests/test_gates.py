@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -10,7 +12,11 @@ from reqtable.core import (
     resolve_gate_enforcement,
     validate_gates,
 )
+from reqtable.checks import CHECKS_JS
+from reqtable.comparison import COMPARISON_JS
+from reqtable.gate_checks import GATE_CHECKS_JS
 from reqtable.gates import evaluate_check, evaluate_gate, format_result
+from tests.generator_support import CliCase
 
 FIXTURE = json.loads(
     (Path(__file__).parent / "fixtures" / "gate_checks.json").read_text(
@@ -366,6 +372,111 @@ class ValidationTests(unittest.TestCase):
         ):
             with self.assertRaises(ConfigError, msg=roles):
                 validate_gates([{"id": "G", "signoff": roles}])
+
+
+GATES_VIEW_CSV = """ID,Type,Name,Part of,Allocated to,Requirement,Priority
+SYS-A,System,Alpha,,,,
+SYS-B,System,Beta,,,,
+R1,,,,SYS-A,one,Must
+R2,,,,SYS-B,two,
+R3,,,,SYS-A,three,
+"""
+
+GATES_VIEW_RENDER = r"""
+const data=%s;
+const headers=data.source.new.headers;
+const gateStates=(rows,system)=>data.gates.map(gate=>{
+  if(gate.scope==="system"&&!system)return null;
+  const results=gate.checks.map(check=>evaluateGateCheck(check,rows,data.meta.idColumn,headers,gate.scope==="system"?system:null,[],data.controls??null));
+  return {id:gate.id,badge:gateBadgeLabel(results).mark,results};
+});
+const byId=states=>Object.fromEntries(states.filter(Boolean).map(state=>[state.id,state]));
+const rows=data.source.new.rows.map(row=>({...row}));
+"""
+
+
+@unittest.skipUnless(
+    shutil.which("node"), "Node is needed to exercise the report's JavaScript"
+)
+class GatesViewTests(CliCase):
+    def run_view(self, assertions: str) -> None:
+        gates = [
+            {"id": "OK", "checks": [check_with(id="ok", filled="Requirement")]},
+            {"id": "ADV", "checks": [check_with(id="adv", filled="Priority")]},
+            {
+                "id": "STRICT",
+                "enforcement": "strict",
+                "checks": [check_with(id="strict", filled="Priority")],
+            },
+            {
+                "id": "SYS",
+                "scope": "system",
+                "checks": [check_with(id="sys", filled="Priority")],
+            },
+        ]
+        source = self.write("a.csv", GATES_VIEW_CSV)
+        result = self.generate(
+            source,
+            "--id-column",
+            "ID",
+            "--traceability",
+            "-c",
+            self.config(gates=gates),
+        )
+        self.assertEqual(result.code, 0, result.stderr)
+        completed = subprocess.run(
+            ["node"],
+            input='const assert=require("node:assert/strict");\n'
+            + COMPARISON_JS
+            + CHECKS_JS
+            + GATE_CHECKS_JS
+            + GATES_VIEW_RENDER % json.dumps(self.data())
+            + assertions,
+            text=True,
+            capture_output=True,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    def test_each_gate_shows_ready_not_ready_or_blocked(self) -> None:
+        self.run_view(
+            r"""
+const states=byId(gateStates(rows,""));
+assert.equal(states.OK.badge,"✓ Ready");
+assert.equal(states.ADV.badge,"✗ Not ready");
+assert.equal(states.STRICT.badge,"✗ Blocked");
+assert.equal(states.SYS,undefined);
+assert.equal(states.ADV.results[0].error,null);
+assert.deepEqual(states.ADV.results[0].failing,["R2","R3"]);
+assert.equal(gateCheckLabel(states.ADV.results[0]).mark,"✗ Fail · advisory");
+assert.equal(gateCheckLabel(states.STRICT.results[0]).mark,"✗ Fail · blocking");
+assert.equal(gateCheckLabel(states.OK.results[0]).mark,"✓ Pass");
+"""
+        )
+
+    def test_editing_a_cell_a_check_reads_updates_the_result(self) -> None:
+        self.run_view(
+            r"""
+assert.equal(byId(gateStates(rows,"")).STRICT.badge,"✗ Blocked");
+for(const row of rows)if(row.Priority==="")row.Priority="Should";
+const states=byId(gateStates(rows,""));
+assert.equal(states.ADV.badge,"✓ Ready");
+assert.equal(states.STRICT.badge,"✓ Ready");
+rows.find(row=>row.ID==="R1").Requirement="";
+const after=byId(gateStates(rows,""));
+assert.equal(after.OK.badge,"✗ Not ready");
+assert.deepEqual(after.OK.results[0].failing,["R1"]);
+"""
+        )
+
+    def test_a_system_gate_checks_only_the_chosen_systems_scope(self) -> None:
+        self.run_view(
+            r"""
+const alpha=byId(gateStates(rows,"SYS-A")).SYS,beta=byId(gateStates(rows,"SYS-B")).SYS;
+assert.deepEqual([alpha.results[0].total,alpha.results[0].failing],[2,["R3"]]);
+assert.deepEqual([beta.results[0].total,beta.results[0].failing],[1,["R2"]]);
+assert.equal(alpha.badge,"✗ Not ready");
+"""
+        )
 
 
 if __name__ == "__main__":
