@@ -105,6 +105,7 @@ CSS = (
   position:absolute;right:4px;bottom:2px;min-width:20px;height:20px;
   padding:0 3px;border:0;background:transparent;color:var(--accent);font-weight:700;line-height:1;
 }
+.comment-button:not(.has-comments)::before{content:"";display:block;width:10px;height:10px;margin:auto;background:linear-gradient(currentColor,currentColor) center/10px 1.8px no-repeat,linear-gradient(currentColor,currentColor) center/1.8px 10px no-repeat}
 .row-with-grip{padding-inline-start:25px}
 .row-grip{position:absolute;inset-inline-start:7px;top:8px;color:var(--muted);cursor:grab;user-select:none;touch-action:none}
 .row-grip[aria-disabled="true"]{cursor:not-allowed;opacity:.55;touch-action:auto}
@@ -818,7 +819,7 @@ function renderCell(row,column){
   else if(column.name===requirementColumn){
     content='<span class="entry-hint">Type to add a requirement…</span>';
   }else content="";
-}else content=(booleanApplies(column.name,trace?.recordType(row.id))&&renderBooleanCell(row,column))||(!cell.changed&&trace?.cellDisplay(row.id,column.name))||cellHtml(cell,column,"unifiedHtml");const allowed=row.id!==""&&data.options.commentsEnabled&&column.name!==data.meta.idColumn,button=allowed?`<button class="comment-button ${count?'has-comments':''}" data-comment-row="${escapeHtml(row.id)}" data-comment-column="${escapeHtml(column.name)}" aria-label="${count?plural(count,"comment"):'Add comment'} for ${escapeHtml(row.id)}, ${escapeHtml(column.label)}">${count||"__ICON_PLUS__"}</button>`:"",saved=savedRowIndex.get(row.id),edited=developMode()&&cell.new!==null&&String(saved?.[column.name]??"")!==cell.new;
+}else content=(booleanApplies(column.name,trace?.recordType(row.id))&&renderBooleanCell(row,column))||(!cell.changed&&trace?.cellDisplay(row.id,column.name))||cellHtml(cell,column,"unifiedHtml");const allowed=row.id!==""&&data.options.commentsEnabled&&column.name!==data.meta.idColumn,button=allowed?`<button class="comment-button ${count?'has-comments':''}" data-comment-row="${escapeHtml(row.id)}" data-comment-column="${escapeHtml(column.name)}" aria-label="${count?plural(count,"comment"):'Add comment'} for ${escapeHtml(row.id)}, ${escapeHtml(column.label)}">${count||""}</button>`:"",saved=savedRowIndex.get(row.id),edited=developMode()&&cell.new!==null&&String(saved?.[column.name]??"")!==cell.new;
 return `<div class="cell-wrap markdown ${edited?'edited-cell':''}">${content}</div>${button}${editor}`;}
 function firstDataColumn(){return diffActive()?2:1;}function statusHead(){return diffActive()?'<th scope="col" role="columnheader" aria-colindex="1" class="heading-cell">Status</th>':"";}function statusFilterHead(){return diffActive()?'<th role="gridcell" aria-colindex="1"><span class="sr-only">Status filters</span></th>':"";}function statusCell(row){return diffActive()?(row.id===""?'<td role="gridcell" aria-colindex="1" class="status-cell"></td>':`<td role="gridcell" aria-colindex="1" class="status-cell"><span class="badge ${row.status}">${row.status}</span>${row.moved?'<small class="order-change">Order changed</small>':""}</td>`):"";}
 const resizedColumns=new Set();
