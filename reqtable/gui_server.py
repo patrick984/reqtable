@@ -53,8 +53,8 @@ TOKEN_HEADER = "X-Reqtable-Token"
 RUN_TIMEOUT_SECONDS = 300
 MAX_BODY_BYTES = 1_000_000
 # The page keeps the saved workflow in browser storage, which belongs to one address, so every launch tries the same port.
-LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "[::1]"})
 PREFERRED_PORT = 47821
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "[::1]"})
 OFFICE_LOCK_PREFIX = "~$"
 SCRIPT_NAMES = {"sh": "reqtable-workflow.sh", "powershell": "reqtable-workflow.ps1"}
 
