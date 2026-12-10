@@ -1,6 +1,3 @@
-"""REQ-095 and REQ-198: the report never claims to overwrite its own file,
-and the browser CSV writer round-trips values (characterisation tests)."""
-
 from __future__ import annotations
 
 import csv

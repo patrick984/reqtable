@@ -17,7 +17,6 @@ NEEDS_NODE = unittest.skipUnless(
 
 
 def js_function(name: str, source: str = REPORT_JS) -> str:
-    """Return one top-level `function name(...)` declaration from report JS."""
     start = source.index(f"function {name}(")
     depth, index, seen = 0, source.index("){", start) + 1, False
     while True:

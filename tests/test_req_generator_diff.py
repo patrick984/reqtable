@@ -6,7 +6,6 @@ from tests.generator_support import DiffCase
 
 class MatchingTests(DiffCase):
     def test_snapshots_are_embedded_in_the_report(self) -> None:
-        """REQ-002: both snapshots' content is in the report data."""
         old = self.write("old.csv", "ID,Text\nR1,Old\nR2,Gone\n")
         new = self.write("new.csv", "ID,Text\nR1,New\nR3,Added\n")
         result = self.generate(
@@ -33,13 +32,11 @@ class MatchingTests(DiffCase):
         )
 
     def test_changed_id_is_a_removal_and_an_addition(self) -> None:
-        """REQ-039: identical fields under a new ID are not treated as a rename."""
         data = self.tables("ID,Text\nR1,Same\n", "ID,Text\nR1-X,Same\n")
         self.assertEqual(self.statuses(data), {"R1": "removed", "R1-X": "added"})
         self.assertEqual(data["meta"]["counts"]["changed"], 0)
 
     def test_ids_match_after_trimming_whitespace(self) -> None:
-        """REQ-049."""
         data = self.tables("ID,Text\n R1 ,a\n", "ID,Text\nR1,a\n")
         self.assertEqual(self.order(data), ["R1"])
         counts = data["meta"]["counts"]
@@ -56,7 +53,6 @@ class ComparisonTests(DiffCase):
         return self.statuses(data)["R1"]
 
     def test_comparison_is_exact(self) -> None:
-        """REQ-040: case and surrounding whitespace are differences."""
         for old, new in (("Shall", "shall"), (" x", "x"), ("x ", "x"), ("x", " x")):
             with self.subTest(old=old, new=new):
                 self.assertEqual(self.changed(f'"{old}"', f'"{new}"'), "changed")
@@ -65,7 +61,6 @@ class ComparisonTests(DiffCase):
         self.assertEqual(self.changed("same", "same"), "unchanged")
 
     def test_line_endings_are_normalised(self) -> None:
-        """REQ-041: CRLF and lone CR compare equal to LF."""
         for label, old in (("CRLF", '"a\r\nb"'), ("CR", '"a\rb"')):
             with self.subTest(label):
                 data = self.tables(f"ID,Text\nR1,{old}\n", 'ID,Text\nR1,"a\nb"\n')
@@ -73,7 +68,6 @@ class ComparisonTests(DiffCase):
                 self.assertEqual(self.cell(data, "R1", "Text")["old"], "a\nb")
 
     def test_ignored_column_alone_leaves_row_unchanged(self) -> None:
-        """REQ-043 and REQ-024."""
         data = self.tables(
             "ID,Text,Owner\nR1,a,x\n",
             "ID,Text,Owner\nR1,a,y\n",
@@ -107,7 +101,6 @@ class ComparisonTests(DiffCase):
             )
 
     def test_trailing_whitespace_ignored_only_when_enabled(self) -> None:
-        """REQ-024: normalisation covers trailing whitespace and nothing else."""
         old, new = 'ID,Text\nR1,"a \nb"\n', 'ID,Text\nR1,"a\nb"\n'
         self.assertEqual(self.statuses(self.tables(old, new)), {"R1": "changed"})
         enabled = {"diff": {"ignore_trailing_whitespace": True}}
@@ -120,7 +113,6 @@ class ComparisonTests(DiffCase):
 
 class OrderTests(DiffCase):
     def test_removed_columns_follow_the_current_schema(self) -> None:
-        """REQ-028: an old-only column comes after every current header."""
         data = self.tables("ID,Legacy,Text\nR1,l,a\n", "ID,Text,Owner\nR1,a,x\n")
         names = [column["name"] for column in data["columns"]]
         self.assertEqual(names, ["ID", "Text", "Owner", "Legacy"])
@@ -129,14 +121,12 @@ class OrderTests(DiffCase):
         self.assertEqual(flags["Owner"], (False, True))
 
     def test_added_and_matched_rows_follow_new_order(self) -> None:
-        """REQ-054."""
         data = self.tables(
             "ID,Text\nR1,a\nR2,b\nR3,c\n", "ID,Text\nR4,n\nR3,c\nR1,a\nR2,b\n"
         )
         self.assertEqual(self.order(data), ["R4", "R3", "R1", "R2"])
 
     def test_removed_row_precedes_next_surviving_baseline_row(self) -> None:
-        """REQ-055 (Python engine)."""
         data = self.tables("ID,Text\nR1,a\nR2,b\nR3,c\nR4,d\n", "ID,Text\nR1,a\nR4,d\n")
         self.assertEqual(self.order(data), ["R1", "R2", "R3", "R4"])
         self.assertEqual(
@@ -154,7 +144,6 @@ class OrderTests(DiffCase):
         self.assertEqual(self.order(data), ["R2", "R3", "R1"])
 
     def test_pure_reorder_is_not_a_change(self) -> None:
-        """REQ-056."""
         data = self.tables("ID,Text\nR1,a\nR2,b\nR3,c\n", "ID,Text\nR3,c\nR1,a\nR2,b\n")
         self.assertEqual(
             data["meta"]["counts"],

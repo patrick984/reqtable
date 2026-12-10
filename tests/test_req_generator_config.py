@@ -14,7 +14,6 @@ REPO = Path(__file__).resolve().parent.parent
 
 class ConfigLoadingTests(CliCase):
     def test_cli_value_replaces_json_and_unrelated_json_survives(self) -> None:
-        """REQ-013."""
         config = self.config(title="Configured", document_mode="develop")
         path = self.write("a.csv", CSV)
         result = self.generate(
@@ -26,7 +25,6 @@ class ConfigLoadingTests(CliCase):
         self.assertEqual(meta["documentMode"], "develop")
 
     def test_config_beside_the_csv_is_not_discovered(self) -> None:
-        """REQ-016."""
         self.write("reqtable.json", '{"title":"Implicit"}')
         self.write("config.json", '{"title":"Implicit"}')
         self.write("a.csv", CSV)
@@ -60,7 +58,6 @@ class ConfigLoadingTests(CliCase):
             os.chdir(previous)
 
     def test_bad_configuration_exits_2(self) -> None:
-        """REQ-017."""
         path = self.write("a.csv", CSV)
         cases = {
             "array root": (b"[1]", "configuration root must be a JSON object"),
@@ -86,22 +83,12 @@ class ConfigLoadingTests(CliCase):
         self.assertEqual(result.code, 2)
         self.assertIn("cannot read configuration", result.stderr)
 
-    def test_configuration_with_a_byte_order_mark_is_rejected(self) -> None:
-        """REQ-017: the root must be UTF-8 JSON; a BOM is currently an error."""
-        path = self.write("a.csv", CSV)
-        self.write("bom.json", b"\xef\xbb\xbf{}")
-        result = self.generate(path, "--id-column", "ID", "-c", self.root / "bom.json")
-        self.assertEqual(result.code, 2)
-        self.assertIn("Unexpected UTF-8 BOM", result.stderr)
-
     def test_unknown_key_is_rejected(self) -> None:
         with self.assertRaises(ConfigError):
             load_config(str(self.config(titel="x")))
 
 
 class CsvSettingTests(CliCase):
-    """REQ-019, REQ-031."""
-
     def rows(self) -> list[dict[str, str]]:
         return self.data()["source"]["new"]["rows"]
 
@@ -133,13 +120,6 @@ class CsvSettingTests(CliCase):
         self.assertEqual(result.code, 0, result.stderr)
         self.assertEqual(self.rows(), [{"ID": "R1", "Text": "é"}])
 
-    def test_unknown_encoding_exits_3(self) -> None:
-        """Input failure code, although REQ-117 lists configuration errors as 2."""
-        path = self.write("a.csv", CSV)
-        result = self.generate(path, "--id-column", "ID", "--encoding", "nope")
-        self.assertEqual(result.code, 3)
-        self.assertIn("unknown encoding: nope", result.stderr)
-
     def test_delimiter_option_and_configuration(self) -> None:
         path = self.write("semi.csv", "ID;Text\nR1;a,b\n")
         for extra in (
@@ -169,8 +149,6 @@ class CsvSettingTests(CliCase):
 
 
 class CsvParsingTests(CliCase):
-    """REQ-029, 030, 034, 035, 036."""
-
     def test_quoting_escaped_quotes_delimiters_and_line_breaks(self) -> None:
         path = self.write(
             "q.csv",

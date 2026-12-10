@@ -24,8 +24,6 @@ def run(code: str, env: dict[str, str] | None = None) -> str:
 
 @NEEDS_NODE
 class CommentMarkdownTests(unittest.TestCase):
-    """REQ-086: comment text renders with the safe Markdown subset."""
-
     def test_supported_constructs_render(self) -> None:
         run(r"""
 assert.equal(renderCommentMarkdown("**b** and __c__"),"<p><strong>b</strong> and <strong>c</strong></p>");
@@ -67,8 +65,6 @@ assert.equal(attr,'<p><a href="https://x&quot;onmouseover=&quot;alert(1">a</a>)<
 
 @NEEDS_NODE
 class CommentTimestampTests(unittest.TestCase):
-    """REQ-085 and REQ-162: stored with a UTC offset, displayed in local time."""
-
     def stored(self, tz: str, at: str) -> str:
         return run(
             "const Real=Date;globalThis.Date=class extends Real{constructor(...a)"
@@ -107,8 +103,6 @@ class CommentTimestampTests(unittest.TestCase):
 
 @NEEDS_NODE
 class ReviewerColorTests(unittest.TestCase):
-    """REQ-176: reviewer colours are deterministic and derive from initials."""
-
     def test_colour_is_stable_case_insensitive_and_varies_by_initials(self) -> None:
         colours = json.loads(
             run(

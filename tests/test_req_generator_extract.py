@@ -53,7 +53,7 @@ class ExtractionCase(unittest.TestCase):
             code = main([str(item) for item in argv])
         return code, stderr.getvalue()
 
-    def snapshot(self, comments: list[dict[str, object]]) -> Path:
+    def snapshot(self, comments: list[object]) -> Path:
         report = self.root / "snapshot.html"
         code, err = self.run_cli(self.new, "--id-column", "ID", "-o", report)
         self.assertEqual(code, 0, err)
@@ -116,8 +116,6 @@ class ExtractionCase(unittest.TestCase):
 
 
 class ReportFormatRejectionTests(ExtractionCase):
-    """REQ-098 and REQ-130: unsupported or malformed report data fails safely."""
-
     def base_data(self) -> dict[str, object]:
         report = self.root / "plain.html"
         code, err = self.run_cli(self.new, "--id-column", "ID", "-o", report)
@@ -186,7 +184,7 @@ class ReportFormatRejectionTests(ExtractionCase):
                 )
 
     def test_comment_not_an_object(self) -> None:
-        self.assert_rejected(self.snapshot(["text"]), "malformed comment at index 0")  # type: ignore[list-item]
+        self.assert_rejected(self.snapshot(["text"]), "malformed comment at index 0")
 
     def test_non_string_required_fields(self) -> None:
         for field, value in (
@@ -252,8 +250,6 @@ class ReportFormatRejectionTests(ExtractionCase):
 
 
 class ColumnCollisionTests(ExtractionCase):
-    """REQ-103: an existing column name is never overwritten."""
-
     def test_default_name_collides_with_existing_header(self) -> None:
         self.new.write_text("ID,Text,Comments\nR1,New,keep\n", encoding="utf-8")
         report = self.snapshot([comment()])
@@ -285,8 +281,6 @@ class ColumnCollisionTests(ExtractionCase):
 
 
 class CsvBaseTests(ExtractionCase):
-    """REQ-101: old, new and union bases."""
-
     def setUp(self) -> None:
         super().setUp()
         self.report = self.diff([comment(requirementId="R1")])
@@ -336,8 +330,6 @@ class CsvBaseTests(ExtractionCase):
 
 
 class TextFormatTests(ExtractionCase):
-    """REQ-105: the text format emits readable, attributable blocks."""
-
     def test_exact_blocks(self) -> None:
         report = self.snapshot(
             [

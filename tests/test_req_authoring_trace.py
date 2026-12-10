@@ -1,10 +1,3 @@
-"""REQ-253, REQ-255, REQ-257 and REQ-261: traceability authoring under node
-(characterisation tests; they pass on main).
-
-The pickers, the record editor and the glossary dialog are built inside the
-report's DOM closure, so these tests run the pure functions they call and the
-save path, not the dialogs themselves."""
-
 from __future__ import annotations
 
 import json
@@ -56,7 +49,7 @@ def run_node(script: str, *args: str) -> str:
 
 @unittest.skipUnless(NODE, "Node is needed to exercise the report's JavaScript")
 class PickerEligibilityTests(unittest.TestCase):
-    def test_each_picker_offers_only_eligible_targets_as_links_are_applied(self):
+    def test_allocation_leaves_the_list_once_applied(self):
         run_node(
             TRACE_MODEL_JS
             + r"""
@@ -69,21 +62,65 @@ const eligible=(id,field)=>{
   const {records}=buildTraceIndex(rows,row=>row.ID);
   return [...records.values()].filter(t=>traceCanLink(records.get(id),field,t)).map(t=>t.id);
 };
-// Allocate several systems: each applied allocation leaves the list.
 assert.deepEqual(eligible("R1","Allocated to"),["SYS","A","B","C"]);
 rows[4]["Allocated to"]="A";
 assert.deepEqual(eligible("R1","Allocated to"),["SYS","B","C"]);
 rows[4]["Allocated to"]="A; B";
 assert.deepEqual(eligible("R1","Allocated to"),["SYS","C"]);
-// Wrong types are never offered.
+"""
+        )
+
+    def test_wrong_types_are_never_offered(self):
+        run_node(
+            TRACE_MODEL_JS
+            + r"""
+const rows=[
+  {ID:"SYS",Type:"System"},{ID:"A",Type:"System","Part of":"SYS"},
+  {ID:"B",Type:"System","Part of":"SYS"},{ID:"C",Type:"System"},
+  {ID:"R1",Type:"Requirement"},{ID:"R2",Type:"Requirement","Derived from":"R1"},
+  {ID:"R3",Type:"Requirement"},{ID:"T1",Type:"Test"},{ID:"N1",Type:"Need"}];
+const eligible=(id,field)=>{
+  const {records}=buildTraceIndex(rows,row=>row.ID);
+  return [...records.values()].filter(t=>traceCanLink(records.get(id),field,t)).map(t=>t.id);
+};
 assert.deepEqual(eligible("R1","Verified by"),["T1"]);
 assert.deepEqual(eligible("R1","Source refs"),["N1"]);
-// Self links and links that would close a loop are unavailable.
+"""
+        )
+
+    def test_self_links_and_loops_are_unavailable(self):
+        run_node(
+            TRACE_MODEL_JS
+            + r"""
+const rows=[
+  {ID:"SYS",Type:"System"},{ID:"A",Type:"System","Part of":"SYS"},
+  {ID:"B",Type:"System","Part of":"SYS"},{ID:"C",Type:"System"},
+  {ID:"R1",Type:"Requirement"},{ID:"R2",Type:"Requirement","Derived from":"R1"},
+  {ID:"R3",Type:"Requirement"},{ID:"T1",Type:"Test"},{ID:"N1",Type:"Need"}];
+const eligible=(id,field)=>{
+  const {records}=buildTraceIndex(rows,row=>row.ID);
+  return [...records.values()].filter(t=>traceCanLink(records.get(id),field,t)).map(t=>t.id);
+};
 assert.deepEqual(eligible("R1","Derived from"),["R3"]);
 assert.deepEqual(eligible("R3","Derived from"),["R1","R2"]);
 assert.deepEqual(eligible("SYS","Part of"),["C"]);
 assert.deepEqual(eligible("A","Part of"),["B","C"]);
-// A record type that cannot hold the field has no targets at all.
+"""
+        )
+
+    def test_a_type_that_cannot_hold_the_field_has_no_targets(self):
+        run_node(
+            TRACE_MODEL_JS
+            + r"""
+const rows=[
+  {ID:"SYS",Type:"System"},{ID:"A",Type:"System","Part of":"SYS"},
+  {ID:"B",Type:"System","Part of":"SYS"},{ID:"C",Type:"System"},
+  {ID:"R1",Type:"Requirement"},{ID:"R2",Type:"Requirement","Derived from":"R1"},
+  {ID:"R3",Type:"Requirement"},{ID:"T1",Type:"Test"},{ID:"N1",Type:"Need"}];
+const eligible=(id,field)=>{
+  const {records}=buildTraceIndex(rows,row=>row.ID);
+  return [...records.values()].filter(t=>traceCanLink(records.get(id),field,t)).map(t=>t.id);
+};
 assert.deepEqual(eligible("T1","Allocated to"),[]);
 """
         )

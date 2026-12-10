@@ -62,8 +62,6 @@ def report_data(html: str) -> dict[str, Any]:
 
 
 class DiffCase(CliCase):
-    """Builds comparison payloads in process, with the row model the report starts from."""
-
     def tables(self, old: str, new: str, **config: Any) -> dict[str, Any]:
         from reqtable.core import build_report_data, load_config, read_csv_table
 

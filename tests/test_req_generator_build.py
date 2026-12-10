@@ -21,8 +21,6 @@ CSV = "ID,Text\nR1,a\nR2,b\n"
 
 
 class ZipappTests(CliCase):
-    """REQ-121 and REQ-122."""
-
     @classmethod
     def setUpClass(cls) -> None:
         import tempfile
@@ -110,8 +108,6 @@ class ZipappTests(CliCase):
 
 
 class AtomicWriteTests(CliCase):
-    """REQ-119."""
-
     def leftovers(self) -> list[str]:
         return sorted(p.name for p in self.root.iterdir())
 
@@ -154,8 +150,6 @@ class AtomicWriteTests(CliCase):
 
 
 class PathPrivacyTests(CliCase):
-    """REQ-128: only input basenames reach the report."""
-
     def test_snapshot_and_diff_do_not_embed_absolute_paths(self) -> None:
         nested = self.root / "private" / "inputs"
         nested.mkdir(parents=True)
@@ -181,8 +175,6 @@ class PathPrivacyTests(CliCase):
 
 
 class InertContentTests(CliCase):
-    """REQ-006 and REQ-064."""
-
     HOSTILE = "</script><script>alert(1)</script><img src=x onerror=alert(1)>\"'&"
 
     def test_hostile_csv_and_configuration_render_inert(self) -> None:

@@ -21,7 +21,6 @@ class ReportOptionTests(CliCase):
         return next(c for c in data["columns"] if c["name"] == name)
 
     def test_hidden_columns_and_explicit_order(self) -> None:
-        """REQ-020 and REQ-027: named columns first, the rest in CSV order."""
         data = self.build(
             columns={"hidden": ["Notes"], "order": ["Owner", "Text"]},
         )
@@ -39,7 +38,6 @@ class ReportOptionTests(CliCase):
         self.assertIn("configured ordered column(s) not found: Nope", result.stderr)
 
     def test_labels_change_display_not_keys(self) -> None:
-        """REQ-021."""
         data = self.build(columns={"labels": {"Text": "Body"}})
         text = self.column(data, "Text")
         self.assertEqual((text["name"], text["label"]), ("Text", "Body"))
@@ -58,7 +56,6 @@ class ReportOptionTests(CliCase):
         self.assertEqual(self.column(data, "Text")["width"], "12rem")
 
     def test_markdown_limited_to_named_columns(self) -> None:
-        """REQ-022."""
         data = self.build(columns={"markdown": ["Text"]})
         flags = {c["name"]: c["markdown"] for c in data["columns"]}
         self.assertEqual(
@@ -77,7 +74,6 @@ class ReportOptionTests(CliCase):
         self.assertIn("configured Markdown column not found: Nope", result.stderr)
 
     def test_initial_diff_view_and_changes_only(self) -> None:
-        """REQ-023."""
         defaults = self.build()["options"]
         self.assertEqual(defaults["initialView"], "unified")
         self.assertFalse(defaults["initialChangesOnly"])
@@ -88,7 +84,6 @@ class ReportOptionTests(CliCase):
         self.assertTrue(options["initialChangesOnly"])
 
     def test_comment_settings_reach_the_report(self) -> None:
-        """REQ-025."""
         options = self.build(
             comments={
                 "enabled": False,
@@ -128,7 +123,6 @@ class ReportOptionTests(CliCase):
         self.assertEqual(header, "ID,Text,Owner,Notes,Review")
 
     def test_every_data_column_is_listed_and_visible_in_both_modes(self) -> None:
-        """REQ-026 (data level)."""
         for mode in ("review", "develop"):
             with self.subTest(mode):
                 data = self.build(CSV, "--document-mode", mode)
@@ -145,7 +139,6 @@ class ReportOptionTests(CliCase):
         self.assertFalse(self.column(data, "Owner")["hidden"])
 
     def test_review_is_the_default_and_the_cli_overrides_configuration(self) -> None:
-        """REQ-184."""
         self.assertEqual(self.build()["meta"]["documentMode"], "review")
         self.assertEqual(
             self.build(document_mode="develop")["meta"]["documentMode"], "develop"
@@ -156,7 +149,6 @@ class ReportOptionTests(CliCase):
         self.assertEqual(override["meta"]["documentMode"], "develop")
 
     def test_traceability_is_opt_in(self) -> None:
-        """REQ-248."""
         trace = "ID,Type,Requirement,Owner\nR1,Requirement,The system shall x,me\n"
         off = self.build(trace)
         self.assertFalse(off["options"]["traceability"])
@@ -178,7 +170,6 @@ class ReportOptionTests(CliCase):
         self.assertEqual(self.names(data), ["ID", "Type", "Requirement"])
 
     def test_quality_settings_populate_the_report(self) -> None:
-        """REQ-259."""
         quality = {
             "requirement_column": "Text",
             "required_columns": ["Owner"],

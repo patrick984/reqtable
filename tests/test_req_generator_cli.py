@@ -10,8 +10,6 @@ from tests.generator_support import CliCase
 
 
 class ArgumentConflictTests(CliCase):
-    """REQ-009, REQ-010 and REQ-012."""
-
     def setUp(self) -> None:
         super().setUp()
         self.csv = self.write("a.csv", "ID,Text\nR1,a\n")
@@ -75,8 +73,6 @@ class ArgumentConflictTests(CliCase):
 
 
 class InformationOptionTests(CliCase):
-    """REQ-014: help, version and default configuration."""
-
     def run_module(self, *argv: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [sys.executable, "-m", "reqtable", *argv], capture_output=True, text=True
@@ -100,8 +96,6 @@ class InformationOptionTests(CliCase):
 
 
 class ExitCodeTests(CliCase):
-    """REQ-117: documented exit codes, with the message on standard error."""
-
     def test_usage_error_exits_2(self) -> None:
         result = self.run_cli()
         self.assertEqual(result.code, 2)
@@ -136,8 +130,6 @@ class ExitCodeTests(CliCase):
 
 
 class WarningTests(CliCase):
-    """REQ-120: non-fatal concerns appear on standard error and generation succeeds."""
-
     def test_configuration_warning_on_stderr(self) -> None:
         csv = self.write("a.csv", "ID,Text\nR1,a\n")
         config = self.config(columns={"hidden": ["Missing"]})

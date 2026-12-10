@@ -1,6 +1,3 @@
-"""REQ-241 and REQ-245: the quality scan rules and the dismissal flow, run
-under node with a stub DOM (characterisation tests; they pass on main)."""
-
 from __future__ import annotations
 
 import shutil
