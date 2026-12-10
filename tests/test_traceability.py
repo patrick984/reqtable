@@ -829,6 +829,15 @@ assert.deepEqual(verificationMatrixCsvRows(m),[
                 )
             },
         )
-        self.assertEqual(len(result["issues"]), 108)
+        untested = [
+            row["ID"]
+            for row in source["rows"]
+            if row.get("Type", "") in ("", "Requirement")
+            and "Test" in row.get("Verification Method", "")
+            and not row.get("Verified by", "").strip()
+        ]
+        self.assertEqual(
+            sorted(issue["id"] for issue in result["issues"]), sorted(untested)
+        )
         self.assertEqual((result["plans"], result["tests"]), (2, 7))
         self.assertGreaterEqual(result["verified"], 1)
