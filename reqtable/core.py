@@ -968,22 +968,23 @@ def _estimated_column_width(name: str, rows: list[dict[str, Any]]) -> int:
 
 
 def _ordered_diff_ids(old: CsvTable, new: CsvTable) -> list[str]:
-    result = list(new.ids)
-    old_positions = {value: index for index, value in enumerate(old.ids)}
-    removed = [value for value in old.ids if value not in new.by_id]
-    for removed_id in removed:
-        following = next(
-            (
-                value
-                for value in old.ids[old_positions[removed_id] + 1 :]
-                if value in result
-            ),
-            None,
-        )
-        if following is None:
-            result.append(removed_id)
+    """Order new IDs with each removed ID just before its anchor.
+
+    The anchor is the first later old ID that still exists in new. Removed IDs
+    without an anchor go last. Removed IDs keep their old order.
+    """
+    removed_before: dict[str | None, list[str]] = {}
+    anchor: str | None = None
+    for value in reversed(old.ids):
+        if value in new.by_id:
+            anchor = value
         else:
-            result.insert(result.index(following), removed_id)
+            removed_before.setdefault(anchor, []).append(value)
+    result: list[str] = []
+    for value in new.ids:
+        result.extend(reversed(removed_before.get(value, ())))
+        result.append(value)
+    result.extend(reversed(removed_before.get(None, ())))
     return result
 
 
