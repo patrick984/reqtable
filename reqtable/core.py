@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import codecs
 import csv
 import io
 import json
@@ -375,7 +376,7 @@ def load_config(
     supplied: dict[str, Any] = {}
     if path:
         try:
-            supplied = json.loads(Path(path).read_text(encoding="utf-8"))
+            supplied = json.loads(Path(path).read_text(encoding="utf-8-sig"))
         except (OSError, UnicodeError) as exc:
             raise ConfigError(f"cannot read configuration {path}: {exc}") from exc
         except json.JSONDecodeError as exc:
@@ -438,6 +439,12 @@ def validate_config(config: dict[str, Any]) -> None:
         raise ConfigError("document_mode must be 'review' or 'develop'")
     if not isinstance(config["csv"]["encoding"], str) or not config["csv"]["encoding"]:
         raise ConfigError("csv.encoding must be a non-empty string")
+    try:
+        codecs.lookup(config["csv"]["encoding"])
+    except LookupError as exc:
+        raise ConfigError(
+            f"csv.encoding: unknown encoding {config['csv']['encoding']!r}"
+        ) from exc
     delimiter = config["csv"]["delimiter"]
     if (
         not isinstance(delimiter, str)
@@ -800,9 +807,15 @@ def read_csv_source(csv_source: CsvSource, config: dict[str, Any]) -> CsvTable:
         handle: Any = io.StringIO(csv_source.text, newline="")
     else:
         try:
-            handle = csv_source.path.open("r", encoding=encoding, newline="")
-        except (OSError, LookupError) as exc:
+            with csv_source.path.open("r", encoding=encoding, newline="") as file:
+                handle = io.StringIO(file.read(), newline="")
+        except OSError as exc:
             raise InputError(f"cannot open {source}: {exc}") from exc
+        except UnicodeDecodeError as exc:
+            raise InputError(
+                f"{source}: cannot decode byte 0x{exc.object[exc.start]:02x} at "
+                f"position {exc.start} as {encoding}; set csv.encoding or --encoding"
+            ) from exc
     with handle:
         reader = csv.reader(handle, delimiter=delimiter, strict=True)
         try:

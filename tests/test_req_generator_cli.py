@@ -108,6 +108,27 @@ class ExitCodeTests(CliCase):
         self.assertIn("cannot open", result.stderr)
         self.assertEqual(result.stdout, "")
 
+    def test_undecodable_input_exits_3_naming_the_file(self) -> None:
+        csv = self.write("latin1.csv", b"ID,Text\nR1,caf\xe9\n")
+        result = self.generate(csv, "--id-column", "ID")
+        self.assertEqual(result.code, 3, result.stderr)
+        self.assertIn("latin1.csv", result.stderr)
+        self.assertIn("utf-8-sig", result.stderr)
+        self.assertNotIn("internal error", result.stderr)
+
+    def test_unknown_encoding_is_a_configuration_error(self) -> None:
+        csv = self.write("a.csv", "ID,Text\nR1,a\n")
+        result = self.generate(csv, "--id-column", "ID", "--encoding", "bogus")
+        self.assertEqual(result.code, 2, result.stderr)
+        self.assertIn("csv.encoding", result.stderr)
+        self.assertIn("bogus", result.stderr)
+
+    def test_configuration_with_a_byte_order_mark_loads(self) -> None:
+        csv = self.write("a.csv", "ID,Text\nR1,a\n")
+        config = self.write("bom.json", '\ufeff{"title": "Marked"}'.encode("utf-8"))
+        result = self.generate(csv, "--id-column", "ID", "-c", config)
+        self.assertEqual(result.code, 0, result.stderr)
+
     def test_unwritable_output_exits_4(self) -> None:
         csv = self.write("a.csv", "ID,Text\nR1,a\n")
         blocker = self.write("blocker", "a file, not a directory")
