@@ -102,7 +102,7 @@ assert.equal(md("> <u>x</u>"),"<blockquote>&lt;u&gt;x&lt;/u&gt;</blockquote>");
 assert.equal(md("`<b>`"),"<p><code>&lt;b&gt;</code></p>");
 assert.equal(md("```\n<b>x</b> & y\n```"),"<pre><code>&lt;b&gt;x&lt;/b&gt; &amp; y</code></pre>");
 assert.equal(md('[<b>x</b>](https://a.example/"onmouseover="alert(1))'),
-  '<p><a href="https://a.example/&quot;onmouseover=&quot;alert(1">&lt;b&gt;x&lt;/b&gt;</a>)</p>');
+  '<p><a href="https://a.example/&quot;onmouseover=&quot;alert(1)">&lt;b&gt;x&lt;/b&gt;</a></p>');
 """)
 
 

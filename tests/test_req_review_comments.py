@@ -73,7 +73,7 @@ for(const text of hostile){
   for(const tag of html.match(/<a [^>]*>/g)??[])assert.match(tag,/^<a href="[^"]*">$/,text);
 }
 const attr=renderCommentMarkdown('[a](https://x"onmouseover="alert(1))');
-assert.equal(attr,'<p><a href="https://x&quot;onmouseover=&quot;alert(1">a</a>)</p>');
+assert.equal(attr,'<p><a href="https://x&quot;onmouseover=&quot;alert(1)">a</a></p>');
 """)
 
 
