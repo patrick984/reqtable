@@ -96,6 +96,14 @@ assert.equal(order(1),"abcd");
 assert.equal(order(-1),"abcd");
 """)
 
+    def test_whitespace_only_values_sort_with_the_blanks(self):
+        self.run_js("""
+const rows=[["a",""],["b","   "],["c","b"],["d","a"],["e","\\t"]].map(([id,value],sourceOrder)=>({id,value,sourceOrder}));
+const order=direction=>[...rows].sort((a,b)=>compareRows(a.value,b.value,direction,a.sourceOrder,b.sourceOrder)).map(r=>r.id).join("");
+assert.equal(order(1),"dcabe");
+assert.equal(order(-1),"cdabe");
+""")
+
     def test_numbered_ids_sort_naturally(self):
         self.run_js("""
 const rows=[["REQ-10",0],["REQ-2",1]].map(([value,sourceOrder])=>({value,sourceOrder}));
