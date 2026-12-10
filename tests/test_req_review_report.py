@@ -148,6 +148,11 @@ class PresentationTests(ReportBuilder):
             CSS, r"@media\(max-width:700px\)\{[^@]*\.split\{grid-template-columns:1fr\}"
         )
 
+    def test_side_by_side_panes_never_demand_more_than_their_cell(self) -> None:
+        rule = re.search(r"\.split\{([^}]*)\}", CSS).group(1)
+        self.assertNotRegex(rule, r"minmax\(12rem")
+        self.assertRegex(rule, r"minmax\(min\(12rem,100%\),1fr\)")
+
     def test_print_layout_hides_controls_and_unpins_the_header(self) -> None:
         print_rules = re.search(r"@media print\{\.toolbar.*?\}\}", CSS).group(0)
         for hidden in (".toolbar", ".save-area", ".comment-button", ".review-panel"):

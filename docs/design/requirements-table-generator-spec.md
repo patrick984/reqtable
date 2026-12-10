@@ -344,7 +344,7 @@ Whitespace remains visible through normal browser wrapping and preserved line br
 
 - The table retains one logical column per CSV field.
 - Within each changed cell, an old pane and a new pane are shown side-by-side.
-- On narrow screens, panes stack vertically and are explicitly labelled `Old` and `New`.
+- On narrow screens, and in any cell too narrow to hold two readable panes, panes stack vertically and are explicitly labelled `Old` and `New`. Panes never extend past their cell.
 - Unchanged cells may render as a single full-width value to reduce visual noise.
 - Added and removed rows show an empty counterpart pane.
 
