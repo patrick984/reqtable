@@ -1026,10 +1026,124 @@ class FindingParityTests(unittest.TestCase):
                 self.assertEqual(py_findings(item), js)
         return expected
 
-    def test_shipped_uat_csv_has_no_findings(self):
-        item = case("uat", self.source["rows"], self.source["headers"])
-        self.assertEqual(self.assert_parity([item]), [[]])
-        self.assertEqual(trace_findings(item["rows"], item["headers"], "ID"), [])
+    def test_shipped_uat_csv_findings_are_its_untested_requirements(self):
+        rows = self.source["rows"]
+        untested = [
+            row["ID"]
+            for row in rows
+            if row.get("Type", "") in ("", "Requirement")
+            and "Test" in trace_ids(row.get("Verification Method"))
+            and not row.get("Verified by", "").strip()
+        ]
+        self.assertTrue(untested)
+        message = "Verification Method includes “Test”, but Verified by lists no test."
+        item = case("uat", rows, self.source["headers"])
+        self.assertEqual(
+            self.assert_parity([item]),
+            [[(record_id, "Verified by", message) for record_id in untested]],
+        )
+
+    def test_a_requirement_verified_by_test_needs_linked_tests(self):
+        def method(name, aliases=""):
+            return {
+                "ID": f"M-{name}",
+                "Type": "Value",
+                "Field": "Verification Method",
+                "Name": name,
+                "Aliases": aliases,
+                "Definition": "Defined.",
+            }
+
+        rows = [
+            {"ID": "SYS", "Type": "System"},
+            {
+                "ID": "F-METHOD",
+                "Type": "Field",
+                "Name": "Verification Method",
+                "Multiple": "Yes",
+                "Definition": "How it is shown.",
+            },
+            method("Test"),
+            method("Demonstration"),
+            {"ID": "T-1", "Type": "Test", "Verification Method": "Test"},
+            {"ID": "R-GAP", "Verification Method": "Demonstration; Test"},
+            {"ID": "R-DEMO", "Verification Method": "Demonstration"},
+            {"ID": "R-BROKEN", "Verification Method": "Test", "Verified by": "T-404"},
+            {"ID": "R-LINKED", "Verification Method": "Test", "Verified by": "T-1"},
+            {
+                "ID": "R-WAIVED",
+                "Verification Method": "Test",
+                "Compliance": "Waived",
+            },
+        ]
+        item = case("tested requirements", rows)
+        message = "Verification Method includes “Test”, but Verified by lists no test."
+        expected = [
+            ("R-BROKEN", "Verified by", "Target T-404 is missing."),
+            ("R-GAP", "Verified by", message),
+        ]
+        self.assertEqual(self.assert_parity([item]), [expected])
+
+    def test_no_test_finding_without_a_verified_by_column(self):
+        rows = [
+            {"ID": "SYS", "Type": "System"},
+            {
+                "ID": "F-METHOD",
+                "Type": "Field",
+                "Name": "Verification Method",
+                "Multiple": "Yes",
+                "Definition": "How it is shown.",
+            },
+            {
+                "ID": "M-TEST",
+                "Type": "Value",
+                "Field": "Verification Method",
+                "Name": "Test",
+                "Definition": "Defined.",
+            },
+            {"ID": "R-1", "Verification Method": "Test"},
+        ]
+        self.assertEqual(self.assert_parity([case("no verified by", rows)]), [[]])
+
+    def test_a_waived_alias_exempts_a_requirement_from_needing_tests(self):
+        def value(field, name, aliases=""):
+            return {
+                "ID": f"V-{field}-{name}",
+                "Type": "Value",
+                "Field": field,
+                "Name": name,
+                "Aliases": aliases,
+                "Definition": "Defined.",
+            }
+
+        rows = [
+            {"ID": "SYS", "Type": "System"},
+            {
+                "ID": "F-METHOD",
+                "Type": "Field",
+                "Name": "Verification Method",
+                "Multiple": "Yes",
+                "Definition": "How it is shown.",
+            },
+            {
+                "ID": "F-COMPLIANCE",
+                "Type": "Field",
+                "Name": "Compliance",
+                "Definition": "Status.",
+            },
+            value("Verification Method", "Test"),
+            value("Compliance", "Waived", "Exempt"),
+            {
+                "ID": "R-1",
+                "Verification Method": "Test",
+                "Verified by": "",
+                "Compliance": "Exempt",
+            },
+        ]
+        self.assertEqual(
+            self.assert_parity([case("waived alias", rows)]),
+            [[("R-1", "Compliance", "“Exempt” is a replaced spelling; use “Waived”.")]],
+        )
 
     def test_fixture_tables(self):
         found = self.assert_parity(fixture_cases())

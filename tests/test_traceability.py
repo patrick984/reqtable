@@ -820,6 +820,24 @@ assert.deepEqual(verificationMatrixCsvRows(m),[
                 ["node"], input=script, text=True, check=True, capture_output=True
             ).stdout
         )
-        self.assertEqual(result["issues"], [])
+        self.assertEqual(
+            {(issue["field"], issue["message"]) for issue in result["issues"]},
+            {
+                (
+                    "Verified by",
+                    "Verification Method includes “Test”, but Verified by lists no test.",
+                )
+            },
+        )
+        untested = [
+            row["ID"]
+            for row in source["rows"]
+            if row.get("Type", "") in ("", "Requirement")
+            and "Test" in row.get("Verification Method", "")
+            and not row.get("Verified by", "").strip()
+        ]
+        self.assertEqual(
+            sorted(issue["id"] for issue in result["issues"]), sorted(untested)
+        )
         self.assertEqual((result["plans"], result["tests"]), (2, 7))
         self.assertGreaterEqual(result["verified"], 1)
