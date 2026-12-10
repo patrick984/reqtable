@@ -38,6 +38,22 @@ ensureCellVisible(hidden);
 assert.equal(page.scrollTop,802-30,"a cell under the sticky toolbar scrolls the page back up");
 """
 
+STATIC_TOOLBAR_PROBE = r"""
+const wrap=__get(".table-wrap");
+Object.assign(wrap,{clientHeight:700,scrollHeight:700});
+const page=document.scrollingElement;
+document.documentElement.clientHeight=800;
+wrap.getBoundingClientRect=()=>({left:0,top:300-page.scrollTop,right:700,bottom:1000-page.scrollTop});
+const toolbar=__get(".toolbar");
+toolbar.getBoundingClientRect=()=>({left:0,top:0-page.scrollTop,right:700,bottom:40-page.scrollTop});
+const cell=new El("cell");
+cell.getBoundingClientRect=()=>({left:10,right:90,top:1200-page.scrollTop,bottom:1250-page.scrollTop});
+page.scrollTop=2000;
+ensureCellVisible(cell);
+const rect=cell.getBoundingClientRect();
+assert.ok(rect.top>=0&&rect.bottom<=800,`cell is off screen: top ${rect.top}`);
+"""
+
 
 @unittest.skipUnless(NODE, "Node is needed to exercise the report's JavaScript")
 class KeyboardScrollTests(CliCase):
@@ -46,6 +62,20 @@ class KeyboardScrollTests(CliCase):
         result = self.generate(source, "--id-column", "ID")
         self.assertEqual(result.code, 0, result.stderr)
         probe = self.write("probe.js", PROBE)
+        completed = subprocess.run(
+            [NODE, str(WORKSPACE_DOM), str(self.root / "out.html"), str(probe)],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+
+    def test_selection_above_the_viewport_scrolls_back_when_the_toolbar_is_static(
+        self,
+    ) -> None:
+        source = self.write("a.csv", CSV)
+        result = self.generate(source, "--id-column", "ID")
+        self.assertEqual(result.code, 0, result.stderr)
+        probe = self.write("probe.js", STATIC_TOOLBAR_PROBE)
         completed = subprocess.run(
             [NODE, str(WORKSPACE_DOM), str(self.root / "out.html"), str(probe)],
             capture_output=True,
