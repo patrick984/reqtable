@@ -57,6 +57,28 @@ class ConfigTests(TempFiles):
         with self.assertRaisesRegex(ConfigError, "unsafe"):
             load_config(str(path))
 
+    def test_fractional_and_zero_widths(self) -> None:
+        for good in ("0.5rem", "0.75em", "0.1px", "10px", "1.5rem", "100%"):
+            path = self.write(
+                "config.json", json.dumps({"columns": {"widths": {"ID": good}}})
+            )
+            self.assertEqual(load_config(str(path))["columns"]["widths"]["ID"], good)
+        for bad in (
+            "0px",
+            "0rem",
+            "0.0em",
+            "-1px",
+            "-0.5rem",
+            ".5rem",
+            "00.5rem",
+            "0.rem",
+        ):
+            path = self.write(
+                "config.json", json.dumps({"columns": {"widths": {"ID": bad}}})
+            )
+            with self.assertRaisesRegex(ConfigError, "unsafe or invalid width"):
+                load_config(str(path))
+
     def test_document_mode_validation(self) -> None:
         self.assertEqual(
             load_config(None, {"document_mode": "develop"})["document_mode"], "develop"
