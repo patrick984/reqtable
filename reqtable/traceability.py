@@ -209,7 +209,6 @@ function checkTestCoverage(records,values,checks,issue){
   const answers=(rule,row,field)=>definedValues(rule,row[field]).filter(name=>!checks.isWord(name));
   const quote=names=>names.map(name=>`“${name}”`).join(", ");
   const methods=values.get("Verification Method");
-  // prepareTraceTable adds blank trace columns, so a table that never fills Verified by has no such column.
   const tracksTests=[...records.values()].some(record=>String(record.row["Verified by"]??"").trim());
   for(const record of records.values()){
     if(checks.isAdvisory(record.row))continue;
