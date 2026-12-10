@@ -72,3 +72,33 @@ assert.equal(filteredToEmpty(1,0,0),false);
             text=True,
             check=True,
         )
+
+
+@unittest.skipUnless(
+    shutil.which("node"), "Node is needed to exercise the report's JavaScript"
+)
+class SortOrderTests(unittest.TestCase):
+    def run_js(self, assertions):
+        subprocess.run(
+            ["node"],
+            input='const assert=require("node:assert/strict");\n'
+            + FILTER_JS
+            + assertions,
+            text=True,
+            check=True,
+        )
+
+    def test_ties_keep_source_order_in_both_directions_and_empty_sorts_last(self):
+        self.run_js("""
+const rows=[["a","X"],["b","x"],["c","X"],["d",""]].map(([id,value],sourceOrder)=>({id,value,sourceOrder}));
+const order=direction=>[...rows].sort((a,b)=>compareRows(a.value,b.value,direction,a.sourceOrder,b.sourceOrder)).map(r=>r.id).join("");
+assert.equal(order(1),"abcd");
+assert.equal(order(-1),"abcd");
+""")
+
+    def test_numbered_ids_sort_naturally(self):
+        self.run_js("""
+const rows=[["REQ-10",0],["REQ-2",1]].map(([value,sourceOrder])=>({value,sourceOrder}));
+const sorted=[...rows].sort((a,b)=>compareRows(a.value,b.value,1,a.sourceOrder,b.sourceOrder)).map(r=>r.value);
+assert.deepEqual(sorted,["REQ-2","REQ-10"]);
+""")
