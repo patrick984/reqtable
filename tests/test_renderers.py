@@ -41,7 +41,7 @@ const document={
 """
 
 PRELUDE = r"""
-const classes=html=>[...html.matchAll(/<div class="diff-line ([a-z]+)-line">(.*?)<\/div>/g)].map(m=>[m[1],m[2]]);
+const classes=html=>[...html.matchAll(/<div class="diff-line ([a-z]+)-line">(.*?)<\/div>/g)].map(m=>[m[1],m[2].replace(/^<span class="sr-only">[^<]*<\/span>/,"")]);
 """
 
 
@@ -110,8 +110,8 @@ class BrowserDiffTests(RendererTests):
     def test_a_modified_line_marks_the_changed_words_on_both_sides(self):
         self.run_js(r"""
 const diff=browserDiff("The system shall log events.","The system shall store events.");
-assert.equal(diff.oldHtml,'<div class="diff-line removed-line">The system shall <span class="diff-word removed-word">log</span> events.</div>');
-assert.equal(diff.newHtml,'<div class="diff-line added-line">The system shall <span class="diff-word added-word">store</span> events.</div>');
+assert.equal(diff.oldHtml,'<div class="diff-line removed-line"><span class="sr-only">Old: </span>The system shall <span class="diff-word removed-word">log</span> events.</div>');
+assert.equal(diff.newHtml,'<div class="diff-line added-line"><span class="sr-only">New: </span>The system shall <span class="diff-word added-word">store</span> events.</div>');
 assert.equal(diff.unifiedHtml,diff.oldHtml+diff.newHtml);
 """)
 
@@ -172,9 +172,9 @@ assert.equal(removed.unifiedHtml,removed.oldHtml);
         self.run_js(r"""
 const diff=browserDiff("<b>same</b>\n<i>old</i>\n<u>gone</u>","<b>same</b>\n<i>new</i>\n<s>added</s>");
 for(const html of [diff.oldHtml,diff.newHtml,diff.unifiedHtml])assert.doesNotMatch(html,/<(?:b|i|u|s)>/);
-const text=diff.unifiedHtml.replace(/<[^>]*>/g,"");
+const text=diff.unifiedHtml.replace(/<span class="sr-only">[^<]*<\/span>/g,"").replace(/<[^>]*>/g,"");
 for(const escaped of ["&lt;b&gt;same&lt;/b&gt;","&lt;u&gt;gone&lt;/u&gt;","&lt;s&gt;added&lt;/s&gt;"])assert.ok(text.includes(escaped),escaped);
-assert.equal(browserDiff("","<script>").newHtml,'<div class="diff-line added-line">&lt;script&gt;</div>');
+assert.equal(browserDiff("","<script>").newHtml,'<div class="diff-line added-line"><span class="sr-only">New: </span>&lt;script&gt;</div>');
 """)
 
 
@@ -182,8 +182,8 @@ class MarkdownDiffTests(RendererTests):
     def test_changed_words_are_marked_inside_the_rendered_markup(self):
         self.run_js(r"""
 const diff=markdownDiff("The **system** shall log events.","The **system** shall store events.");
-assert.equal(diff.oldHtml,'<div class="diff-line removed-line"><p>The <strong>system</strong> shall <span class="diff-word removed-word">log</span> events.</p></div>');
-assert.equal(diff.newHtml,'<div class="diff-line added-line"><p>The <strong>system</strong> shall <span class="diff-word added-word">store</span> events.</p></div>');
+assert.equal(diff.oldHtml,'<div class="diff-line removed-line"><span class="sr-only">Old: </span><p>The <strong>system</strong> shall <span class="diff-word removed-word">log</span> events.</p></div>');
+assert.equal(diff.newHtml,'<div class="diff-line added-line"><span class="sr-only">New: </span><p>The <strong>system</strong> shall <span class="diff-word added-word">store</span> events.</p></div>');
 assert.equal(diff.unifiedHtml,diff.oldHtml+diff.newHtml);
 """)
 
@@ -210,7 +210,7 @@ assert.match(diff.newHtml,/&lt;img src=x onerror=alert\(1\)&gt;/);
 const words=prefix=>Array.from({length:1200},(_,i)=>`${prefix}${i}`).join(" ");
 const oldText=`**${words("old")}** <script>`,newText=`_${words("new")}_ <script>`;
 const diff=markdownDiff(oldText,newText);
-const text=html=>html.replace(/<[^>]*>/g,"");
+const text=html=>html.replace(/<span class="sr-only">[^<]*<\/span>/g,"").replace(/<[^>]*>/g,"");
 assert.equal(text(diff.oldHtml),words("old")+" &lt;script&gt;");
 assert.equal(text(diff.newHtml),words("new")+" &lt;script&gt;");
 assert.match(diff.oldHtml,/<strong>/);

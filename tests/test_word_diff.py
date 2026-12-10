@@ -64,7 +64,7 @@ const render=newTokens=>{
   const {oldHtml,newHtml}=browserDiff(old,now);
   return {old,now,oldHtml,newHtml};
 };
-const plain=html=>html.replace(/<[^>]*>/g,"").replace(/&amp;/g,"&");
+const plain=html=>html.replace(/<span class="sr-only">[^<]*<\/span>/g,"").replace(/<[^>]*>/g,"").replace(/&amp;/g,"&");
 const marked=html=>(html.match(/class="diff-word/g)??[]).length;
 """
             + assertions,
@@ -99,3 +99,46 @@ for(const size of [1000,1001]){
   assert.ok(newHtml.startsWith('<div class="diff-line added-line">'));
 }
 """)
+
+
+@unittest.skipUnless(
+    shutil.which("node"), "Node is needed to exercise the report's JavaScript"
+)
+class DiffCuesBeyondColourTests(unittest.TestCase):
+    def run_js(self, assertions):
+        subprocess.run(
+            ["node"],
+            input='const assert=require("node:assert/strict");\n'
+            + WORD_DIFF_JS
+            + RENDER_JS
+            + assertions,
+            text=True,
+            check=True,
+        )
+
+    def test_changed_lines_start_with_a_hidden_old_or_new_label(self):
+        self.run_js(r"""
+const {oldHtml,newHtml,unifiedHtml}=browserDiff("Start quickly.","Start slowly.");
+assert.match(oldHtml,/<div class="diff-line removed-line"><span class="sr-only">Old: <\/span>/);
+assert.match(newHtml,/<div class="diff-line added-line"><span class="sr-only">New: <\/span>/);
+assert.equal(unifiedHtml,oldHtml+newHtml);
+""")
+
+    def test_whole_added_and_removed_lines_are_labelled(self):
+        self.run_js(r"""
+assert.match(browserDiff("","Added").newHtml,/sr-only">New: <\/span>Added/);
+assert.match(browserDiff("Removed","").oldHtml,/sr-only">Old: <\/span>Removed/);
+""")
+
+    def test_unchanged_context_lines_carry_no_label(self):
+        self.run_js(r"""
+const {unifiedHtml}=browserDiff("Same\nstart quickly","Same\nstart slowly");
+assert.match(unifiedHtml,/context-line">Same</);
+assert.equal((unifiedHtml.match(/sr-only/g)??[]).length,2);
+""")
+
+    def test_removed_and_added_words_have_non_colour_styling(self):
+        from reqtable.html_report import CSS
+
+        self.assertRegex(CSS, r"\.removed-word\{[^}]*font-style:italic")
+        self.assertRegex(CSS, r"\.added-word\{[^}]*text-decoration:underline")
