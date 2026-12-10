@@ -13,12 +13,15 @@ from reqtable.html_report import JS
 from reqtable.traceability import TRACE_MODEL_JS
 
 CSV_JS = DRAFTS_JS.split("const draftStore=")[0]
-EXPORT_JS = JS[
-    JS.index("function exportedComments(") : JS.index(
-        'return csvText(headers,rows,data.options.csvDelimiter||",");}'
-    )
-    + len('return csvText(headers,rows,data.options.csvDelimiter||",");}')
-]
+EXPORT_JS = (
+    JS[JS.index("function commentInstant(") : JS.index("function displayTimestamp(")]
+    + JS[
+        JS.index("function exportedComments(") : JS.index(
+            'return csvText(headers,rows,data.options.csvDelimiter||",");}'
+        )
+        + len('return csvText(headers,rows,data.options.csvDelimiter||",");}')
+    ]
+)
 RECORD_ID_JS = JS[
     JS.index("function nextRecordId(") : JS.index("function newRequirement(")
 ]
@@ -45,6 +48,39 @@ def run_node(script: str, *args: str) -> str:
     if result.returncode:
         raise AssertionError(result.stderr)
     return result.stdout
+
+
+@unittest.skipUnless(NODE, "Node is needed to exercise the report's JavaScript")
+class CommentExportOrderTests(unittest.TestCase):
+    def test_csv_orders_comments_by_instant(self):
+        comments = [
+            {
+                "id": name,
+                "requirementId": "R1",
+                "column": "Requirement",
+                "text": name,
+                "initials": "PN",
+                "created": created,
+                "modified": None,
+            }
+            for name, created in (
+                ("london", "2026-01-01T01:00:00+00:00"),
+                ("sydney", "2026-01-01T09:00:00+10:00"),
+            )
+        ]
+        saved = run_node(
+            CSV_JS
+            + EXPORT_JS
+            + r"""
+const [comments]=process.argv.slice(1).map(text=>JSON.parse(text));
+const data={options:{commentsEnabled:true,commentsColumn:"Comments",commentsFormat:"json",csvDelimiter:","},source:{new:{headers:["ID"]}}};
+const rowId=row=>row.ID,alert=message=>{throw new Error(message);};
+const rows=[{ID:"R1"}];
+process.stdout.write(makeCsv({rows,comments}));
+""",
+            json.dumps(comments),
+        )
+        self.assertLess(saved.index("sydney"), saved.index("london"))
 
 
 @unittest.skipUnless(NODE, "Node is needed to exercise the report's JavaScript")
