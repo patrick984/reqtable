@@ -4,6 +4,12 @@ import subprocess
 import unittest
 
 from reqtable.drafts import DRAFTS_JS
+from reqtable.html_report import JS
+
+HISTORY_JS = JS[JS.index("function cloneRecords(") :]
+HISTORY_JS = HISTORY_JS[
+    : HISTORY_JS.index("\n", HISTORY_JS.index("function redoEdit("))
+]
 
 
 class DraftTests(unittest.TestCase):
@@ -113,31 +119,39 @@ const offer=(over={})=>draftOffer({record,fingerprint:"fp",developMode:true,save
 assert.equal(offer(),"restore");
 assert.equal(offer({savedQualityReview:edited}),null);
 assert.equal(draftMessage(record,"restore",()=>"then"),"Unsaved edits from then (quality review changed).");
-const state={qualityReview:cloneValue(saved),decisions:[]};
-applyDraftReview(record,state);
-assert.deepEqual(state.qualityReview,edited);
-assert.equal(state.qualityReview.dismissals[0].reason,"Agreed with the customer");
-assert.notEqual(state.qualityReview,record.qualityReview);
 """
         )
 
     def test_restoring_a_quality_review_repaints_the_grid(self):
         self.run_js(
             r"""
-const calls=[];
-const state={qualityReview:{settings:{},dismissals:[]}};
-const record={qualityReview:{settings:{obligation:"must"},dismissals:[]}};
+const rows=()=>[{ID:"R1",Text:"One"},{ID:"R2",Text:"Two"}];
+const rendered=[];
+const state={currentRows:rows(),comments:[],undo:[],redo:[],editingCell:null,
+  qualityReview:{settings:{},dismissals:[]},savedQualityReview:{settings:{},dismissals:[]},
+  savedRows:rows(),savedComments:[],decisions:[],savedDecisions:[]};
 const cloneValue=value=>JSON.parse(JSON.stringify(value));
-const cloneRecords=value=>value;
-const developMode=()=>false;
-const remember=()=>calls.push("remember");
-const restoreHistory=()=>calls.push("restoreHistory");
-const render=()=>calls.push("render");
-const restoreSelectedCell=()=>{};
+const developMode=()=>true;
+const render=()=>rendered.push(undefined);
+const renderChanges=changes=>rendered.push(changes);
+const scheduleAutosave=()=>{},draftChanged=()=>{},restoreSelectedCell=()=>{};
 const $=()=>({});
-restoreDraft(record);
-assert.ok(calls.indexOf("render")>calls.indexOf("restoreHistory"));
+const rowId=row=>row.ID;
+const window={addEventListener(){}};
+"""
+            + HISTORY_JS
+            + r"""
+const edited=cloneValue(state.qualityReview);
+edited.settings.obligation="must";
+restoreDraft({rows:null,comments:null,decisions:null,qualityReview:edited});
+assert.deepEqual(rendered,[null]);
 assert.equal(state.qualityReview.settings.obligation,"must");
+assert.equal(state.qualityDirty,true);
+rendered.length=0;
+const rowEdit=rows();rowEdit[1].Text="Two!";
+restoreDraft({rows:rowEdit,comments:null,decisions:null,qualityReview:null});
+assert.equal(rendered.length,1);
+assert.equal(rendered[0].length,1);
 """
         )
 
@@ -151,9 +165,6 @@ delete old.qualityReview;
 assert.equal(draftOffer({record:old,fingerprint:"fp",developMode:true,savedRows:table().rows,
   savedComments:[],savedQualityReview:{settings:{},dismissals:[]}}),"restore");
 assert.equal(draftMessage(old,"restore",()=>"then"),"Unsaved edits from then (2 rows changed).");
-const review={settings:{obligation:"shall"},dismissals:[]},state={qualityReview:review,decisions:[]};
-applyDraftReview(old,state);
-assert.equal(state.qualityReview,review);
 """
         )
 

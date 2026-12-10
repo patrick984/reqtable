@@ -1178,8 +1178,10 @@ function setDirty(value){if(!value){state.savedComments=cloneValue(state.comment
 function historySnapshot(){return {rows:cloneRecords(state.currentRows),comments:cloneRecords(state.comments)};}
 function remember(){state.undo.push(historySnapshot());if(state.undo.length>100)state.undo.shift();state.redo=[];}
 // Takes ownership of the snapshot's arrays; callers pass records nothing else holds.
+// A snapshot may carry the quality review. It changes markers the row render does not repaint, so a change to it repaints in full.
 function restoreHistory(snapshot){
-  const changes=!state.editingCell&&sameRecords(state.comments,snapshot.comments)?changedRecords(state.currentRows,snapshot.rows,rowId):null;
+  const reviewChanged=snapshot.qualityReview!==undefined&&JSON.stringify(snapshot.qualityReview)!==JSON.stringify(state.qualityReview);
+  const changes=!state.editingCell&&!reviewChanged&&sameRecords(state.comments,snapshot.comments)?changedRecords(state.currentRows,snapshot.rows,rowId):null;
   if(changes){
     // Restore values into the live records so records keep their identity, which the trace index relies on.
     for(const {index} of changes){
@@ -1191,6 +1193,7 @@ function restoreHistory(snapshot){
     state.currentRows=snapshot.rows;
     state.comments=snapshot.comments;
   }
+  if(reviewChanged)state.qualityReview=snapshot.qualityReview;
   state.editingCell=null;
   updateDirty();
   renderChanges(changes);

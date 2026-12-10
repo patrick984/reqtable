@@ -65,17 +65,10 @@ function draftMessage(record,offer,formatDate){
   return`Unsaved edits from ${when}`+(parts.length?` (${parts.join(", ")}).`:".");
 }
 
-function applyDraftReview(record,target){
-  if(record.decisions)target.decisions=cloneValue(record.decisions);
-  if(record.qualityReview)target.qualityReview=cloneValue(record.qualityReview);
-}
-
-// A restored quality review changes markers that the partial row render does not repaint.
 function restoreDraft(record){
   remember();
-  applyDraftReview(record,state);
-  restoreHistory({rows:developMode()&&record.rows?cloneRecords(record.rows):state.currentRows,comments:record.comments?cloneRecords(record.comments):state.comments});
-  if(record.qualityReview)render();
+  if(record.decisions)state.decisions=cloneValue(record.decisions);
+  restoreHistory({rows:developMode()&&record.rows?cloneRecords(record.rows):state.currentRows,comments:record.comments?cloneRecords(record.comments):state.comments,qualityReview:record.qualityReview?cloneValue(record.qualityReview):state.qualityReview});
   $("#save-status").textContent="Unsaved edits restored";
   restoreSelectedCell();
 }
