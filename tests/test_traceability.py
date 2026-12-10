@@ -480,7 +480,7 @@ assert.ok(Object.hasOwn(listViewTypes,parseTraceLocation("#view=tests").view));
             + r"""
 const inView=name=>[...index.records.values()].filter(record=>listViewTypes[name].includes(record.type));
 const tests=inView("tests"),plans=inView("test-plans");
-assert.equal(tests.length,7);
+assert.equal(tests.length,71);
 assert.equal(plans.length,2);
 assert.ok(tests.every(record=>record.type==="Test"));
 assert.ok(plans.every(record=>record.type==="Test plan"));
@@ -839,5 +839,5 @@ assert.deepEqual(verificationMatrixCsvRows(m),[
         self.assertEqual(
             sorted(issue["id"] for issue in result["issues"]), sorted(untested)
         )
-        self.assertEqual((result["plans"], result["tests"]), (2, 7))
+        self.assertEqual((result["plans"], result["tests"]), (2, 71))
         self.assertGreaterEqual(result["verified"], 1)
