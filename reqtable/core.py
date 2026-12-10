@@ -1093,10 +1093,8 @@ def generation_time() -> str:
     epoch = os.environ.get("SOURCE_DATE_EPOCH")
     if epoch is not None:
         try:
-            return (
-                datetime.fromtimestamp(int(epoch), timezone.utc)
-                .astimezone()
-                .isoformat(timespec="seconds")
+            return datetime.fromtimestamp(int(epoch), timezone.utc).isoformat(
+                timespec="seconds"
             )
         except (ValueError, OverflowError, OSError) as exc:
             raise ConfigError(

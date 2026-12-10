@@ -5,8 +5,10 @@ import json
 import os
 import re
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from reqtable.core import (
     ConfigError,
@@ -224,17 +226,17 @@ class ReportTests(TempFiles):
 
     def test_source_date_epoch(self) -> None:
         path = self.write("input.csv", "ID,Text\nR1,Hello\n")
-        prior = os.environ.get("SOURCE_DATE_EPOCH")
-        os.environ["SOURCE_DATE_EPOCH"] = "0"
-        try:
-            table = read_csv_table(str(path), self.config())
-            data = build_report_data(table, self.config(), "report.html")
-        finally:
-            if prior is None:
-                os.environ.pop("SOURCE_DATE_EPOCH", None)
-            else:
-                os.environ["SOURCE_DATE_EPOCH"] = prior
-        self.assertTrue(data["meta"]["generated"].startswith("1970-01-01T"))
+        self.addCleanup(time.tzset)
+        reports = []
+        for tz in ("UTC", "America/New_York", "Asia/Kolkata"):
+            with mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "0", "TZ": tz}):
+                time.tzset()
+                table = read_csv_table(str(path), self.config())
+                data = build_report_data(table, self.config(), "report.html")
+                self.assertEqual(data["meta"]["generated"], "1970-01-01T00:00:00+00:00")
+                reports.append(render_report(data))
+        self.assertEqual(reports[0], reports[1])
+        self.assertEqual(reports[0], reports[2])
 
     def test_comment_round_trip(self) -> None:
         path = self.write("input.csv", "ID,Text\nR1,Hello\nR2,World\n")
