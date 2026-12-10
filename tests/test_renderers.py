@@ -106,6 +106,49 @@ assert.equal(md('[<b>x</b>](https://a.example/"onmouseover="alert(1))'),
 """)
 
 
+class PlainTextMarkdownTests(RendererTests):
+    def test_intraword_underscores_are_not_emphasis(self):
+        self.run_js(r"""
+const md=renderCommentMarkdown;
+assert.equal(md("Use MAX_RETRY_COUNT"),"<p>Use MAX_RETRY_COUNT</p>");
+assert.equal(md("https://x.org/a_b_c"),"<p>https://x.org/a_b_c</p>");
+assert.equal(md("a _word_ b"),"<p>a <em>word</em> b</p>");
+assert.equal(md("(_word_)"),"<p>(<em>word</em>)</p>");
+""")
+
+    def test_star_emphasis_needs_non_space_inside_the_delimiters(self):
+        self.run_js(r"""
+const md=renderCommentMarkdown;
+assert.equal(md("a * b * c"),"<p>a * b * c</p>");
+assert.equal(md("file*.txt and *.log"),"<p>file*.txt and *.log</p>");
+assert.equal(md("*word* and **word**"),"<p><em>word</em> and <strong>word</strong></p>");
+""")
+
+    def test_blockquote_needs_a_space_or_end_of_line_after_the_marker(self):
+        self.run_js(r"""
+const md=renderCommentMarkdown;
+assert.equal(md(">= 5 mm"),"<p>&gt;= 5 mm</p>");
+assert.equal(md("> quoted"),"<blockquote>quoted</blockquote>");
+assert.equal(md(">\n> x"),"<blockquote><br>x</blockquote>");
+""")
+
+    def test_ordered_list_keeps_its_first_number(self):
+        self.run_js(r"""
+const md=renderCommentMarkdown;
+assert.equal(md("5. Do X\n6. Do Y"),'<ol start="5"><li>Do X</li><li>Do Y</li></ol>');
+assert.equal(md("1. a\n2. b"),"<ol><li>a</li><li>b</li></ol>");
+""")
+
+    def test_link_urls_keep_balanced_parentheses(self):
+        self.run_js(r"""
+const md=renderCommentMarkdown;
+assert.equal(md("[wiki](https://en.wikipedia.org/wiki/Foo_(bar))"),
+  '<p><a href="https://en.wikipedia.org/wiki/Foo_(bar)">wiki</a></p>');
+assert.equal(md("([a](https://x.org/a))"),'<p>(<a href="https://x.org/a">a</a>)</p>');
+assert.equal(md("[go](javascript:alert(1))"),"<p>go (javascript:alert(1))</p>");
+""")
+
+
 class BrowserDiffTests(RendererTests):
     def test_a_modified_line_marks_the_changed_words_on_both_sides(self):
         self.run_js(r"""
