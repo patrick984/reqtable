@@ -1,0 +1,92 @@
+from __future__ import annotations
+
+import os
+import unittest
+
+from tests.generator_support import CliCase
+
+CSV = "ID,Text\nR-1,The system shall start.\n"
+
+
+class OutputOverwritesInputTests(CliCase):
+    def refused(self, *argv: object, survivor: str) -> None:
+        path = self.root / survivor
+        before = path.read_bytes()
+        result = self.run_cli(*argv)
+        self.assertEqual(result.code, 3, result.stderr)
+        self.assertIn("same file", result.stderr)
+        self.assertEqual(path.read_bytes(), before)
+
+    def test_report_refuses_input_as_output(self) -> None:
+        same = self.write("same.csv", CSV)
+        self.refused(same, "--id-column", "ID", "-o", same, survivor="same.csv")
+
+    def test_same_file_through_another_spelling(self) -> None:
+        same = self.write("same.csv", CSV)
+        alias = self.root / "." / "same.csv"
+        self.refused(same, "--id-column", "ID", "-o", alias, survivor="same.csv")
+
+    def test_diff_refuses_old_and_new_as_output(self) -> None:
+        old = self.write("old.csv", CSV)
+        new = self.write("new.csv", CSV)
+        for target, name in ((old, "old.csv"), (new, "new.csv")):
+            with self.subTest(name):
+                self.refused(
+                    "--old",
+                    old,
+                    "--new",
+                    new,
+                    "--id-column",
+                    "ID",
+                    "-o",
+                    target,
+                    survivor=name,
+                )
+
+    def test_extract_comments_refuses_report_as_output(self) -> None:
+        report = self.write("x.html", "<html>report</html>")
+        self.refused(
+            "--extract-comments",
+            report,
+            "--id-column",
+            "ID",
+            "-o",
+            report,
+            survivor="x.html",
+        )
+
+    def test_gate_package_refuses_input_as_output(self) -> None:
+        same = self.write("same.csv", CSV)
+        self.refused(
+            same,
+            "--gate-package",
+            "SRR",
+            "--id-column",
+            "ID",
+            "-o",
+            same,
+            survivor="same.csv",
+        )
+
+    def test_xlsx_to_csv_refuses_input_as_output(self) -> None:
+        book = self.write("book.xlsx", b"not really a workbook")
+        self.refused(book, "-o", book, survivor="book.xlsx")
+
+    def test_symlink_and_hardlink_are_the_same_file(self) -> None:
+        same = self.write("same.csv", CSV)
+        for kind, make in (("symlink", os.symlink), ("hardlink", os.link)):
+            with self.subTest(kind):
+                alias = self.root / f"{kind}.csv"
+                make(same, alias)
+                self.refused(
+                    same, "--id-column", "ID", "-o", alias, survivor="same.csv"
+                )
+
+    def test_missing_output_is_not_the_same_file(self) -> None:
+        source = self.write("in.csv", CSV)
+        result = self.generate(source, "--id-column", "ID", name="fresh.html")
+        self.assertEqual(result.code, 0, result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
