@@ -429,12 +429,13 @@ def same_file(a: str, b: str) -> bool:
 
 
 def refuse_output_over_input(args: argparse.Namespace) -> None:
-    """Every mode that reads files and writes --output; git: revisions are not paths."""
+    """Every mode that reads files and writes --output; only --old reads git:REV as a revision."""
     if not args.output:
         return
-    inputs = (args.input, args.old, args.new, args.extract_comments, args.config)
-    for path in (*inputs, args.import_decisions):
-        if path and not path.startswith("git:") and same_file(path, args.output):
+    old = None if (args.old or "").startswith("git:") else args.old
+    inputs = (args.input, old, args.new, args.extract_comments)
+    for path in (*inputs, args.config, args.import_decisions):
+        if path and same_file(path, args.output):
             raise InputError(
                 f"--output {args.output} is the same file as the input {path}; choose another output path"
             )
