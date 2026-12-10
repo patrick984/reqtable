@@ -376,3 +376,31 @@ class NextTaskTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+FAKE_DOM = """
+class FakeNode {
+  constructor(tag) { this.tag = tag; this.id = ""; this.children = []; this.attrs = {}; this.disabled = false; this.value = ""; }
+  setAttribute(k, v) { this.attrs[k] = v; if (k === "id") this.id = v; }
+  addEventListener() {}
+  append(kid) { this.children.push(kid); }
+  replaceChildren(...kids) { this.children = kids; }
+  focus() {}
+  contains() { return false; }
+}
+let root = null;
+const find = (node, id) => node.id === id ? node : (node.children || []).map((k) => find(k, id)).find(Boolean) || null;
+document = { getElementById: (id) => root && find(root, id), createElement: (tag) => new FakeNode(tag), activeElement: null };
+"""
+
+
+@unittest.skipUnless(NODE, "node is not installed")
+class SaveMappingControlTests(unittest.TestCase):
+    def test_redrawing_the_save_box_keeps_the_same_save_button(self) -> None:
+        """A name field's change event redraws the box between mousedown and click; a replaced button never gets the click."""
+        setup = (
+            FAKE_DOM
+            + "root = buildSaveBox(); drawSave(); const before = find(root, 'mp-savebtn');"
+            "setSavePath('other.json'); const after = find(root, 'mp-savebtn');"
+        )
+        self.assertIs(evaluate("before !== null && before === after", setup), True)

@@ -7,7 +7,7 @@ const mp = { workbook: "", book: "", sources: [], idColumn: "ID", activityRule: 
 const MAPPING_PAGES = {
   workbook: { build: buildWorkbookPage, draw: drawBookMessage, leave: loadPending },
   tables: { build: () => h("div", { id: "mp-sources" }), draw: drawSources },
-  save: { build: () => h("div", { id: "mp-save-box" }), draw: drawSave },
+  save: { build: buildSaveBox, draw: drawSave },
   report: { build: () => h("div", { id: "mp-follow-box" }), draw: drawFollow },
 };
 
@@ -557,14 +557,24 @@ function importStatus(p) {
         p.sources.filter((x) => x.headings).map(headingSummary));
 }
 
+// Built once, never redrawn: a button replaced between mousedown and click loses the click.
+function buildSaveBox() {
+  const pathInput = h("input", { type: "text", id: "mp-save", spellcheck: "false", onchange: (e) => setSavePath(e.target.value.trim()) });
+  return h("div", { id: "mp-save-box" }, h("div", { id: "mp-save-top" }),
+    h("div", { class: "field", style: "margin-top:14px" }, h("label", { for: "mp-save" }, "Save the mapping as"),
+      h("div", { class: "pathrow" }, pathInput, h("button", { type: "button", onclick: () => pickPath({ kind: "save", label: "mapping", extensions: [".json"], default: "mapping.json" }, pathInput, setSavePath) }, "Choose location…")),
+      h("p", { class: "help" }, "Saving never replaces an existing file without asking.")),
+    h("div", { id: "mp-save-notes" }),
+    h("div", { class: "actions" }, h("button", { class: "primary", id: "mp-savebtn", type: "button", onclick: () => saveMapping(false) }, "Save mapping")));
+}
 function drawSave() {
   updateFooter();
   const focused = document.activeElement && document.activeElement.id;
   const box = $("mp-save-box"); if (!box) return;
   const p = mp.preview;
-  const pathInput = h("input", { type: "text", id: "mp-save", spellcheck: "false", onchange: (e) => setSavePath(e.target.value.trim()) });
-  pathInput.value = mp.savePath;
+  $("mp-save").value = mp.savePath;
   const ready = p && p.mapping && !p.error;
+  $("mp-savebtn").disabled = !ready;
   const status = importStatus(p);
   const warnings = p && p.warnings && p.warnings.length ? h("div", { class: "banner warn" }, h("strong", {}, "Worth a look"), p.warnings.map((x) => h("div", {}, x))) : null;
   const json = p && p.mapping ? JSON.stringify(p.mapping, null, 2) : "";
@@ -572,16 +582,12 @@ function drawSave() {
     h("div", { class: "actions" }, h("button", { type: "button", onclick: () => saveMapping(true) }, "Replace it"), h("button", { type: "button", onclick: () => { mp.exists = false; drawSave(); $("mp-save").focus(); } }, "Choose another name"))) : null;
   const saved = mp.saved ? h("div", { class: "banner ok", role: "status" }, h("strong", {}, "Saved " + mp.saved + "."),
     mp.stepAdded ? "The report command was added to your workflow, with a note that it needs " + baseName(mp.saved) + ". " : "", "Press Next to make the report.") : null;
-  fill(box,
+  fill($("mp-save-top"),
     h("div", { class: "savegrid" }, h("div", {}, status, warnings),
     json ? h("div", {}, h("div", { class: "commandbar" }, h("strong", {}, "mapping.json"), h("button", { class: "small", type: "button", onclick: (e) => copyText(json, e.target) }, "Copy JSON")),
       h("pre", { class: "json", tabindex: "0", "aria-label": "Mapping JSON" }, json)) : null),
-    viewsSection(p), checksSection(p),
-    h("div", { class: "field", style: "margin-top:14px" }, h("label", { for: "mp-save" }, "Save the mapping as"),
-      h("div", { class: "pathrow" }, pathInput, h("button", { type: "button", onclick: () => pickPath({ kind: "save", label: "mapping", extensions: [".json"], default: "mapping.json" }, pathInput, setSavePath) }, "Choose location…")),
-      h("p", { class: "help" }, "Saving never replaces an existing file without asking.")),
-    confirm, saved,
-    h("div", { class: "actions" }, h("button", { class: "primary", id: "mp-savebtn", type: "button", disabled: !ready, onclick: () => saveMapping(false) }, "Save mapping")));
+    viewsSection(p), checksSection(p));
+  fill($("mp-save-notes"), confirm, saved);
   if (focused && $(focused) && box.contains($(focused))) $(focused).focus({ preventScroll: true });
 }
 
