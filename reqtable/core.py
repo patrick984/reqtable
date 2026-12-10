@@ -1339,7 +1339,9 @@ def extract_report_json(report_path: str) -> dict[str, Any]:
             raise InputError(f"{path}: malformed comment at index {index}")
         if not valid_initials(comment["initials"]):
             raise InputError(f"{path}: invalid reviewer initials in comment {index}")
-        if not all(isinstance(comment[key], str) for key in required):
+        if not all(isinstance(comment[key], str) for key in required) or not (
+            comment.get("modified") is None or isinstance(comment["modified"], str)
+        ):
             raise InputError(f"{path}: invalid field type in comment {index}")
         if len(comment["text"]) > 1_000_000:
             raise InputError(f"{path}: comment {index} exceeds the size limit")

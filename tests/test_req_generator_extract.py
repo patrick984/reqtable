@@ -200,6 +200,14 @@ class ReportFormatRejectionTests(ExtractionCase):
                     "invalid field type in comment 0",
                 )
 
+    def test_modified_must_be_a_string_or_null(self) -> None:
+        for value in (5, ["x"], {}, True):
+            with self.subTest(value=value):
+                self.assert_rejected(
+                    self.snapshot([comment(modified=value)]),
+                    "invalid field type in comment 0",
+                )
+
     def test_invalid_initials(self) -> None:
         for label, value in (
             ("blank", ""),
