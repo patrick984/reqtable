@@ -2355,12 +2355,13 @@ const diffTokens=/\s+|[\p{L}\p{N}_]+|[^\p{L}\p{N}_\s]/gu;
 RENDER_JS = r"""
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function commentInline(text){
-  const pattern=/`([^`\n]+)`|\[([^\]\n]+)\]\(([^)\n]+)\)|\*\*([^*\n]+)\*\*|__([^_\n]+)__|(?<!\*)\*([^*\n]+)\*(?!\*)|(?<!_)_([^_\n]+)_(?!_)/g;
+  const pattern=/`([^`\n]+)`|!\[[^\]\n]*\]\([^)\n]+\)|\[((?:!\[[^\]\n]*\]\([^)\n]+\)|[^\]\n])+)\]\(([^)\n]+)\)|\*\*([^*\n]+)\*\*|__([^_\n]+)__|(?<!\*)\*([^*\n]+)\*(?!\*)|(?<!_)_([^_\n]+)_(?!_)/g;
   let result="",end=0;
   for(const match of text.matchAll(pattern)){
     const [source,code,label,target,strong,underline,em,italic]=match;
     result+=escapeHtml(text.slice(end,match.index));
     if(code!==undefined)result+=`<code>${escapeHtml(code)}</code>`;
+    else if(source.startsWith("!["))result+=escapeHtml(source);
     else if(label!==undefined){
       const url=target.trim();
       result+=/^(?:https?:\/\/|mailto:)/i.test(url)?`<a href="${escapeHtml(url)}">${escapeHtml(label)}</a>`:`${escapeHtml(label)} (${escapeHtml(url)})`;
