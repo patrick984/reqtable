@@ -1295,6 +1295,14 @@ def atomic_write_text(path: str, content: str, encoding: str = "utf-8") -> None:
         raise OutputError(f"cannot write {destination}: {exc}") from exc
 
 
+def comment_instant(created: str) -> float:
+    try:
+        moment = datetime.fromisoformat(created.replace("Z", "+00:00"))
+    except ValueError:
+        return float("-inf")
+    return moment.astimezone().timestamp()
+
+
 def comments_as_text(comments: Iterable[dict[str, Any]]) -> str:
     blocks = []
     for comment in comments:
@@ -1465,7 +1473,7 @@ def extract_comments_csv(
         row = dict(source_row)
         rid = str(row.get(id_column, "")).strip()
         comments = sorted(
-            grouped.get(rid, []), key=lambda item: item.get("created") or ""
+            grouped.get(rid, []), key=lambda item: comment_instant(item["created"])
         )
         row[comments_column] = (
             json.dumps(comments, ensure_ascii=False, separators=(",", ":"))

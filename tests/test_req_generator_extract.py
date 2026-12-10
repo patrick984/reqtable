@@ -356,6 +356,25 @@ class TextFormatTests(ExtractionCase):
         )
         self.assertEqual(rows[1]["Comments"], "")
 
+    def test_comments_are_ordered_by_instant_across_utc_offsets(self) -> None:
+        report = self.snapshot(
+            [
+                comment(id="a", text="london", created="2026-01-01T01:00:00+00:00"),
+                comment(id="b", text="sydney", created="2026-01-01T09:00:00+10:00"),
+                comment(id="c", text="tie-1", created="2026-02-01T00:00:00+00:00"),
+                comment(id="d", text="tie-2", created="2026-02-01T10:00:00+10:00"),
+                comment(id="e", text="bad", created="not a time"),
+            ]
+        )
+        destination = self.root / "order.csv"
+        status, err = self.extract(report, destination)
+        self.assertEqual(status, 0, err)
+        stored = json.loads(self.read_rows(destination)[0]["Comments"])
+        self.assertEqual(
+            [item["text"] for item in stored],
+            ["bad", "sydney", "london", "tie-1", "tie-2"],
+        )
+
     def test_text_format_from_configuration(self) -> None:
         config = self.write(
             "config.json", json.dumps({"comments": {"csv_format": "text"}})

@@ -4,11 +4,15 @@ import shutil
 import subprocess
 import unittest
 
+from review_js_support import js_function
+
 from reqtable.html_report import COMMENT_SEARCH_JS, JS
 
 PANEL_JS = next(
     line for line in JS.splitlines() if "function renderReviewPanel(" in line
 )
+
+ORDER_JS = js_function("commentInstant") + js_function("byInstant")
 
 PRELUDE = r"""
 const assert=require("node:assert/strict");
@@ -34,7 +38,7 @@ class CommentPanelTests(unittest.TestCase):
     def run_js(self, assertions: str) -> None:
         subprocess.run(
             ["node"],
-            input=PRELUDE + COMMENT_SEARCH_JS + PANEL_JS + "\n" + assertions,
+            input=PRELUDE + ORDER_JS + COMMENT_SEARCH_JS + PANEL_JS + "\n" + assertions,
             text=True,
             check=True,
         )
@@ -47,6 +51,15 @@ assert.equal($("#comment-counts").textContent,"1 comment across 1 cell · 1 show
 state.comments.push(comment("b","R2","Two"));
 renderReviewPanel();
 assert.equal($("#comment-counts").textContent,"2 comments across 2 cells · 2 shown");
+""")
+
+    def test_comments_are_ordered_by_instant_across_utc_offsets(self):
+        self.run_js(r"""
+const at=(id,created)=>({...comment(id,"R1",id),created});
+state.comments=[at("london","2026-01-01T01:00:00+00:00"),at("sydney","2026-01-01T09:00:00+10:00"),at("tie-b","2026-02-01T00:00:00+00:00"),at("tie-a","2026-02-01T10:00:00+10:00")];
+renderReviewPanel();
+const order=[...$("#comment-list").innerHTML.matchAll(/<article>(.*?)<\/article>/g)].map(m=>m[1]);
+assert.deepEqual(order,["sydney","london","tie-b","tie-a"]);
 """)
 
     def test_a_report_without_comments_says_so_instead_of_no_match(self):
