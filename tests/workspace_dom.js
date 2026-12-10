@@ -107,14 +107,9 @@ const win = {
   Option: class { constructor(text, value) { this.textContent = text; this.value = value; this.text = text; } cloneNode() { return new win.Option(this.text, this.value); } },
   Blob: class {}, URL: { createObjectURL: () => "blob:x", revokeObjectURL: noop },
 };
-Object.assign(globalThis, win, { document, window: globalThis });
-globalThis.matchMedia = win.matchMedia;
-globalThis.getComputedStyle = win.getComputedStyle;
-globalThis.history = win.history;
-globalThis.location = win.location;
-globalThis.localStorage = win.localStorage;
-globalThis.sessionStorage = win.sessionStorage;
-globalThis.navigator = win.navigator;
+for (const [name, value] of Object.entries({ ...win, document, window: globalThis })) {
+  Object.defineProperty(globalThis, name, { value, writable: true, configurable: true });
+}
 globalThis.__reg = registry;
 globalThis.__get = get;
 globalThis.assert = require("node:assert/strict");
