@@ -82,6 +82,20 @@ class OutputOverwritesInputTests(CliCase):
                     same, "--id-column", "ID", "-o", alias, survivor="same.csv"
                 )
 
+    def test_config_and_decisions_refused_as_output(self) -> None:
+        source = self.write("in.csv", CSV)
+        config = self.write("config.json", '{"idColumn": "ID"}')
+        self.refused(source, "-c", config, "-o", config, survivor="config.json")
+        decisions = self.write("decisions.csv", "ID\n")
+        self.refused(
+            source,
+            "--import-decisions",
+            decisions,
+            "-o",
+            decisions,
+            survivor="decisions.csv",
+        )
+
     def test_missing_output_is_not_the_same_file(self) -> None:
         source = self.write("in.csv", CSV)
         result = self.generate(source, "--id-column", "ID", name="fresh.html")
