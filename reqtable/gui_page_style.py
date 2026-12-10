@@ -67,6 +67,8 @@ a.tile.job ol { margin: 0; padding-left: 20px; font-size: 13px; }
 .stepper li { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .stepper .num { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); font-size: 12px; background: var(--panel); }
 .stepper li.done .num { background: var(--add); border-color: var(--ok); color: var(--ok); }
+.stepper li.done a { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.stepper li.done a span:last-child { text-decoration: underline; }
 .stepper [aria-current="step"] { color: var(--text); font-weight: 700; }
 .stepper [aria-current="step"] .num { background: var(--accent); border-color: var(--accent); color: var(--accentText); }
 .wizfoot { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin: 4px 0 16px; }
@@ -131,6 +133,7 @@ input[type=text], input[type=number], select { width: 100%; }
 .pathrow { display: flex; gap: 8px; } .pathrow input { flex: 1; min-width: 0; }
 a.btn { cursor: pointer; border: 1px solid var(--border); border-radius: 5px; background: var(--panel); color: var(--text); padding: 5px 8px; text-decoration: none; display: inline-block; }
 a.btn:hover { border-color: var(--accent); }
+.btn:has(> svg.icon) { display: inline-flex; align-items: center; gap: 6px; }
 button:hover:disabled { border-color: var(--border); }
 button.primary:hover:not(:disabled), a.btn.primary:hover { filter: brightness(1.08); }
 a.btn.primary { background: var(--accent); color: var(--accentText); border-color: var(--accent); }

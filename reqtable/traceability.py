@@ -936,7 +936,7 @@ const trace=(()=>{
       const count=record.incoming.filter(edge=>edge.field==="Allocated to").length;
       const expanded=!collapsed.has(record.id);
       const toggle=children(record).length?`<button type="button" data-trace-collapse="${escapeHtml(record.id)}"
-        aria-label="${expanded?"Collapse":"Expand"} ${escapeHtml(label(record))}" aria-expanded="${expanded}">${expanded?"▾":"▸"}</button>`:'<span class="trace-tree-leaf"></span>';
+        aria-label="${expanded?"Collapse":"Expand"} ${escapeHtml(label(record))}" aria-expanded="${expanded}">${expanded?"__ICON_EXPANDED__":"__ICON_COLLAPSED__"}</button>`:'<span class="trace-tree-leaf"></span>';
       return `<li style="--trace-depth:${Math.min(depth,8)}">
         <div class="trace-tree-node">
           ${toggle}
