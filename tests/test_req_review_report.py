@@ -155,6 +155,19 @@ class PresentationTests(ReportBuilder):
         self.assertIn("display:none!important", print_rules)
         self.assertIn("thead th,.status-cell{position:static}", print_rules)
 
+    def test_print_layout_drops_filters_selection_and_mid_word_breaks(self) -> None:
+        print_rules = re.search(r"@media print\{\.toolbar.*?\}\}", CSS).group(0)
+        self.assertRegex(print_rules, r"\.filter-row[^{]*\{display:none!important\}")
+        self.assertRegex(print_rules, r"\.resize-handle[^{]*\{display:none!important\}")
+        self.assertRegex(print_rules, r"\.sort-button span[^{]*\{display:none")
+        selected = re.search(r"([^}]*selected-cell[^{]*)\{([^}]*)\}", print_rules)
+        self.assertIsNotNone(selected)
+        self.assertIn("background:transparent!important", selected.group(2))
+        self.assertIn("box-shadow:none!important", selected.group(2))
+        self.assertIn("outline:0", selected.group(2))
+        self.assertRegex(print_rules, r"th,td\{[^}]*overflow-wrap:normal")
+        self.assertRegex(print_rules, r"th,td\{[^}]*word-break:normal")
+
     def test_dark_mode_follows_the_browser_preference(self) -> None:
         self.assertIn("@media(prefers-color-scheme:dark){:root{--bg:", CSS)
         self.assertRegex(CSS, r":root\{[^}]*--bg:#[0-9a-f]{3,6}")

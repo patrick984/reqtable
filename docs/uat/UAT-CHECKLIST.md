@@ -107,7 +107,7 @@ python reqtable.pyz requirements-uat.csv --id-column ID --document-mode develop 
 2. Confirm controls and comment indicators have understandable accessible names.
 3. Confirm statuses remain understandable without relying on color.
 4. Check light and dark browser color schemes.
-5. Open print preview and confirm interactive controls are hidden while the table remains readable.
+5. Select a cell and open print preview. Confirm interactive controls, the Filter row, sort arrows and the selected-cell highlight are hidden, no word breaks mid-word, and the table remains readable.
 6. Open Columns, then Status, and confirm the first popup closes. Confirm Show all and Show defaults close Columns.
 7. Open Keyboard help (button and `?`) and verify the shortcut list.
 8. Focus a table cell and test Arrow keys, `H`/`J`/`K`/`L`, Home/End, `0`/`$`, Ctrl+Home/Ctrl+End, `G`/Shift+`G`, Page Up/Page Down, Enter or `C`, `/`, and Escape.
