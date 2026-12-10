@@ -105,7 +105,7 @@ CSS = (
   position:absolute;right:4px;bottom:2px;min-width:20px;height:20px;
   padding:0 3px;border:0;background:transparent;color:var(--accent);font-weight:700;line-height:1;
 }
-.comment-button:not(.has-comments)::before{content:"";display:block;width:10px;height:10px;margin:auto;background:linear-gradient(currentColor,currentColor) center/10px 1.8px no-repeat,linear-gradient(currentColor,currentColor) center/1.8px 10px no-repeat}
+.comment-button:not(.has-comments)::before{content:"";display:block;width:10px;height:10px;margin:auto;background:linear-gradient(currentColor,currentColor) center/10px 1.8px no-repeat,linear-gradient(currentColor,currentColor) center/1.8px 10px no-repeat}@media(forced-colors:active){.comment-button:not(.has-comments)::before{forced-color-adjust:none;color:ButtonText}}
 .row-with-grip{padding-inline-start:25px}
 .row-grip{position:absolute;inset-inline-start:7px;top:8px;color:var(--muted);cursor:grab;user-select:none;touch-action:none}
 .row-grip[aria-disabled="true"]{cursor:not-allowed;opacity:.55;touch-action:auto}
