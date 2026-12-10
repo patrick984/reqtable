@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import csv
-import difflib
-import html
 import io
 import json
 import os
@@ -15,7 +13,6 @@ from pathlib import Path
 from typing import Any, Iterable, Sequence
 
 from .checks import DEFAULT_CHECKS
-from .markdown import render_markdown
 from .traceability import TRACE_COLUMNS
 
 
@@ -816,8 +813,11 @@ def read_csv_source(csv_source: CsvSource, config: dict[str, Any]) -> CsvTable:
             raise InputError(f"{source}: invalid CSV header: {exc}") from exc
         if not headers:
             raise InputError(f"{source}: CSV header is empty")
-        if any(h == "" for h in headers):
-            raise InputError(f"{source}: empty column name in header")
+        empty = [str(i) for i, h in enumerate(headers, 1) if h == ""]
+        if empty:
+            raise InputError(
+                f"{source}: empty column name in header at column {', '.join(empty)}"
+            )
         duplicates = sorted({h for h in headers if headers.count(h) > 1})
         if duplicates:
             raise InputError(
@@ -832,8 +832,11 @@ def read_csv_source(csv_source: CsvSource, config: dict[str, Any]) -> CsvTable:
             raise InputError(f"{source}: ID column {id_column!r} is not present")
         rows: list[dict[str, str]] = []
         ids: list[str] = []
+        warnings = list(csv_source.warnings)
         by_id: dict[str, dict[str, str]] = {}
         record_by_id: dict[str, int] = {}
+        dropped_records = 0
+        first_dropped: tuple[int, str] | None = None
         try:
             for record_number, values in enumerate(reader, start=2):
                 if values == []:
@@ -844,8 +847,8 @@ def read_csv_source(csv_source: CsvSource, config: dict[str, Any]) -> CsvTable:
                     )
                 if len(values) < len(headers):
                     values += [""] * (len(headers) - len(values))
-                elif len(values) > len(headers):
-                    values = values[: len(headers)]
+                dropped = any(v.strip() for v in values[len(headers) :])
+                values = values[: len(headers)]
                 row = {
                     header: value.replace("\r\n", "\n").replace("\r", "\n")
                     for header, value in zip(headers, values)
@@ -860,6 +863,10 @@ def read_csv_source(csv_source: CsvSource, config: dict[str, Any]) -> CsvTable:
                         f"{source}: duplicate ID {normalized_id!r} at records "
                         f"{record_by_id[normalized_id]} and {record_number}"
                     )
+                if dropped:
+                    dropped_records += 1
+                    if first_dropped is None:
+                        first_dropped = (record_number, normalized_id)
                 rows.append(row)
                 ids.append(normalized_id)
                 by_id[normalized_id] = row
@@ -868,6 +875,12 @@ def read_csv_source(csv_source: CsvSource, config: dict[str, Any]) -> CsvTable:
             raise InputError(
                 f"{source}: invalid CSV near record {reader.line_num}: {exc}"
             ) from exc
+    if first_dropped:
+        warnings.append(
+            f"{source}: dropped extra fields from {dropped_records} "
+            f"record{'s' if dropped_records > 1 else ''} "
+            f"(first: record {first_dropped[0]}, ID {first_dropped[1]})"
+        )
     return CsvTable(
         source,
         csv_source.filename,
@@ -875,7 +888,7 @@ def read_csv_source(csv_source: CsvSource, config: dict[str, Any]) -> CsvTable:
         rows,
         ids,
         by_id,
-        csv_source.warnings,
+        tuple(warnings),
         csv_source.comments,
     )
 
@@ -918,107 +931,6 @@ def changed_columns(
     ]
 
 
-def _tokens(line: str) -> list[str]:
-    return re.findall(r"\s+|\w+|[^\w\s]", line, flags=re.UNICODE)
-
-
-def _word_pair(old: str, new: str) -> tuple[str, str]:
-    a, b = _tokens(old), _tokens(new)
-    matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
-    old_parts: list[str] = []
-    new_parts: list[str] = []
-    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
-        left = html.escape("".join(a[i1:i2]))
-        right = html.escape("".join(b[j1:j2]))
-        if tag == "equal":
-            old_parts.append(left)
-            new_parts.append(right)
-        else:
-            if left:
-                old_parts.append(f'<span class="diff-word removed-word">{left}</span>')
-            if right:
-                new_parts.append(f'<span class="diff-word added-word">{right}</span>')
-    return "".join(old_parts), "".join(new_parts)
-
-
-def render_diff(old: str, new: str) -> dict[str, str]:
-    # Do not manufacture a highlighted blank line for a genuinely empty side.
-    # This is especially important for added and removed rows in unified view.
-    if old == "" and new != "":
-        new_html = "".join(
-            f'<div class="diff-line added-line">{html.escape(line) or "&nbsp;"}</div>'
-            for line in new.splitlines()
-        )
-        return {"oldHtml": "", "newHtml": new_html, "unifiedHtml": new_html}
-    if new == "" and old != "":
-        old_html = "".join(
-            f'<div class="diff-line removed-line">{html.escape(line) or "&nbsp;"}</div>'
-            for line in old.splitlines()
-        )
-        return {"oldHtml": old_html, "newHtml": "", "unifiedHtml": old_html}
-    if max(len(old), len(new)) > 100_000:
-        old_html = html.escape(old)
-        new_html = html.escape(new)
-        return {
-            "oldHtml": f'<div class="diff-line removed-line">{old_html}</div>',
-            "newHtml": f'<div class="diff-line added-line">{new_html}</div>',
-            "unifiedHtml": (
-                f'<div class="diff-line removed-line">{old_html}</div>'
-                f'<div class="diff-line added-line">{new_html}</div>'
-            ),
-        }
-    a = old.splitlines() or ([""] if old == "" else [])
-    b = new.splitlines() or ([""] if new == "" else [])
-    matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
-    old_out: list[str] = []
-    new_out: list[str] = []
-    unified: list[str] = []
-    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
-        if tag == "equal":
-            for line in a[i1:i2]:
-                escaped = html.escape(line) or "&nbsp;"
-                block = f'<div class="diff-line context-line">{escaped}</div>'
-                old_out.append(block)
-                new_out.append(block)
-                unified.append(block)
-        elif tag == "delete":
-            for line in a[i1:i2]:
-                block = f'<div class="diff-line removed-line">{html.escape(line) or "&nbsp;"}</div>'
-                old_out.append(block)
-                unified.append(block)
-        elif tag == "insert":
-            for line in b[j1:j2]:
-                block = f'<div class="diff-line added-line">{html.escape(line) or "&nbsp;"}</div>'
-                new_out.append(block)
-                unified.append(block)
-        else:
-            old_lines, new_lines = a[i1:i2], b[j1:j2]
-            count = max(len(old_lines), len(new_lines))
-            for index in range(count):
-                left = old_lines[index] if index < len(old_lines) else None
-                right = new_lines[index] if index < len(new_lines) else None
-                if left is not None and right is not None:
-                    left_html, right_html = _word_pair(left, right)
-                    old_block = f'<div class="diff-line removed-line">{left_html or "&nbsp;"}</div>'
-                    new_block = f'<div class="diff-line added-line">{right_html or "&nbsp;"}</div>'
-                    old_out.append(old_block)
-                    new_out.append(new_block)
-                    unified.extend((old_block, new_block))
-                elif left is not None:
-                    block = f'<div class="diff-line removed-line">{html.escape(left) or "&nbsp;"}</div>'
-                    old_out.append(block)
-                    unified.append(block)
-                elif right is not None:
-                    block = f'<div class="diff-line added-line">{html.escape(right) or "&nbsp;"}</div>'
-                    new_out.append(block)
-                    unified.append(block)
-    return {
-        "oldHtml": "".join(old_out),
-        "newHtml": "".join(new_out),
-        "unifiedHtml": "".join(unified),
-    }
-
-
 def _estimated_column_width(name: str, rows: list[dict[str, Any]]) -> int:
     """Estimate a compact initial pixel width without letting outliers dominate."""
     lengths = [len(name)]
@@ -1058,45 +970,12 @@ def _ordered_diff_ids(old: CsvTable, new: CsvTable) -> list[str]:
     return result
 
 
-def _cell(
-    column: str,
-    old_value: str | None,
-    new_value: str | None,
-    changed: bool,
-    markdown: bool,
-) -> dict[str, Any]:
-    old_text = "" if old_value is None else old_value
-    new_text = "" if new_value is None else new_value
-    result: dict[str, Any] = {
-        "column": column,
-        "old": old_value,
-        "new": new_value,
-        "changed": changed,
-        "search": f"{old_text}\n{new_text}".casefold(),
-    }
-    if changed:
-        result.update(render_diff(old_text, new_text))
-    else:
-        display = new_text if new_value is not None else old_text
-        rendered = (
-            render_markdown(display)
-            if markdown
-            else html.escape(display).replace("\n", "<br>")
-        )
-        result.update(
-            {"oldHtml": rendered, "newHtml": rendered, "unifiedHtml": rendered}
-        )
-    return result
-
-
 def generation_time() -> str:
     epoch = os.environ.get("SOURCE_DATE_EPOCH")
     if epoch is not None:
         try:
-            return (
-                datetime.fromtimestamp(int(epoch), timezone.utc)
-                .astimezone()
-                .isoformat(timespec="seconds")
+            return datetime.fromtimestamp(int(epoch), timezone.utc).isoformat(
+                timespec="seconds"
             )
         except (ValueError, OverflowError, OSError) as exc:
             raise ConfigError(
@@ -1270,9 +1149,12 @@ def build_report_data(
                 and _comparison_value("" if old_value is None else old_value, config)
                 != _comparison_value("" if new_value is None else new_value, config)
             )
-            cells[column] = _cell(
-                column, old_value, new_value, changed, column in markdown_set
-            )
+            cells[column] = {
+                "column": column,
+                "old": old_value,
+                "new": new_value,
+                "changed": changed,
+            }
         rows.append(
             {
                 "id": requirement_id,
@@ -1464,6 +1346,10 @@ def extract_comments_csv(
     source = data["source"]
     mode = data["meta"].get("mode")
     if mode == "snapshot":
+        if csv_base != "new":
+            raise ConfigError(
+                "--csv-base applies only to a diff report; a snapshot report has one CSV"
+            )
         selected = source["new"]
         allowed_ids = {
             str(row.get(data["meta"]["idColumn"], "")).strip()
@@ -1532,7 +1418,11 @@ def extract_comments_csv(
         raise InputError(
             "selected CSV base would omit comments for requirement(s): "
             + ", ".join(excluded_ids)
-            + "; select another --csv-base or pass --allow-comment-loss"
+            + (
+                "; pass --allow-comment-loss to extract without them"
+                if mode == "snapshot"
+                else "; select another --csv-base or pass --allow-comment-loss"
+            )
         )
     headers = list(selected["headers"])
     if comments_column in headers:

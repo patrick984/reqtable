@@ -114,7 +114,7 @@ If the chosen comments-column name already exists in the reconstructed schema, e
 | `--delimiter CHAR` | Explicit one-character delimiter; default is comma. |
 | `--initial-diff-view {unified,side-by-side}` | Initial diff presentation; default `unified`. |
 | `--include-unchanged` | Include unchanged rows in diff output; enabled by default. |
-| `--changes-only` | Initially show only changed, added, and removed rows. |
+| `--changes-only` | Initially show only changed, added, and removed rows. `--no-changes-only` overrides `initial_changes_only` from the JSON config. |
 | `--reviewer-initials TEXT` | Optional initial value for the reviewer-initials field. |
 | `--table NAME` | Table to read from each `.xlsx` input (section 7.3). |
 | `--sheet NAME` | Sheet to read from each `.xlsx` input. |
@@ -315,7 +315,7 @@ Rows are matched by normalized requirement ID.
 
 ### 9.1 Row ordering
 
-The report uses the new CSV's row order. Removed rows are inserted near their former neighbors where a stable insertion point can be determined; otherwise they appear in a final “Removed requirements” section. This preserves current-document readability without implying that row reordering is a content change.
+The report uses the new CSV's row order. Removed rows are inserted near their former neighbors where a stable insertion point can be determined; otherwise they are appended after all other rows. This preserves current-document readability without implying that row reordering is a content change.
 
 Pure row movement is not treated as a requirement change.
 
@@ -380,7 +380,6 @@ The report header contains:
 - Document mode: a prominent `Review mode` or `Develop mode` badge
 - Input filenames, not full paths
 - Generation timestamp, expressed in local time with UTC offset
-- Requirement count
 - In diff mode: counts for added, removed, changed, and unchanged rows
 - A clear indication when configuration caused columns to be ignored for change detection
 
@@ -500,7 +499,7 @@ The following saving section is numbered 10.10, and the CSV comment representati
 - The downloaded copy retains all original report data, rendering code, and comments, and remains fully functional offline.
 - Review reports use `-reviewed-<initials>-YYYYMMDD-HHMMSS.html`. Develop reports use `-developed-<initials>-YYYYMMDD-HHMMSS.html`.
 - Saving requires non-empty reviewer initials even when the report contains no new comments, because the initials identify who produced that reviewed copy.
-- For filename safety, runs of characters outside ASCII letters, digits, hyphens, and underscores in the initials are replaced with a single hyphen, and leading or trailing separators are removed. The initials stored inside comments remain unchanged. If normalization produces an empty filename component, saving is blocked and the reviewer is asked to enter filename-safe initials.
+- For filename safety, runs of characters outside ASCII letters, digits, hyphens, and underscores in the initials are replaced with a single hyphen, and leading or trailing separators are removed. The initials stored inside comments remain unchanged. If normalization produces an empty filename component, the neutral token `reviewer` is used instead and saving is not blocked.
 - The timestamp suffix reduces accidental replacement across repeated saves; the browser may still add a numeric suffix on collision.
 - The baseline mechanism uses an in-browser `Blob` and a temporary download link. It does not require a server or third-party library.
 - Develop reports use the File System Access API for `Save CSV…` where available and fall back to a browser download when it is unavailable or disallowed.

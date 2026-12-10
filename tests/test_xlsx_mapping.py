@@ -385,6 +385,18 @@ class SyntheticMappingTests(MappingCase):
             self.assertNotIn("Notes", row)
             self.assertNotIn("Req ID", row)
 
+    def test_empty_header_names_the_column(self) -> None:
+        requirements_workbook(
+            self.workbook,
+            [
+                ["Term", "", "Meaning", "", "Notes"],
+                ["Test case", "A check.", "x", "y", "z"],
+            ],
+        )
+        code, err, _ = self.report(self.workbook, self.SOURCES, "--traceability")
+        self.assertEqual(code, 3)
+        self.assertIn("empty column name in header at column 2, 4", err)
+
     def test_slug_falls_back_to_name_when_there_is_no_alias(self) -> None:
         requirements_workbook(
             self.workbook, [["Term", "Meaning"], ["Test case", "A check."]]

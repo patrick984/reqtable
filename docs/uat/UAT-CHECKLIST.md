@@ -1,6 +1,6 @@
 # User acceptance checklist
 
-Use `requirements-uat.html` for the full snapshot and `examples/requirements-diff.html` for diff behavior.
+Use `requirements-uat.html` for the full snapshot and `examples/requirements-diff.html` for diff behavior. `requirements-uat.html` is not committed. Run `python3 build_reports.py` first to generate it, with `requirements-uat-develop.html`, from `requirements-uat.csv`.
 
 ## Snapshot report
 
@@ -106,7 +106,7 @@ python reqtable.pyz requirements-uat.csv --id-column ID --document-mode develop 
 3. Confirm statuses remain understandable without relying on color.
 4. Check light and dark browser color schemes.
 5. Open print preview and confirm interactive controls are hidden while the table remains readable.
-6. Open Columns, then Status, and confirm the first popup closes. Confirm Show all and Defaults close Columns.
+6. Open Columns, then Status, and confirm the first popup closes. Confirm Show all and Show defaults close Columns.
 7. Open Keyboard help (button and `?`) and verify the shortcut list.
 8. Focus a table cell and test Arrow keys, `H`/`J`/`K`/`L`, Home/End, `0`/`$`, Ctrl+Home/Ctrl+End, `G`/Shift+`G`, Page Up/Page Down, Enter or `C`, `/`, and Escape.
 9. Navigate to cells beyond every edge of the viewport and confirm the entire selected cell remains visible below the sticky headers.
@@ -122,7 +122,7 @@ python reqtable.pyz requirements-uat.csv --id-column ID --document-mode develop 
 5. Edit the final blank row, cancel, and confirm no row appears in the CSV. Commit a non-empty value, confirm the generated ID is unique, and verify there is still exactly one blank entry row.
 6. Open **Compare with → Last save** from View. Verify unchanged rows are hidden initially and the Filter menu can show them. Move a row and look for the order-change indicator. Edit Markdown and verify bold, lists, code, and safe links still render in unified and side-by-side views with changed words highlighted.
 7. With the native file picker available, use Save CSV As, make a change, then use Save CSV and verify it reuses the same destination. Cancel a later Save As and confirm the saved baseline is unchanged. Verify ordinary downloads in a browser without the picker.
-8. With local storage available, edit a cell, close the report and reopen it from the same path. Confirm the browser warns before closing, then choose Restore on the banner and confirm the edit is present. With a writable handle, commit another change and verify autosave updates the CSV. Pause autosave and verify subsequent changes require a manual save.
+8. With IndexedDB available and **File → Autosave** on, edit a cell, close the report and reopen it from the same path. Confirm the browser warns before closing, then choose Restore on the banner and confirm the edit is present. With a writable handle, commit another change and verify autosave updates the CSV. Pause autosave and verify subsequent changes require a manual save.
 
 9. In Develop mode, use Tab and Shift+Tab across row boundaries and out of the grid. Try Ctrl/Cmd+Arrow on filled cells and across a blank gap. With a filter active and a column hidden, verify Ctrl/Cmd+Home and Ctrl/Cmd+End reach the visible data corners. Use `gg` and Shift+G to reach the first row and blank entry row. Press `i` on a non-ID cell, type `hjkl` in the editor, and press Escape to return to the same cell.
 10. In Chromium, click directly on the text in an editable cell, then paste a two-row, two-column block of tab-separated text. Verify all four values update and one Undo restores them. Click the text in another cell, copy it, and paste into a different cell. Verify pasting into an open cell editor or a column filter only inserts text into that field.
@@ -142,7 +142,7 @@ python reqtable.pyz requirements-uat.csv --id-column ID --document-mode develop 
 Generate the Develop and Review reports using the `--traceability` commands in the [traceability guide](../traceability.md). Work on a copy of the CSV when testing saves.
 
 1. Confirm **Requirements** opens with the core writing columns, including Verification Method. Narrow the ID column and confirm the ID sits below the grab handle. Use the **System** selector to show Python generator and Browser report in turn. Edit `REQ-126` in one scope and confirm the other shows the same edit. Select ReqTable with **Include subsystems** enabled and confirm `REQ-126` appears once.
-2. Select `REQ-003`, check that its ID cell has a link indicator, and use **Links** in the workspace bar. Follow the offline workflow need into **Needs & Sources**, then return with **Back to previous record**. From the ReqTable scope with **Include subsystems** off, follow the browser child and confirm **Reveal in grid** retains that scope. Remove the reveal via **Active filters**.
+2. Select `REQ-003`, check that its ID cell has a link indicator, and use **Links** in the workspace bar. Follow the offline workflow need into **Needs & sources**, then return with **Back to previous record**. From the ReqTable scope with **Include subsystems** off, follow the browser child and confirm **Reveal in grid** retains that scope. Remove the reveal via **Active filters**.
 3. In **Systems**, add a subsystem under a selected parent and rename it. Use **Move to…** and verify the picker excludes the system and its descendants. Delete a system with subsystems and allocations, choose where to reassign each, and verify one Undo restores the system and its links.
 4. Use **Allocate to…** to change several systems in one edit. Use **Add child requirement…** and verify the parent link. Enter a missing or wrong-type link in **All fields**, then confirm **Trace findings** identifies it and repair it from the Links panel.
 5. Rename `REQ-003` and confirm both child references and an attached comment follow it. Cancel its deletion and confirm nothing changes. Confirm deletion, then undo and verify the record, links and comment return together.

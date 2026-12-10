@@ -221,6 +221,11 @@ tr.drop-before>td,tr.drop-before>th{box-shadow:inset 0 3px var(--accent)}
 )
 
 
+COMMENT_SEARCH_JS = r"""
+function displayTimestamp(value){const d=new Date(value);if(Number.isNaN(d.getTime()))return value;const pad=n=>String(n).padStart(2,"0");return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;}
+function commentSearchText(c){return `${c.text}\n${c.initials}\n${c.requirementId}\n${c.column}\n${c.created}\n${c.modified||''}\n${displayTimestamp(c.modified||c.created)}`;}
+"""
+
 JS = (
     r"""
 "use strict";
@@ -248,26 +253,7 @@ function rowElement(index){return tableBody.querySelector(`tr[data-row-index="${
 function cellElement(row,column){return rowElement(row)?.querySelector(`[data-column-index="${column}"]`)??null;}
 function cellPosition(cell){return {row:+cell.dataset.rowIndex,column:+cell.dataset.columnIndex};}
 function displayIndex(id){return grid.display.findIndex(row=>row.id===id);}
-function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-function commentInline(text){
-  const pattern=/`([^`\n]+)`|\[([^\]\n]+)\]\(([^)\n]+)\)|\*\*([^*\n]+)\*\*|__([^_\n]+)__|(?<!\*)\*([^*\n]+)\*(?!\*)|(?<!_)_([^_\n]+)_(?!_)/g;
-  let result="",end=0;
-  for(const match of text.matchAll(pattern)){
-    const [source,code,label,target,strong,underline,em,italic]=match;
-    result+=escapeHtml(text.slice(end,match.index));
-    if(code!==undefined)result+=`<code>${escapeHtml(code)}</code>`;
-    else if(label!==undefined){
-      const url=target.trim();
-      result+=/^(?:https?:\/\/|mailto:)/i.test(url)?`<a href="${escapeHtml(url)}">${escapeHtml(label)}</a>`:`${escapeHtml(label)} (${escapeHtml(url)})`;
-    }else if(strong!==undefined||underline!==undefined)result+=`<strong>${escapeHtml(strong??underline)}</strong>`;
-    else result+=`<em>${escapeHtml(em??italic)}</em>`;
-    end=match.index+source.length;
-  }
-  return result+escapeHtml(text.slice(end));
-}
-function renderCommentMarkdown(s){const lines=String(s).split("\n"),out=[];let para=[],list=null,quote=[],code=null;const flushPara=()=>{if(para.length){out.push(`<p>${para.map(commentInline).join("<br>")}</p>`);para=[];}},closeList=()=>{if(list){out.push(`</${list}>`);list=null;}},flushQuote=()=>{if(quote.length){out.push(`<blockquote>${quote.map(commentInline).join("<br>")}</blockquote>`);quote=[];}};for(const line of lines){if(code){if(line.startsWith("```")){out.push(`<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`);code=null;}else code.push(line);continue;}if(line.startsWith("```")){flushPara();closeList();flushQuote();code=[];continue;}const h=line.match(/^(#{1,6})\s+(.+)$/);if(h){flushPara();closeList();flushQuote();const level=Math.min(6,h[1].length+2);out.push(`<h${level}>${commentInline(h[2])}</h${level}>`);continue;}const item=line.match(/^\s*[-+*]\s+(.+)$/),ordered=line.match(/^\s*\d+[.)]\s+(.+)$/);if(item||ordered){flushPara();flushQuote();const wanted=item?"ul":"ol";if(list!==wanted){closeList();out.push(`<${wanted}>`);list=wanted;}out.push(`<li>${commentInline((item||ordered)[1])}</li>`);continue;}if(line.startsWith(">")){flushPara();closeList();quote.push(line.slice(1).trimStart());continue;}if(!line.trim()){flushPara();closeList();flushQuote();}else{closeList();flushQuote();para.push(line);}}if(code)out.push(`<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`);flushPara();closeList();flushQuote();return out.join("");}
 function localTimestamp(){const d=new Date(),off=-d.getTimezoneOffset(),sign=off>=0?"+":"-",pad=n=>String(Math.abs(n)).padStart(2,"0");return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${sign}${pad(Math.trunc(Math.abs(off)/60))}:${pad(Math.abs(off)%60)}`;}
-function displayTimestamp(value){const d=new Date(value);if(Number.isNaN(d.getTime()))return value;const pad=n=>String(n).padStart(2,"0");return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;}
 function filenameTimestamp(){const d=new Date(),pad=n=>String(n).padStart(2,"0");return `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;}
 function reviewerColor(initials){let hash=0;for(const ch of initials.toLocaleUpperCase())hash=(hash*31+ch.codePointAt(0))>>>0;return `hsl(${hash%360} 68% 48%)`;}
 const labelledColumns=new Map();
@@ -292,7 +278,7 @@ function valueFor(row,col){const cell=row.cells[col];return(cell.new===null?cell
 function commentKey(rid,column){return `${rid}\u0000${column}`;}
 function indexComments(){grid.comments=new Map();for(const c of state.comments){const key=commentKey(c.requirementId,c.column);grid.comments.set(key,(grid.comments.get(key)??0)+1);}}
 
-function sortedRows(){const rows=data.rows.filter(matches);if(!state.sort)return rows.sort((a,b)=>a.sourceOrder-b.sourceOrder);const{column,direction}=state.sort;return rows.sort((a,b)=>{const av=valueFor(a,column),bv=valueFor(b,column);if(!av&&!bv)return a.sourceOrder-b.sourceOrder;if(!av)return 1;if(!bv)return-1;const cmp=naturalCompare(av,bv);return(cmp||a.sourceOrder-b.sourceOrder)*direction;});}
+function sortedRows(){const rows=data.rows.filter(matches);if(!state.sort)return rows.sort((a,b)=>a.sourceOrder-b.sourceOrder);const{column,direction}=state.sort;return rows.sort((a,b)=>compareRows(valueFor(a,column),valueFor(b,column),direction,a.sourceOrder,b.sourceOrder));}
 function commentCard(c,actions=""){const stamp=displayTimestamp(c.modified||c.created);return `<article class="comment-card" style="--reviewer-color:${reviewerColor(c.initials)}"><div class="comment-meta"><strong class="reviewer-chip">${escapeHtml(c.initials)}</strong> · ${escapeHtml(stamp)}${c.modified?' (edited)':''}<br>${escapeHtml(c.requirementId)} · ${escapeHtml(c.column)}</div><div class="markdown">${renderCommentMarkdown(c.text)}</div>${actions}</article>`;}
 
 function dataCell(row,column,ri,ci,{canDrag,focus,bounds,wholeRows,firstColumn}){
@@ -473,12 +459,12 @@ function saveQuickComment(e){e.preventDefault();const text=$("#quick-comment-tex
 function showCommentHover(button){if(!button.classList.contains("has-comments")||!quick.hidden)return;const list=commentsFor(button.dataset.commentRow,button.dataset.commentColumn);hover.innerHTML=`<strong>${escapeHtml(button.dataset.commentRow)} / ${escapeHtml(button.dataset.commentColumn)}</strong>`+list.map(c=>commentCard(c)).join("");positionPopover(hover,button);}function hideCommentHover(){hover.hidden=true;hover.innerHTML="";}
 function showValueFilter(input){const column=input.dataset.filter,selected=state.valueFilters.get(column)||new Set(),{blank,listed:values}=valueFilterOptions(data.rows.map(r=>valueFor(r,column))),empty=blank||selected.has(EMPTY_FILTER);if(values.length+(empty?1:0)<2||values.length>50){valuePopover.hidden=true;return;}const box=(value,label,cls)=>`<label${cls}><input type="checkbox" data-value-filter="${escapeHtml(column)}" value="${escapeHtml(value)}" ${selected.has(value)?'checked':''}> ${label}</label>`;valuePopover.innerHTML=`<div class="meta">Select ${escapeHtml(column)} values</div>`+(empty?box(EMPTY_FILTER,"(Empty)",' class="empty-option"'):"")+values.map(v=>box(v,escapeHtml(v),"")).join("");positionPopover(valuePopover,input);}function closeValueFilter(){valuePopover.hidden=true;valuePopover.innerHTML="";}
 let resize=null,sidebarResize=null;document.addEventListener("pointerdown",e=>{const sidebar=e.target.closest("[data-sidebar-resize]");if(sidebar){e.preventDefault();sidebarResize={handle:sidebar};sidebar.classList.add("dragging");sidebar.setPointerCapture?.(e.pointerId);return;}const handle=e.target.closest("[data-resize]");if(!handle)return;e.preventDefault();freezeColumnWidths();resize={column:handle.dataset.resize,startX:e.clientX,startWidth:handle.parentElement.getBoundingClientRect().width,handle};handle.classList.add("dragging");handle.setPointerCapture?.(e.pointerId);});document.addEventListener("pointermove",e=>{if(sidebarResize){review.style.width=`${Math.max(300,Math.min(innerWidth*.9,innerWidth-e.clientX))}px`;return;}if(!resize)return;setColumnWidth(resize.column,Math.max(70,Math.min(Math.max(900,resize.startWidth),resize.startWidth+e.clientX-resize.startX)));renderLayout();});document.addEventListener("pointerup",()=>{if(resize)resize.handle.classList.remove("dragging");if(sidebarResize)sidebarResize.handle.classList.remove("dragging");resize=null;sidebarResize=null;});document.addEventListener("dblclick",e=>{const handle=e.target.closest("[data-resize]");if(handle){e.preventDefault();e.stopPropagation();autoSizeColumn(handle.dataset.resize);}});
-document.addEventListener("click",e=>{const quickEdit=e.target.closest("[data-quick-edit-comment]");if(quickEdit){const c=state.comments.find(x=>x.id===quickEdit.dataset.quickEditComment);if(c&&sameReviewer(c)){state.editingId=c.id;$("#quick-comment-text").value=c.text;$("#quick-comment-form label").textContent="Edit previous comment";$("#quick-comment-save").textContent="Save changes";$("#quick-comment-text").focus();}return;}const handle=e.target.closest("[data-resize],[data-sidebar-resize]");if(handle){e.preventDefault();return;}const clear=e.target.closest("[data-clear-filter]");if(clear){const column=clear.dataset.clearFilter;state.filters.delete(column);state.valueFilters.delete(column);closeValueFilter();renderHead();renderBodyOnly();requestAnimationFrame(()=>{const input=[...document.querySelectorAll("[data-filter]")].find(x=>x.dataset.filter===column);if(input){input.focus();showValueFilter(input);}});return;}const sort=e.target.closest("[data-sort]");if(sort){cycleSort(sort.dataset.sort);return;}const comment=e.target.closest("[data-comment-row]");if(comment){openQuick(comment);return;}const edit=e.target.closest("[data-edit-comment]");if(edit){state.editingId=edit.dataset.editComment;renderReviewPanel(true);return;}const del=e.target.closest("[data-delete-comment]");if(del){deleteComment(del.dataset.deleteComment);return;}const nav=e.target.closest("[data-go-comment]");if(nav){const c=state.comments.find(x=>x.id===nav.dataset.goComment);if(c)goToComment(c);return;}const cell=e.target.closest("[data-grid-cell]");if(cell){state.focus={row:+cell.dataset.rowIndex,column:+cell.dataset.columnIndex};setRovingFocus();}if(!e.target.closest("#quick-comment"))closeQuick();if(!e.target.closest("#value-filter-popover")&&!e.target.matches("[data-filter]"))closeValueFilter();});
+document.addEventListener("click",e=>{const quickEdit=e.target.closest("[data-quick-edit-comment]");if(quickEdit){const c=state.comments.find(x=>x.id===quickEdit.dataset.quickEditComment);if(c&&sameReviewer(c)){state.editingId=c.id;$("#quick-comment-text").value=c.text;$("#quick-comment-form label").textContent="Edit previous comment";$("#quick-comment-save").textContent="Save changes";$("#quick-comment-text").focus();}return;}const handle=e.target.closest("[data-resize],[data-sidebar-resize]");if(handle){e.preventDefault();return;}const clear=e.target.closest("[data-clear-filter]");if(clear){const column=clear.dataset.clearFilter;state.filters.delete(column);state.valueFilters.delete(column);closeValueFilter();renderHead();renderBodyOnly();requestAnimationFrame(()=>{const input=[...document.querySelectorAll("[data-filter]")].find(x=>x.dataset.filter===column);if(input){input.focus();showValueFilter(input);}});return;}const sort=e.target.closest("[data-sort]");if(sort){cycleSort(sort.dataset.sort);return;}const comment=e.target.closest("[data-comment-row]");if(comment){openQuick(comment);return;}const edit=e.target.closest("[data-edit-comment]");if(edit){const c=state.comments.find(x=>x.id===edit.dataset.editComment);if(c&&sameReviewer(c)){state.editingId=c.id;renderReviewPanel(true);}return;}const del=e.target.closest("[data-delete-comment]");if(del){deleteComment(del.dataset.deleteComment);return;}const nav=e.target.closest("[data-go-comment]");if(nav){const c=state.comments.find(x=>x.id===nav.dataset.goComment);if(c)goToComment(c);return;}const cell=e.target.closest("[data-grid-cell]");if(cell){state.focus={row:+cell.dataset.rowIndex,column:+cell.dataset.columnIndex};setRovingFocus();}if(!e.target.closest("#quick-comment"))closeQuick();if(!e.target.closest("#value-filter-popover")&&!e.target.matches("[data-filter]"))closeValueFilter();});
 document.addEventListener("mouseover",e=>{const button=e.target.closest(".comment-button.has-comments");if(button)showCommentHover(button);});document.addEventListener("mouseout",e=>{const button=e.target.closest(".comment-button.has-comments");if(button&&!button.contains(e.relatedTarget))hideCommentHover();});document.addEventListener("focusin",e=>{const cell=e.target.closest("[data-grid-cell]");if(cell){state.focus={row:+cell.dataset.rowIndex,column:+cell.dataset.columnIndex};setRovingFocus();}const button=e.target.closest(".comment-button.has-comments");if(button)showCommentHover(button);if(e.target.matches("[data-filter]"))showValueFilter(e.target);});document.addEventListener("focusout",e=>{const button=e.target.closest(".comment-button.has-comments");if(button)hideCommentHover();});
 let filterTimer=null;document.addEventListener("input",e=>{if(e.target.matches("[data-cell-editor] textarea")&&state.editingCell){
   state.editingCell.draft=e.target.value;
   updateCellSuggestions(e.target.form);
-}if(e.target.matches("[data-filter]")){const column=e.target.dataset.filter;state.valueFilters.delete(column);state.filters.set(column,e.target.value.toLocaleLowerCase());const clear=e.target.parentElement.querySelector("[data-clear-filter]");if(clear)clear.hidden=!e.target.value;clearTimeout(filterTimer);filterTimer=setTimeout(renderBodyOnly,100);showValueFilter(e.target);}if(e.target.id==="comment-search")renderReviewPanel();if(e.target.id==="reviewer-initials"){persistReviewerInitials();syncReviewerLabel();}});
+}if(e.target.matches("[data-filter]")){const column=e.target.dataset.filter;state.valueFilters.delete(column);state.filters.set(column,e.target.value.toLocaleLowerCase());const clear=e.target.parentElement.querySelector("[data-clear-filter]");if(clear)clear.hidden=!e.target.value;clearTimeout(filterTimer);filterTimer=setTimeout(renderBodyOnly,100);showValueFilter(e.target);}if(e.target.id==="comment-search")renderReviewPanel();if(e.target.id==="reviewer-initials"){persistReviewerInitials();syncReviewerLabel();refreshSidebarAuthor();}});
 document.addEventListener("change",e=>{if(e.target.matches("[data-column-toggle]")){
   const column=e.target.dataset.columnToggle,hadFocus=e.target===document.activeElement;
   e.target.checked?state.hidden.delete(column):state.hidden.add(column);
@@ -491,11 +477,11 @@ $("#view-toggle").addEventListener("click",()=>{state.view=state.view==="unified
 $("#browse-comments").addEventListener("click",()=>{if(!review.hidden){closeReview();return;}showAllComments(true);});$("#close-review").addEventListener("click",closeReview);$("#back-comments").addEventListener("click",()=>showAllComments(true));function closeReview(){review.hidden=true;$("#browse-comments").setAttribute("aria-expanded","false");}function resetReviewFilters(){$("#reviewer-filter").value="";$("#comment-column-filter").value="";$("#comment-status-filter").value="";populateReviewFilters();}
 function populateReviewFilters(){const setOptions=(el,values,label)=>{const current=el.value;el.innerHTML=`<option value="">${label}</option>`+[...values].sort().map(v=>`<option value="${escapeHtml(v)}">${escapeHtml(v)}</option>`).join("");el.value=current;};setOptions($("#reviewer-filter"),new Set(state.comments.map(c=>c.initials)),"All reviewers");setOptions($("#comment-column-filter"),new Set(data.columns.filter(c=>c.name!==data.meta.idColumn).map(c=>c.name)),"All columns");}
 function showAllComments(focusSearch=false){trace?.close();closeQuality();state.commentContext=null;state.editingId=null;review.hidden=false;$("#browse-comments").setAttribute("aria-expanded","true");renderReviewPanel();if(focusSearch)requestAnimationFrame(()=>$("#comment-search").focus());}function openComments(rid,column,focusEditor=false){if(column===data.meta.idColumn)return;trace?.close();closeQuality();state.commentContext={rid,column};state.editingId=null;$("#comment-search").value="";resetReviewFilters();review.hidden=false;$("#browse-comments").setAttribute("aria-expanded","true");renderReviewPanel(focusEditor);}
-function renderReviewPanel(focusEditor=false){populateReviewFilters();const reviewBody=$(".review-body"),previousScroll=reviewBody.scrollTop,context=state.commentContext,q=($("#comment-search").value||"").toLocaleLowerCase(),reviewer=$("#reviewer-filter").value,column=$("#comment-column-filter").value,status=$("#comment-status-filter").value,statusMap=new Map(data.rows.map(r=>[r.id,r.status]));let list=state.comments.filter(c=>!context||(c.requirementId===context.rid&&c.column===context.column));list=list.filter(c=>(!reviewer||c.initials===reviewer)&&(!column||c.column===column)&&(!status||statusMap.get(c.requirementId)===status)&&`${c.text}\n${c.initials}\n${c.requirementId}\n${c.column}\n${c.created}\n${c.modified||''}`.toLocaleLowerCase().includes(q)).sort((a,b)=>a.created.localeCompare(b.created));const cellCount=new Set(state.comments.map(c=>`${c.requirementId}\u0000${c.column}`)).size;$("#review-title").textContent=context?`Comments: ${context.rid} / ${context.column}`:"All comments";$("#back-comments").hidden=!context;$("#comment-counts").textContent=`${state.comments.length} comments across ${cellCount} cells · ${list.length} shown`;let body=list.map(c=>c.id===state.editingId?`<article class="comment-card" style="--reviewer-color:${reviewerColor(c.initials)}"><div class="comment-meta"><strong class="reviewer-chip">${escapeHtml(c.initials)}</strong> · ${escapeHtml(displayTimestamp(c.modified||c.created))}${c.modified?' (edited)':''}<br>${escapeHtml(c.requirementId)} · ${escapeHtml(c.column)}</div><form class="inline-comment-editor" data-inline-comment-id="${escapeHtml(c.id)}"><label class="sr-only" for="inline-comment-text-${escapeHtml(c.id)}">Edit comment</label><textarea id="inline-comment-text-${escapeHtml(c.id)}" required>${escapeHtml(c.text)}</textarea><div class="comment-editor-actions"><button class="primary" type="submit">Save changes</button><button type="button" data-cancel-inline-edit>Cancel</button></div></form></article>`:commentCard(c,`<div class="comment-actions"><button data-go-comment="${escapeHtml(c.id)}">Go to cell</button><button data-edit-comment="${escapeHtml(c.id)}">Edit</button><button data-delete-comment="${escapeHtml(c.id)}">Delete</button></div>`)).join("");if(!list.length)body='<div class="empty-state">No comments match.</div>';const editor=context&&!state.editingId?`<form id="comment-form" class="comment-editor"><label for="comment-text">New comment</label><textarea id="comment-text" required></textarea><div class="comment-editor-actions"><button class="primary" type="submit">Add comment</button></div></form>`:"";$("#comment-list").innerHTML=body+editor;reviewBody.scrollTop=previousScroll;const form=$("#comment-form");if(form)form.addEventListener("submit",saveComment);document.querySelectorAll(".inline-comment-editor").forEach(el=>el.addEventListener("submit",saveInlineComment));document.querySelectorAll("[data-cancel-inline-edit]").forEach(el=>el.addEventListener("click",cancelInlineEdit));if(focusEditor)requestAnimationFrame(()=>$(".inline-comment-editor textarea,#comment-text")?.focus());}
-function reviewerInitials(){return $("#reviewer-initials").value.trim();}function validInitials(s){return s.length>=1&&s.length<=16&&![...s].some(c=>c.charCodeAt(0)<32||c.charCodeAt(0)===127);}function loadReviewerInitials(){try{return localStorage.getItem("reqtable-reviewer-initials")||"";}catch{return "";}}function persistReviewerInitials(){const initials=reviewerInitials();if(!validInitials(initials))return;try{localStorage.setItem("reqtable-reviewer-initials",initials);}catch{}}
-function restoreSidebarFocus(id){requestAnimationFrame(()=>{const button=[...document.querySelectorAll("[data-edit-comment]")].find(x=>x.dataset.editComment===id);(button||$("#comment-search"))?.focus();});}function cancelInlineEdit(){const id=state.editingId;state.editingId=null;renderReviewPanel();restoreSidebarFocus(id);}function saveInlineComment(e){e.preventDefault();const id=e.currentTarget.dataset.inlineCommentId,c=state.comments.find(x=>x.id===id),text=e.currentTarget.querySelector("textarea").value.trim(),initials=reviewerInitials();if(!c||!text)return;if(!validInitials(initials)){alert("Enter 1–16 reviewer initials without control characters.");return;}if(developMode())remember();c.text=text;c.initials=initials;c.modified=localTimestamp();state.editingId=null;persistReviewerInitials();setDirty(true);render();renderReviewPanel();restoreSidebarFocus(id);}function saveComment(e){e.preventDefault();const text=$("#comment-text").value.trim();if(!text||!state.commentContext)return;if(!addComment(text,state.commentContext.rid,state.commentContext.column))return;render();renderReviewPanel();restoreSelectedCell();}function deleteComment(id){if(!confirm("Delete this comment?"))return;if(developMode())remember();state.comments=state.comments.filter(c=>c.id!==id);setDirty(true);render();renderReviewPanel();restoreSelectedCell();}
+function plural(count,word){return `${count} ${word}${count===1?"":"s"}`;}function renderReviewPanel(focusEditor=false){populateReviewFilters();const reviewBody=$(".review-body"),previousScroll=reviewBody.scrollTop,context=state.commentContext,q=($("#comment-search").value||"").toLocaleLowerCase(),reviewer=$("#reviewer-filter").value,column=$("#comment-column-filter").value,status=$("#comment-status-filter").value,statusMap=new Map(data.rows.map(r=>[r.id,r.status]));let list=state.comments.filter(c=>!context||(c.requirementId===context.rid&&c.column===context.column));list=list.filter(c=>(!reviewer||c.initials===reviewer)&&(!column||c.column===column)&&(!status||statusMap.get(c.requirementId)===status)&&commentSearchText(c).toLocaleLowerCase().includes(q)).sort((a,b)=>a.created.localeCompare(b.created));const cellCount=new Set(state.comments.map(c=>`${c.requirementId}\u0000${c.column}`)).size;$("#review-title").textContent=context?`Comments: ${context.rid} / ${context.column}`:"All comments";$("#back-comments").hidden=!context;$("#comment-counts").textContent=`${plural(state.comments.length,"comment")} across ${plural(cellCount,"cell")} · ${list.length} shown`;let body=list.map(c=>c.id===state.editingId?`<article class="comment-card" style="--reviewer-color:${reviewerColor(c.initials)}"><div class="comment-meta"><strong class="reviewer-chip">${escapeHtml(c.initials)}</strong> · ${escapeHtml(displayTimestamp(c.modified||c.created))}${c.modified?' (edited)':''}<br>${escapeHtml(c.requirementId)} · ${escapeHtml(c.column)}</div><form class="inline-comment-editor" data-inline-comment-id="${escapeHtml(c.id)}"><label class="sr-only" for="inline-comment-text-${escapeHtml(c.id)}">Edit comment</label><textarea id="inline-comment-text-${escapeHtml(c.id)}" required>${escapeHtml(c.text)}</textarea><div class="comment-editor-actions"><button class="primary" type="submit">Save changes</button><button type="button" data-cancel-inline-edit>Cancel</button></div></form></article>`:commentCard(c,sidebarActions(c))).join("");if(!list.length)body=`<div class="empty-state">${state.comments.length?"No comments match.":"No comments yet."}</div>`;const editor=context&&!state.editingId?`<form id="comment-form" class="comment-editor"><label for="comment-text">New comment</label><textarea id="comment-text" required></textarea><div class="comment-editor-actions"><button class="primary" type="submit">Add comment</button></div></form>`:"";$("#comment-list").innerHTML=body+editor;reviewBody.scrollTop=previousScroll;const form=$("#comment-form");if(form)form.addEventListener("submit",saveComment);document.querySelectorAll(".inline-comment-editor").forEach(el=>el.addEventListener("submit",saveInlineComment));document.querySelectorAll("[data-cancel-inline-edit]").forEach(el=>el.addEventListener("click",cancelInlineEdit));if(focusEditor)requestAnimationFrame(()=>$(".inline-comment-editor textarea,#comment-text")?.focus());}
+function refreshSidebarAuthor(){if(review.hidden)return;const editing=state.comments.find(x=>x.id===state.editingId);if(editing&&!sameReviewer(editing))state.editingId=null;renderReviewPanel();}function reviewerInitials(){return $("#reviewer-initials").value.trim();}function validInitials(s){return s.length>=1&&s.length<=16&&![...s].some(c=>c.charCodeAt(0)<32||c.charCodeAt(0)===127);}function loadReviewerInitials(){try{return localStorage.getItem("reqtable-reviewer-initials")||"";}catch{return "";}}function persistReviewerInitials(){const initials=reviewerInitials();if(!validInitials(initials))return;try{localStorage.setItem("reqtable-reviewer-initials",initials);}catch{}}
+function restoreSidebarFocus(id){requestAnimationFrame(()=>{const button=[...document.querySelectorAll("[data-edit-comment]")].find(x=>x.dataset.editComment===id);(button||$("#comment-search"))?.focus();});}function cancelInlineEdit(){const id=state.editingId;state.editingId=null;renderReviewPanel();restoreSidebarFocus(id);}function sidebarActions(c){return `<div class="comment-actions"><button data-go-comment="${escapeHtml(c.id)}">Go to cell</button>${sameReviewer(c)?`<button data-edit-comment="${escapeHtml(c.id)}">Edit</button>`:""}<button data-delete-comment="${escapeHtml(c.id)}">Delete</button></div>`;}function saveInlineComment(e){e.preventDefault();const id=e.currentTarget.dataset.inlineCommentId,c=state.comments.find(x=>x.id===id),text=e.currentTarget.querySelector("textarea").value.trim();if(!c||!text||!sameReviewer(c))return;if(developMode())remember();c.text=text;c.modified=localTimestamp();state.editingId=null;setDirty(true);render();renderReviewPanel();restoreSidebarFocus(id);}function saveComment(e){e.preventDefault();const text=$("#comment-text").value.trim();if(!text||!state.commentContext)return;if(!addComment(text,state.commentContext.rid,state.commentContext.column))return;render();renderReviewPanel();restoreSelectedCell();}function deleteComment(id){if(!confirm("Delete this comment?"))return;if(developMode())remember();state.comments=state.comments.filter(c=>c.id!==id);setDirty(true);render();renderReviewPanel();restoreSelectedCell();}
 function goToComment(c){if(state.compareWith===null&&data.source.old&&!findCurrentRow(c.requirementId))setCompareWith("old");trace?.reveal(c.requirementId,c.column);state.hidden.delete(c.column);state.filters.clear();state.valueFilters.clear();state.commentsOnly=false;state.idFilter=null;state.statuses=new Set(["added","removed","changed","unchanged"]);render();requestAnimationFrame(()=>{const row=displayIndex(c.requirementId),column=visibleColumns().findIndex(x=>x.name===c.column);if(row>=0&&column>=0)focusGridCell(row,column);});}
-function safeJson(value){return JSON.stringify(value).replace(/</g,"\\u003c").replace(/>/g,"\\u003e").replace(/&/g,"\\u0026").replace(/\u2028/g,"\\u2028").replace(/\u2029/g,"\\u2029");}function filenameInitials(s){return s.replace(/[^A-Za-z0-9_-]+/g,"-").replace(/^[-_]+|[-_]+$/g,"");}
+function safeJson(value){return JSON.stringify(value).replace(/</g,"\\u003c").replace(/>/g,"\\u003e").replace(/&/g,"\\u0026").replace(/\u2028/g,"\\u2028").replace(/\u2029/g,"\\u2029");}function filenameInitials(s){return s.replace(/[^A-Za-z0-9_-]+/g,"-").replace(/^[-_]+|[-_]+$/g,"")||"reviewer";}
 function downloadBlob(blob,filename){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function showHelp(){closeHeaderPopups();closeQuick();if(typeof help.showModal==="function")help.showModal();else help.setAttribute("open","");}$("#show-help").addEventListener("click",showHelp);$("#close-help").addEventListener("click",()=>help.close());
 
@@ -637,45 +623,6 @@ $("#dismiss-status").addEventListener("click",()=>{$("#save-status").textContent
 
 /* Develop-mode editing and browser-side persistence. */
 function developMode(){return data.meta.documentMode==="develop";}function diffActive(){return state.compareWith!==null;}function rowId(row){return String(row[data.meta.idColumn]??"").trim();}function byId(rows){return new Map(rows.map(row=>[rowId(row),row]));}
-function highlightToken(token,changed,kind){
-  const text=escapeHtml(token);
-  return changed&&token.trim()?`<span class="diff-word ${kind}-word">${text}</span>`:text;
-}
-function diffWords(oldText,newText){
-  const left=oldText.match(diffTokens)??[],right=newText.match(diffTokens)??[];
-  const [removed,added]=wordChanges(left,right);
-  return [left.map((token,i)=>highlightToken(token,removed.has(i),"removed")).join(""),
-          right.map((token,i)=>highlightToken(token,added.has(i),"added")).join("")];
-}
-function markdownDiff(oldText,newText){
-  function parse(text){
-    const template=document.createElement("template");
-    template.innerHTML=renderCommentMarkdown(text);
-    const walker=document.createTreeWalker(template.content,NodeFilter.SHOW_TEXT);
-    const tokens=[],nodes=[];
-    for(let node=walker.nextNode();node;node=walker.nextNode()){
-      const words=node.data.match(diffTokens)??[];
-      nodes.push({node,start:tokens.length,words});
-      tokens.push(...words);
-    }
-    return {template,tokens,nodes};
-  }
-  function highlight(side,changed,kind){
-    if(!side.template.innerHTML)return "";
-    const fragment=document.createElement("template");
-    for(const {node,start,words} of side.nodes){
-      if(!words.some((_,i)=>changed.has(start+i)))continue;
-      fragment.innerHTML=words.map((token,i)=>highlightToken(token,changed.has(start+i),kind)).join("");
-      node.replaceWith(fragment.content);
-    }
-    return `<div class="diff-line ${kind}-line">${side.template.innerHTML}</div>`;
-  }
-  const left=parse(oldText),right=parse(newText);
-  const [removed,added]=wordChanges(left.tokens,right.tokens);
-  const oldHtml=highlight(left,removed,"removed"),newHtml=highlight(right,added,"added");
-  return {oldHtml,newHtml,unifiedHtml:oldHtml+newHtml};
-}
-function browserDiff(oldText,newText){oldText=String(oldText);newText=String(newText);if(!oldText&&newText){const h=newText.split("\n").map(x=>`<div class="diff-line added-line">${escapeHtml(x)||"&nbsp;"}</div>`).join("");return{oldHtml:"",newHtml:h,unifiedHtml:h};}if(oldText&&!newText){const h=oldText.split("\n").map(x=>`<div class="diff-line removed-line">${escapeHtml(x)||"&nbsp;"}</div>`).join("");return{oldHtml:h,newHtml:"",unifiedHtml:h};}const a=oldText.split("\n"),b=newText.split("\n"),count=Math.max(a.length,b.length),oldParts=[],newParts=[],unified=[];for(let i=0;i<count;i++){if(i>=a.length){const h=`<div class="diff-line added-line">${escapeHtml(b[i])||"&nbsp;"}</div>`;newParts.push(h);unified.push(h);}else if(i>=b.length){const h=`<div class="diff-line removed-line">${escapeHtml(a[i])||"&nbsp;"}</div>`;oldParts.push(h);unified.push(h);}else if(a[i]===b[i]){const h=`<div class="diff-line context-line">${escapeHtml(a[i])||"&nbsp;"}</div>`;oldParts.push(h);newParts.push(h);unified.push(h);}else{const pair=diffWords(a[i],b[i]),oh=`<div class="diff-line removed-line">${pair[0]||"&nbsp;"}</div>`,nh=`<div class="diff-line added-line">${pair[1]||"&nbsp;"}</div>`;oldParts.push(oh);newParts.push(nh);unified.push(oh,nh);}}return{oldHtml:oldParts.join(""),newHtml:newParts.join(""),unifiedHtml:unified.join("")};}
 function renderRequirementValue(value,column){value=String(value??"");if(!value)return'<span class="empty-value">Empty</span>';return column.markdown?renderCommentMarkdown(value):escapeHtml(value).replace(/\n/g,"<br>");}function comparisonValue(value){return data.options.ignoreTrailingWhitespace?value.split("\n").map(line=>line.trimEnd()).join("\n"):value;}
 function runtimeCell(column,oldValue,newValue,source){
   const oldText=oldValue??"",newText=newValue??"";
@@ -868,10 +815,10 @@ function renderCell(row,column){
   if(editor&&!edit.expanded)return editor;
   let content;if(row.id!==""&&diffActive()&&state.view==="side-by-side"&&(cell.changed||cell.old===null||cell.new===null)){content=`<div class="split"><div class="pane"><span class="pane-label">Old</span>${cell.old===null?'<div class="missing">Not present</div>':cellHtml(cell,column,"oldHtml")}</div><div class="pane"><span class="pane-label">New</span>${cell.new===null?'<div class="missing">Not present</div>':cellHtml(cell,column,"newHtml")}</div></div>`;}else if(row.id===""){
   if(column.name===data.meta.idColumn)content='<button type="button" class="entry-add" tabindex="-1" data-add-entry aria-label="Add requirement…" title="Add requirement…">+</button>';
-  else if(column.name.toLowerCase()==="requirement"&&data.source.new.headers.includes(column.name)){
+  else if(column.name===requirementColumn){
     content='<span class="entry-hint">Type to add a requirement…</span>';
   }else content="";
-}else content=(booleanApplies(column.name,trace?.recordType(row.id))&&renderBooleanCell(row,column))||(!cell.changed&&trace?.cellDisplay(row.id,column.name))||cellHtml(cell,column,"unifiedHtml");const allowed=row.id!==""&&data.options.commentsEnabled&&column.name!==data.meta.idColumn,button=allowed?`<button class="comment-button ${count?'has-comments':''}" data-comment-row="${escapeHtml(row.id)}" data-comment-column="${escapeHtml(column.name)}" aria-label="${count?`${count} comments`:'Add comment'} for ${escapeHtml(row.id)}, ${escapeHtml(column.label)}">${count||'+'}</button>`:"",saved=savedRowIndex.get(row.id),edited=developMode()&&cell.new!==null&&String(saved?.[column.name]??"")!==cell.new;
+}else content=(booleanApplies(column.name,trace?.recordType(row.id))&&renderBooleanCell(row,column))||(!cell.changed&&trace?.cellDisplay(row.id,column.name))||cellHtml(cell,column,"unifiedHtml");const allowed=row.id!==""&&data.options.commentsEnabled&&column.name!==data.meta.idColumn,button=allowed?`<button class="comment-button ${count?'has-comments':''}" data-comment-row="${escapeHtml(row.id)}" data-comment-column="${escapeHtml(column.name)}" aria-label="${count?plural(count,"comment"):'Add comment'} for ${escapeHtml(row.id)}, ${escapeHtml(column.label)}">${count||'+'}</button>`:"",saved=savedRowIndex.get(row.id),edited=developMode()&&cell.new!==null&&String(saved?.[column.name]??"")!==cell.new;
 return `<div class="cell-wrap markdown ${edited?'edited-cell':''}">${content}</div>${button}${editor}`;}
 function firstDataColumn(){return diffActive()?2:1;}function statusHead(){return diffActive()?'<th scope="col" role="columnheader" aria-colindex="1" class="heading-cell">Status</th>':"";}function statusFilterHead(){return diffActive()?'<th role="gridcell" aria-colindex="1"><span class="sr-only">Status filters</span></th>':"";}function statusCell(row){return diffActive()?(row.id===""?'<td role="gridcell" aria-colindex="1" class="status-cell"></td>':`<td role="gridcell" aria-colindex="1" class="status-cell"><span class="badge ${row.status}">${row.status}</span>${row.moved?'<small class="order-change">Order changed</small>':""}</td>`):"";}
 const resizedColumns=new Set();
@@ -1178,8 +1125,10 @@ function setDirty(value){if(!value){state.savedComments=cloneValue(state.comment
 function historySnapshot(){return {rows:cloneRecords(state.currentRows),comments:cloneRecords(state.comments)};}
 function remember(){state.undo.push(historySnapshot());if(state.undo.length>100)state.undo.shift();state.redo=[];}
 // Takes ownership of the snapshot's arrays; callers pass records nothing else holds.
+// A snapshot may carry the quality review. It changes markers the row render does not repaint, so a change to it repaints in full.
 function restoreHistory(snapshot){
-  const changes=!state.editingCell&&sameRecords(state.comments,snapshot.comments)?changedRecords(state.currentRows,snapshot.rows,rowId):null;
+  const reviewChanged=snapshot.qualityReview!==undefined&&JSON.stringify(snapshot.qualityReview)!==JSON.stringify(state.qualityReview);
+  const changes=!state.editingCell&&!reviewChanged&&sameRecords(state.comments,snapshot.comments)?changedRecords(state.currentRows,snapshot.rows,rowId):null;
   if(changes){
     // Restore values into the live records so records keep their identity, which the trace index relies on.
     for(const {index} of changes){
@@ -1191,6 +1140,7 @@ function restoreHistory(snapshot){
     state.currentRows=snapshot.rows;
     state.comments=snapshot.comments;
   }
+  if(reviewChanged)state.qualityReview=snapshot.qualityReview;
   state.editingCell=null;
   updateDirty();
   renderChanges(changes);
@@ -1707,10 +1657,6 @@ function saveReportCopy({forReview=false,withChanges=false}={}){
       return;
     }
     token=filenameInitials(initials);
-    if(!token){
-      alert("Enter initials containing at least one ASCII letter or digit for the filename.");
-      return;
-    }
     persistReviewerInitials();
     data.options.reviewerInitials=initials;
   }
@@ -2373,6 +2319,7 @@ document.addEventListener("keydown",event=>{
   event.stopImmediatePropagation();
 },true);
 """
+    + COMMENT_SEARCH_JS
     + QUALITY_JS
 )
 
@@ -2405,12 +2352,101 @@ function wordChanges(a,b){
 const diffTokens=/\s+|[\p{L}\p{N}_]+|[^\p{L}\p{N}_\s]/gu;
 """
 
+RENDER_JS = r"""
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function commentInline(text){
+  const pattern=/`([^`\n]+)`|\[([^\]\n]+)\]\(([^)\n]+)\)|\*\*([^*\n]+)\*\*|__([^_\n]+)__|(?<!\*)\*([^*\n]+)\*(?!\*)|(?<!_)_([^_\n]+)_(?!_)/g;
+  let result="",end=0;
+  for(const match of text.matchAll(pattern)){
+    const [source,code,label,target,strong,underline,em,italic]=match;
+    result+=escapeHtml(text.slice(end,match.index));
+    if(code!==undefined)result+=`<code>${escapeHtml(code)}</code>`;
+    else if(label!==undefined){
+      const url=target.trim();
+      result+=/^(?:https?:\/\/|mailto:)/i.test(url)?`<a href="${escapeHtml(url)}">${escapeHtml(label)}</a>`:`${escapeHtml(label)} (${escapeHtml(url)})`;
+    }else if(strong!==undefined||underline!==undefined)result+=`<strong>${escapeHtml(strong??underline)}</strong>`;
+    else result+=`<em>${escapeHtml(em??italic)}</em>`;
+    end=match.index+source.length;
+  }
+  return result+escapeHtml(text.slice(end));
+}
+function renderCommentMarkdown(s){const lines=String(s).split("\n"),out=[];let para=[],list=null,quote=[],code=null;const flushPara=()=>{if(para.length){out.push(`<p>${para.map(commentInline).join("<br>")}</p>`);para=[];}},closeList=()=>{if(list){out.push(`</${list}>`);list=null;}},flushQuote=()=>{if(quote.length){out.push(`<blockquote>${quote.map(commentInline).join("<br>")}</blockquote>`);quote=[];}};for(const line of lines){if(code){if(line.startsWith("```")){out.push(`<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`);code=null;}else code.push(line);continue;}if(line.startsWith("```")){flushPara();closeList();flushQuote();code=[];continue;}const h=line.match(/^(#{1,6})\s+(.+)$/);if(h){flushPara();closeList();flushQuote();const level=Math.min(6,h[1].length+2);out.push(`<h${level}>${commentInline(h[2])}</h${level}>`);continue;}const item=line.match(/^\s*[-+*]\s+(.+)$/),ordered=line.match(/^\s*\d+[.)]\s+(.+)$/);if(item||ordered){flushPara();flushQuote();const wanted=item?"ul":"ol";if(list!==wanted){closeList();out.push(`<${wanted}>`);list=wanted;}out.push(`<li>${commentInline((item||ordered)[1])}</li>`);continue;}if(line.startsWith(">")){flushPara();closeList();quote.push(line.slice(1).trimStart());continue;}if(!line.trim()){flushPara();closeList();flushQuote();}else{closeList();flushQuote();para.push(line);}}if(code)out.push(`<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`);flushPara();closeList();flushQuote();return out.join("");}
+function highlightToken(token,changed,kind){
+  const text=escapeHtml(token);
+  return changed&&token.trim()?`<span class="diff-word ${kind}-word">${text}</span>`:text;
+}
+function diffWords(oldText,newText){
+  const left=oldText.match(diffTokens)??[],right=newText.match(diffTokens)??[];
+  const [removed,added]=wordChanges(left,right);
+  return [left.map((token,i)=>highlightToken(token,removed.has(i),"removed")).join(""),
+          right.map((token,i)=>highlightToken(token,added.has(i),"added")).join("")];
+}
+function markdownDiff(oldText,newText){
+  function parse(text){
+    const template=document.createElement("template");
+    template.innerHTML=renderCommentMarkdown(text);
+    const walker=document.createTreeWalker(template.content,NodeFilter.SHOW_TEXT);
+    const tokens=[],nodes=[];
+    for(let node=walker.nextNode();node;node=walker.nextNode()){
+      const words=node.data.match(diffTokens)??[];
+      nodes.push({node,start:tokens.length,words});
+      tokens.push(...words);
+    }
+    return {template,tokens,nodes};
+  }
+  function highlight(side,changed,kind){
+    if(!side.template.innerHTML)return "";
+    const fragment=document.createElement("template");
+    for(const {node,start,words} of side.nodes){
+      if(!words.some((_,i)=>changed.has(start+i)))continue;
+      fragment.innerHTML=words.map((token,i)=>highlightToken(token,changed.has(start+i),kind)).join("");
+      node.replaceWith(fragment.content);
+    }
+    return `<div class="diff-line ${kind}-line">${side.template.innerHTML}</div>`;
+  }
+  const left=parse(oldText),right=parse(newText);
+  const [removed,added]=wordChanges(left.tokens,right.tokens);
+  const oldHtml=highlight(left,removed,"removed"),newHtml=highlight(right,added,"added");
+  return {oldHtml,newHtml,unifiedHtml:oldHtml+newHtml};
+}
+function browserDiff(oldText,newText){
+  oldText=String(oldText);newText=String(newText);
+  const line=(kind,html)=>`<div class="diff-line ${kind}-line">${html||"&nbsp;"}</div>`;
+  const plain=(kind,text)=>line(kind,escapeHtml(text));
+  if(!oldText&&newText){const h=newText.split("\n").map(x=>plain("added",x)).join("");return{oldHtml:"",newHtml:h,unifiedHtml:h};}
+  if(oldText&&!newText){const h=oldText.split("\n").map(x=>plain("removed",x)).join("");return{oldHtml:h,newHtml:"",unifiedHtml:h};}
+  const a=oldText.split("\n"),b=newText.split("\n"),[removed,added]=wordChanges(a,b);
+  const oldParts=[],newParts=[],unified=[];
+  let i=0,j=0;
+  while(i<a.length||j<b.length){
+    let endA=i,endB=j;
+    while(removed.has(endA))endA++;
+    while(added.has(endB))endB++;
+    if(endA===i&&endB===j){
+      const h=plain("context",a[i++]);j++;
+      oldParts.push(h);newParts.push(h);unified.push(h);
+      continue;
+    }
+    for(let k=0;i+k<endA||j+k<endB;k++){
+      if(i+k<endA&&j+k<endB){
+        const [left,right]=diffWords(a[i+k],b[j+k]),oh=line("removed",left),nh=line("added",right);
+        oldParts.push(oh);newParts.push(nh);unified.push(oh,nh);
+      }else if(i+k<endA){const h=plain("removed",a[i+k]);oldParts.push(h);unified.push(h);}
+      else{const h=plain("added",b[j+k]);newParts.push(h);unified.push(h);}
+    }
+    i=endA;j=endB;
+  }
+  return{oldHtml:oldParts.join(""),newHtml:newParts.join(""),unifiedHtml:unified.join("")};
+}
+"""
+
 FILTER_JS = r"""
 const naturalCompare=new Intl.Collator(undefined,{numeric:true,sensitivity:"base"}).compare;
 // Listed options are never blank, so "" cannot collide with a real value.
 const EMPTY_FILTER="";
 function isBlankValue(value){return String(value??"").trim()==="";}
 function valueFilterMatches(selected,value){return selected.has(value)||(selected.has(EMPTY_FILTER)&&isBlankValue(value));}
+function compareRows(av,bv,direction,aOrder,bOrder){if(!av&&!bv)return aOrder-bOrder;if(!av)return 1;if(!bv)return-1;return naturalCompare(av,bv)*direction||aOrder-bOrder;}
 function filteredToEmpty(activeFilters,shown,total){return activeFilters>0&&shown===0&&total>0;}
 function valueFilterLabel(value){return value===EMPTY_FILTER?"Empty":`“${value}”`;}
 function valueFilterOptions(values){
@@ -2742,6 +2778,7 @@ def render_report(data: dict[str, Any]) -> str:
             + POPOVER_JS
             + COLUMN_MODEL_JS
             + WORD_DIFF_JS
+            + RENDER_JS
             + JS
             + FILTER_JS
             + WINDOW_JS

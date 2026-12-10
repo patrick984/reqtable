@@ -5,8 +5,10 @@ import json
 import os
 import re
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from reqtable.core import (
     ConfigError,
@@ -16,10 +18,8 @@ from reqtable.core import (
     extract_report_json,
     load_config,
     read_csv_table,
-    render_diff,
 )
 from reqtable.html_report import render_report
-from reqtable.markdown import render_markdown
 
 
 class TempFiles(unittest.TestCase):
@@ -79,6 +79,13 @@ class CsvTests(TempFiles):
         with self.assertRaisesRegex(InputError, "duplicate column"):
             read_csv_table(str(path), self.config())
 
+    def test_empty_header_names_the_column(self) -> None:
+        path = self.write("input.csv", "ID,Text,,Owner,\nR1,a,b,c,d\n")
+        with self.assertRaisesRegex(
+            InputError, r"empty column name in header at column 3, 5$"
+        ):
+            read_csv_table(str(path), self.config())
+
     def test_duplicate_id_reports_records(self) -> None:
         path = self.write("input.csv", "ID,Text\n R1 ,a\nR1,b\n")
         with self.assertRaisesRegex(InputError, "records 2 and 3"):
@@ -89,33 +96,25 @@ class CsvTests(TempFiles):
         with self.assertRaisesRegex(InputError, "3 fields; expected 2"):
             read_csv_table(str(path), self.config())
 
+    def test_non_strict_extra_fields_warn_once_per_file(self) -> None:
+        path = self.write("input.csv", "ID,Text\nR1,a\nR2,b,,\nR3,c,x,y\nR4,d,z\n")
+        config = load_config(None, {"id_column": "ID", "csv.strict_columns": False})
+        table = read_csv_table(str(path), config)
+        self.assertEqual(table.rows[2], {"ID": "R3", "Text": "c"})
+        self.assertEqual(
+            table.warnings,
+            (f"{path}: dropped extra fields from 2 records (first: record 4, ID R3)",),
+        )
+
+    def test_non_strict_empty_extra_fields_do_not_warn(self) -> None:
+        path = self.write("input.csv", "ID,Text\nR1,a,,\nR2,b\n")
+        config = load_config(None, {"id_column": "ID", "csv.strict_columns": False})
+        self.assertEqual(read_csv_table(str(path), config).warnings, ())
+
     def test_blank_physical_line_is_ignored(self) -> None:
         path = self.write("input.csv", "ID,Text\n\nR1,a\n")
         table = read_csv_table(str(path), self.config())
         self.assertEqual(table.ids, ["R1"])
-
-
-class MarkdownAndDiffTests(unittest.TestCase):
-    def test_safe_markdown(self) -> None:
-        rendered = render_markdown(
-            "**bold** <script>alert(1)</script> [bad](javascript:alert(1))"
-        )
-        self.assertIn("<strong>bold</strong>", rendered)
-        self.assertNotIn("<script>", rendered)
-        self.assertNotIn('href="javascript:', rendered)
-
-    def test_word_diff(self) -> None:
-        rendered = render_diff("shall be fast", "shall be very fast")
-        self.assertIn("added-word", rendered["newHtml"])
-        self.assertIn("very", rendered["newHtml"])
-
-    def test_one_sided_diff_has_no_highlighted_blank_counterpart(self) -> None:
-        added = render_diff("", "new content")
-        removed = render_diff("old content", "")
-        self.assertEqual(added["oldHtml"], "")
-        self.assertNotIn("removed-line", added["unifiedHtml"])
-        self.assertEqual(removed["newHtml"], "")
-        self.assertNotIn("added-line", removed["unifiedHtml"])
 
 
 class ReportTests(TempFiles):
@@ -166,6 +165,21 @@ class ReportTests(TempFiles):
         self.assertNotIn("</script><script>alert(1)</script>", report)
         self.assertNotRegex(report, r"<(?:link|script)[^>]+src=")
         self.assertNotIn("https://cdn", report)
+
+    def test_one_long_value_does_not_widen_the_initial_column(self) -> None:
+        def text_width(values: list[str]) -> int:
+            rows = "".join(f"R{n},{value}\n" for n, value in enumerate(values))
+            path = self.write("widths.csv", "ID,Text\n" + rows)
+            data = build_report_data(
+                read_csv_table(str(path), self.config()), self.config(), "r.html"
+            )
+            return next(c for c in data["columns"] if c["name"] == "Text")[
+                "estimatedWidth"
+            ]
+
+        usual = ["Short value"] * 19
+        self.assertEqual(text_width(usual + ["x" * 400]), text_width(usual * 2))
+        self.assertGreater(text_width(["x" * 400] * 20), text_width(usual * 2))
 
     def test_report_includes_interactive_uat_controls(self) -> None:
         path = self.write("input.csv", "ID,Text\nR1,Hello world\n")
@@ -224,17 +238,17 @@ class ReportTests(TempFiles):
 
     def test_source_date_epoch(self) -> None:
         path = self.write("input.csv", "ID,Text\nR1,Hello\n")
-        prior = os.environ.get("SOURCE_DATE_EPOCH")
-        os.environ["SOURCE_DATE_EPOCH"] = "0"
-        try:
-            table = read_csv_table(str(path), self.config())
-            data = build_report_data(table, self.config(), "report.html")
-        finally:
-            if prior is None:
-                os.environ.pop("SOURCE_DATE_EPOCH", None)
-            else:
-                os.environ["SOURCE_DATE_EPOCH"] = prior
-        self.assertTrue(data["meta"]["generated"].startswith("1970-01-01T"))
+        self.addCleanup(time.tzset)
+        reports = []
+        for tz in ("UTC", "America/New_York", "Asia/Kolkata"):
+            with mock.patch.dict(os.environ, {"SOURCE_DATE_EPOCH": "0", "TZ": tz}):
+                time.tzset()
+                table = read_csv_table(str(path), self.config())
+                data = build_report_data(table, self.config(), "report.html")
+                self.assertEqual(data["meta"]["generated"], "1970-01-01T00:00:00+00:00")
+                reports.append(render_report(data))
+        self.assertEqual(reports[0], reports[1])
+        self.assertEqual(reports[0], reports[2])
 
     def test_comment_round_trip(self) -> None:
         path = self.write("input.csv", "ID,Text\nR1,Hello\nR2,World\n")
@@ -316,6 +330,53 @@ class ReportTests(TempFiles):
         self.assertEqual(
             legacy_csv.read_bytes(), (self.root / "union.csv").read_bytes()
         )
+
+    def snapshot_with_comment_on(self, requirement_id: str) -> Path:
+        path = self.write("input.csv", "ID,Text\nR1,Hello\n")
+        data = build_report_data(
+            read_csv_table(str(path), self.config()), self.config(), "report.html"
+        )
+        data["comments"] = [
+            {
+                "id": "c1",
+                "requirementId": requirement_id,
+                "column": "Text",
+                "initials": "PN",
+                "created": "2026-09-13T15:42:18+10:00",
+                "modified": None,
+                "text": "Where did this go?",
+            }
+        ]
+        return self.write("snapshot-reviewed.html", render_report(data))
+
+    def test_snapshot_comment_loss_error_names_only_the_flag_that_helps(self) -> None:
+        report_path = self.snapshot_with_comment_on("R9")
+        with self.assertRaises(InputError) as raised:
+            extract_comments_csv(
+                str(report_path),
+                str(self.root / "out.csv"),
+                "Comments",
+                "json",
+                "new",
+                False,
+            )
+        self.assertIn("R9", str(raised.exception))
+        self.assertIn("--allow-comment-loss", str(raised.exception))
+        self.assertNotIn("--csv-base", str(raised.exception))
+
+    def test_snapshot_extraction_rejects_a_csv_base_other_than_new(self) -> None:
+        report_path = self.snapshot_with_comment_on("R1")
+        for base in ("old", "union"):
+            with self.assertRaisesRegex(ConfigError, "--csv-base .*diff report"):
+                extract_comments_csv(
+                    str(report_path),
+                    str(self.root / "out.csv"),
+                    "Comments",
+                    "json",
+                    base,
+                    False,
+                )
+        self.assertFalse((self.root / "out.csv").exists())
 
 
 if __name__ == "__main__":

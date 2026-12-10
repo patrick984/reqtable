@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import subprocess
 import sys
 import tempfile
@@ -51,6 +52,51 @@ class CliTests(unittest.TestCase):
                 self.assertEqual(completed.returncode, 0, completed.stderr)
             self.assertIn("reqtable-data", snapshot.read_text(encoding="utf-8"))
             self.assertIn('"mode":"diff"', diff.read_text(encoding="utf-8"))
+
+    def test_changes_only_flag_overrides_json_config(self) -> None:
+        cases = [
+            (True, ["--no-changes-only"], False),
+            (True, [], True),
+            (False, ["--changes-only"], True),
+            (False, [], False),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            old = root / "old.csv"
+            new = root / "new.csv"
+            old.write_text("ID,Text\nR1,Old\n", encoding="utf-8")
+            new.write_text("ID,Text\nR1,New\n", encoding="utf-8")
+            for configured, flags, expected in cases:
+                with self.subTest(configured=configured, flags=flags):
+                    config = root / "config.json"
+                    config.write_text(
+                        json.dumps({"diff": {"initial_changes_only": configured}}),
+                        encoding="utf-8",
+                    )
+                    output = root / "diff.html"
+                    completed = subprocess.run(
+                        [
+                            sys.executable,
+                            "-m",
+                            "reqtable",
+                            "--old",
+                            str(old),
+                            "--new",
+                            str(new),
+                            "--id-column",
+                            "ID",
+                            "-c",
+                            str(config),
+                            "-o",
+                            str(output),
+                            *flags,
+                        ],
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(completed.returncode, 0, completed.stderr)
+                    html = output.read_text(encoding="utf-8")
+                    self.assertIn(f'"initialChangesOnly":{str(expected).lower()}', html)
 
     def test_validation_exit_code(self) -> None:
         completed = subprocess.run(

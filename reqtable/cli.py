@@ -90,15 +90,27 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--encoding")
     result.add_argument("--delimiter")
     result.add_argument("--initial-diff-view", choices=("unified", "side-by-side"))
-    result.add_argument("--changes-only", action="store_true", default=None)
+    result.add_argument(
+        "--changes-only", action=argparse.BooleanOptionalAction, default=None
+    )
     result.add_argument(
         "--include-unchanged", action=argparse.BooleanOptionalAction, default=None
     )
     result.add_argument("--reviewer-initials")
     result.add_argument("--comments-column", default=None)
     result.add_argument("--comments-format", choices=("json", "text"), default=None)
-    result.add_argument("--csv-base", choices=("new", "old", "union"), default="new")
-    result.add_argument("--allow-comment-loss", action="store_true")
+    result.add_argument(
+        "--csv-base",
+        choices=("new", "old", "union"),
+        default="new",
+        help="rows to write when extracting from a diff report: the new CSV's, "
+        "the old CSV's, or both with a _Diff Status column (default: new)",
+    )
+    result.add_argument(
+        "--allow-comment-loss",
+        action="store_true",
+        help="extract even if some comments belong to rows the output leaves out",
+    )
     result.add_argument("--table", help="read this table from each .xlsx input")
     result.add_argument("--sheet", help="read this sheet from each .xlsx input")
     result.add_argument(

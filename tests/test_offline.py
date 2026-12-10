@@ -93,13 +93,21 @@ def external_loads(html: str) -> list[str]:
 
 
 class OfflineTests(unittest.TestCase):
-    @unittest.skipIf(sys.version_info < (3, 11), "tomllib needs Python 3.11")
     def test_no_declared_dependencies(self):
-        import tomllib
-
-        project = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]
-        self.assertEqual(project.get("dependencies"), [])
-        self.assertNotIn("optional-dependencies", project)
+        project = []
+        in_project = False
+        for line in (ROOT / "pyproject.toml").read_text("utf-8").splitlines():
+            if line.startswith("["):
+                in_project = line.strip() == "[project]"
+            elif in_project:
+                project.append(line.strip())
+        self.assertIn("dependencies = []", project)
+        self.assertEqual(
+            [line for line in project if re.match(r"(optional-)?dependencies\b", line)],
+            ["dependencies = []"],
+        )
+        text = (ROOT / "pyproject.toml").read_text("utf-8")
+        self.assertNotIn("[project.optional-dependencies]", text)
 
     def test_package_imports_only_stdlib(self):
         allowed = set(sys.stdlib_module_names) | {"reqtable"}
