@@ -24,6 +24,7 @@ FUNCTIONS = "\n".join(
         "sortedRows",
         "matches",
         "cycleSort",
+        "plural",
     )
 )
 
@@ -38,6 +39,7 @@ const state={sort:null,filters:new Map(),valueFilters:new Map(),statuses:new Set
   compareWith:null,view:"unified",comments:[],commentsOnly:false,idFilter:null,editingCell:null};
 const trace=null,quality={only:false,findings:new Map(),revealId:null};
 const grid={comments:new Map()};
+let requirementColumn;
 const savedRowIndex=new Map();
 let renders=0;const render=()=>{renders++;};
 const booleanApplies=()=>false;
