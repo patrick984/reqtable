@@ -8,6 +8,12 @@ python reqtable.pyz --print-default-config > reqtable.json
 
 Pass it with `--config reqtable.json`. Explicit command-line options override configuration values.
 
+The configuration file is UTF-8 JSON. A byte-order mark at the start is allowed.
+
+## CSV encoding
+
+The default `"csv": {"encoding": "utf-8-sig"}` reads UTF-8 files with or without a byte-order mark. For a file in another encoding, such as one exported from Excel as Windows-1252, set `csv.encoding` or pass `--encoding cp1252`. An encoding name Python does not know is a configuration error (exit 2). Bytes that the encoding cannot decode stop the run with an input error (exit 3) that names the file and the byte position.
+
 ## CSV record width
 
 By default (`"csv": {"strict_columns": true}`) a record whose field count differs from the header stops the run with an error naming the record. With `"strict_columns": false`, a short record is padded with empty values and a record with extra fields is cut to the header width. A file that has cut records produces one warning that names the file, how many records lost fields, and the first such record and its ID. Records whose extra fields are all empty (trailing delimiters) produce no warning. The warning goes to standard error, and to the GUI run log; the report does not display it.
