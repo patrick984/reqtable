@@ -471,7 +471,9 @@ def validate_config(config: dict[str, Any]) -> None:
             isinstance(k, str) and isinstance(v, str) for k, v in value.items()
         ):
             raise ConfigError(f"columns.{field} must be an object of string values")
-    width_pattern = re.compile(r"^(?:[1-9]\d*(?:\.\d+)?)(?:px|rem|em|ch|%)$")
+    width_pattern = re.compile(
+        r"^(?!0+(?:\.0+)?[a-z%])(?:0|[1-9]\d*)(?:\.\d+)?(?:px|rem|em|ch|%)$"
+    )
     for column, width in config["columns"]["widths"].items():
         if not width_pattern.fullmatch(width):
             raise ConfigError(
