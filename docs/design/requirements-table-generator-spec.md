@@ -114,7 +114,7 @@ If the chosen comments-column name already exists in the reconstructed schema, e
 | `--delimiter CHAR` | Explicit one-character delimiter; default is comma. |
 | `--initial-diff-view {unified,side-by-side}` | Initial diff presentation; default `unified`. |
 | `--include-unchanged` | Include unchanged rows in diff output; enabled by default. |
-| `--changes-only` | Initially show only changed, added, and removed rows. |
+| `--changes-only` | Initially show only changed, added, and removed rows. `--no-changes-only` overrides `initial_changes_only` from the JSON config. |
 | `--reviewer-initials TEXT` | Optional initial value for the reviewer-initials field. |
 | `--table NAME` | Table to read from each `.xlsx` input (section 7.3). |
 | `--sheet NAME` | Sheet to read from each `.xlsx` input. |

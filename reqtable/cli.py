@@ -90,7 +90,9 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--encoding")
     result.add_argument("--delimiter")
     result.add_argument("--initial-diff-view", choices=("unified", "side-by-side"))
-    result.add_argument("--changes-only", action="store_true", default=None)
+    result.add_argument(
+        "--changes-only", action=argparse.BooleanOptionalAction, default=None
+    )
     result.add_argument(
         "--include-unchanged", action=argparse.BooleanOptionalAction, default=None
     )
