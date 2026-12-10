@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from reqtable.core import load_config, read_csv_table
+from reqtable.trace_graph import GRAPH_UI_JS
 from reqtable.traceability import TRACE_MODEL_JS
 
 UAT_CSV = Path(__file__).resolve().parent.parent / "requirements-uat.csv"
@@ -274,6 +275,158 @@ for(const [focus,depth] of [["SRC-BASELINE",1],["SRC-BASELINE",3],["REQ-121-7",3
 """,
             uat_rows(),
         )
+
+
+FAKE_DOM = r"""
+class FakeElement{
+  constructor(tag="div",parent=null){
+    this.tag=tag;this.parent=parent;this.children=[];this.dataset={};this.attributes={};this.style={};
+    this.listeners={};this.hidden=false;this.value="";this.options=[];this.textContent="";
+    this.offsetHeight=60;this.offsetWidth=180;this.clientWidth=1200;this.clientHeight=700;this.focused=false;
+    this.classes=new Set();
+    this.classList={add:c=>this.classes.add(c),remove:c=>this.classes.delete(c),toggle:(c,on)=>{on?this.classes.add(c):this.classes.delete(c);},contains:c=>this.classes.has(c)};
+    this._html="";
+  }
+  get innerHTML(){return this._html}
+  set innerHTML(value){this._html=value;this.children=[...value.matchAll(/<(div|path)\b/g)].map(()=>new FakeElement());}
+  set className(value){this.classes=new Set(String(value).split(/\s+/).filter(Boolean));}
+  get className(){return [...this.classes].join(" ")}
+  get parentElement(){return this.parent}
+  setAttribute(name,value){this.attributes[name]=value}
+  append(child){child.parent=this;this.children.push(child)}
+  remove(){if(this.parent)this.parent.children=this.parent.children.filter(c=>c!==this);this.parent=null}
+  addEventListener(type,handler){(this.listeners[type]??=[]).push(handler)}
+  querySelector(selector){return this.registry?.get(selector)??null}
+  querySelectorAll(){return []}
+  closest(selector){
+    for(let node=this;node;node=node.parent){
+      if(selector==="[data-node]"&&node.dataset.node!==undefined)return node;
+      if(selector.split(",").some(part=>part.trim()===node.tag))return node;
+    }
+    return null;
+  }
+  focus(){this.focused=true;document.activeElement=this}
+  getBoundingClientRect(){return {left:0,top:0,right:180,bottom:60,width:180,height:60}}
+  animate(){}
+  setPointerCapture(){}
+  observe(){}
+}
+const registry=new Map();
+const fake=selector=>{
+  if(!registry.has(selector)){const element=new FakeElement(selector);element.registry=registry;registry.set(selector,element);}
+  return registry.get(selector);
+};
+const document={
+  activeElement:null,
+  createElement:tag=>new FakeElement(tag),
+  querySelector:fake,
+  querySelectorAll:()=>[],
+  addEventListener(){},
+};
+const $=fake;
+const matchMedia=()=>({matches:true});
+class ResizeObserver{constructor(callback){this.callback=callback}observe(){}}
+const escapeHtml=value=>String(value).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const root=fake("root");
+for(const selector of [".map-viewport",".map-world",".map-edges",".map-labels",".map-cards",".map-head-labels",
+  ".map-trail",".map-status",".map-empty",".map-menu",".map-end.up",".map-end.down"]){
+  const element=fake(selector);
+  registry.set(selector,element);
+}
+registry.get(".map-head-labels").parent=fake("heads-parent");
+const press=(key,extra={})=>{
+  const target=registry.get(".map-cards").children.find(card=>card.dataset.node===selected);
+  const event={key,target,defaultPrevented:false,isComposing:false,ctrlKey:false,metaKey:false,altKey:false,shiftKey:false,
+    preventDefault(){this.defaultPrevented=true},stopPropagation(){},...extra};
+  for(const handler of root.listeners.keydown??[])handler(event);
+  return event;
+};
+"""
+
+
+KEYBOARD_SETUP = r"""
+const rows=[
+  {ID:"SRC-1",Type:"Source",Name:"Source"},
+  {ID:"REQ-0",Type:"Requirement",Requirement:"Parent","Source refs":"SRC-1"},
+  {ID:"REQ-1",Type:"Requirement",Requirement:"First","Derived from":"REQ-0"},
+  {ID:"REQ-2",Type:"Requirement",Requirement:"Second","Derived from":"REQ-0"},
+  {ID:"REQ-3",Type:"Requirement",Requirement:"Third","Derived from":"REQ-0"},
+];
+const built=build(rows);
+let selected=null;
+const map=createTraceMap(root,{
+  index:()=>built,selected:()=>selected,select:id=>{selected=id},openLinks(){},showInGrid(){},
+  step:change=>change(),save(){},render(){},scope:()=>({systems:null,unallocated:false,key:""}),
+  writable:()=>true,editLink(){},addChild(){},scopeTo(){},caption:item=>item.id,
+});
+map.show();
+map.focus("REQ-0");
+"""
+
+
+@unittest.skipUnless(
+    shutil.which("node"), "Node is needed to exercise the report's JavaScript"
+)
+class TraceMapKeyboardTests(unittest.TestCase):
+    def run_js(self, assertions):
+        result = subprocess.run(
+            ["node"],
+            input='const assert=require("node:assert/strict");\n'
+            + FAKE_DOM
+            + TRACE_MODEL_JS
+            + GRAPH_UI_JS
+            + HELPERS
+            + KEYBOARD_SETUP
+            + assertions,
+            text=True,
+            capture_output=True,
+        )
+        if result.returncode:
+            raise AssertionError(result.stderr or result.stdout)
+        return result.stdout
+
+    def test_up_and_down_select_the_next_record_in_the_column(self):
+        self.run_js(r"""
+assert.equal(selected,"REQ-0");
+press("ArrowRight");
+assert.equal(selected,"REQ-2");
+press("ArrowDown");
+assert.equal(selected,"REQ-3");
+press("ArrowDown");
+assert.equal(selected,"REQ-3");
+press("ArrowUp");press("ArrowUp");
+assert.equal(selected,"REQ-1");
+press("ArrowUp");
+assert.equal(selected,"REQ-1");
+""")
+
+    def test_left_and_right_select_the_nearest_record_in_the_next_column(self):
+        self.run_js(r"""
+press("ArrowLeft");
+assert.equal(selected,"SRC-1");
+press("ArrowLeft");
+assert.equal(selected,"SRC-1");
+press("ArrowRight");
+assert.equal(selected,"REQ-0");
+press("ArrowRight");
+assert.equal(selected,"REQ-2");
+press("ArrowLeft");
+assert.equal(selected,"REQ-0");
+""")
+
+    def test_enter_focuses_the_selection_and_shift_f10_opens_its_actions(self):
+        self.run_js(r"""
+press("ArrowRight");
+assert.equal(selected,"REQ-2");
+const menu=registry.get(".map-menu");
+menu.hidden=true;
+const opened=press("F10",{shiftKey:true});
+assert.ok(opened.defaultPrevented);
+assert.equal(menu.hidden,false);
+assert.ok(menu.innerHTML.includes("Focus here"));
+press("Enter");
+assert.equal(map.place().focus,"REQ-2");
+""")
 
 
 if __name__ == "__main__":

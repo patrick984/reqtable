@@ -150,3 +150,28 @@ class OrderTests(DiffCase):
             {"added": 0, "removed": 0, "changed": 0, "unchanged": 3},
         )
         self.assertEqual(self.order(data), ["R3", "R1", "R2"])
+
+
+class IncludeUnchangedTests(DiffCase):
+    OLD = "ID,Text\nR1,same\nR2,before\n"
+    NEW = "ID,Text\nR1,same\nR2,after\n"
+
+    def report(self, **config: object) -> dict:
+        old = self.write("old.csv", self.OLD)
+        new = self.write("new.csv", self.NEW)
+        extra = ["-c", self.config(**config)] if config else []
+        result = self.generate(
+            "--old", old, "--new", new, "--id-column", "ID", *extra, name="d.html"
+        )
+        self.assertEqual(result.code, 0, result.stderr)
+        return self.data("d.html")
+
+    def test_unchanged_records_are_hidden_when_include_unchanged_is_false(self) -> None:
+        data = self.report(diff={"include_unchanged": False})
+        self.assertEqual(data["diffStatus"], {"R2": "changed"})
+        self.assertFalse(data["options"]["includeUnchanged"])
+
+    def test_default_diff_shows_unchanged_records(self) -> None:
+        data = self.report()
+        self.assertEqual(data["diffStatus"], {"R1": "unchanged", "R2": "changed"})
+        self.assertTrue(data["options"]["includeUnchanged"])

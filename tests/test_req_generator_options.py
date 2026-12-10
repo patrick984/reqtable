@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import json
+
 from reqtable.traceability import TRACE_COLUMNS
 from tests.generator_support import CliCase
+from tests.review_js_support import NEEDS_NODE, js_function, run_node
 
 CSV = "ID,Text,Owner,Notes\nR1,a,x,n1\nR2,b,y,n2\n"
 
@@ -200,3 +203,33 @@ class ReportOptionTests(CliCase):
                         result.stderr,
                     )
                     self.assertFalse((self.root / "out.html").exists())
+
+
+@NEEDS_NODE
+class ColumnWidthTests(CliCase):
+    def test_widths_open_in_pixels_converting_rem_em_and_ch(self) -> None:
+        source = self.write(
+            "a.csv", "ID,Requirement,Priority,Owner,Notes\nR1,a,b,c,d\n"
+        )
+        widths = {
+            "Requirement": "30rem",
+            "Priority": "120px",
+            "Owner": "10em",
+            "Notes": "20ch",
+        }
+        config = self.config(columns={"widths": widths})
+        result = self.generate(source, "--id-column", "ID", "-c", config)
+        self.assertEqual(result.code, 0, result.stderr)
+        columns = self.data()["columns"]
+        opened = json.loads(
+            run_node(
+                js_function("configuredPixels")
+                + f"\nconst columns={json.dumps(columns)};"
+                + "console.log(JSON.stringify(Object.fromEntries("
+                + "columns.map(c=>[c.name,configuredPixels(c)]))));"
+            )
+        )
+        self.assertEqual(opened["Requirement"], 480)
+        self.assertEqual(opened["Priority"], 120)
+        self.assertEqual(opened["Owner"], 160)
+        self.assertEqual(opened["Notes"], 160)
