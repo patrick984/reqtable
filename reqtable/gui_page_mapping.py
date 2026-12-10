@@ -557,7 +557,7 @@ function importStatus(p) {
         p.sources.filter((x) => x.headings).map(headingSummary));
 }
 
-// The name field and the button are built once and never redrawn: the field's change event redraws the rest between mousedown and click, and a replaced button never gets the click.
+// Built once, never redrawn: a button replaced between mousedown and click loses the click.
 function buildSaveBox() {
   const pathInput = h("input", { type: "text", id: "mp-save", spellcheck: "false", onchange: (e) => setSavePath(e.target.value.trim()) });
   return h("div", { id: "mp-save-box" }, h("div", { id: "mp-save-top" }),
