@@ -248,24 +248,6 @@ function rowElement(index){return tableBody.querySelector(`tr[data-row-index="${
 function cellElement(row,column){return rowElement(row)?.querySelector(`[data-column-index="${column}"]`)??null;}
 function cellPosition(cell){return {row:+cell.dataset.rowIndex,column:+cell.dataset.columnIndex};}
 function displayIndex(id){return grid.display.findIndex(row=>row.id===id);}
-function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-function commentInline(text){
-  const pattern=/`([^`\n]+)`|\[([^\]\n]+)\]\(([^)\n]+)\)|\*\*([^*\n]+)\*\*|__([^_\n]+)__|(?<!\*)\*([^*\n]+)\*(?!\*)|(?<!_)_([^_\n]+)_(?!_)/g;
-  let result="",end=0;
-  for(const match of text.matchAll(pattern)){
-    const [source,code,label,target,strong,underline,em,italic]=match;
-    result+=escapeHtml(text.slice(end,match.index));
-    if(code!==undefined)result+=`<code>${escapeHtml(code)}</code>`;
-    else if(label!==undefined){
-      const url=target.trim();
-      result+=/^(?:https?:\/\/|mailto:)/i.test(url)?`<a href="${escapeHtml(url)}">${escapeHtml(label)}</a>`:`${escapeHtml(label)} (${escapeHtml(url)})`;
-    }else if(strong!==undefined||underline!==undefined)result+=`<strong>${escapeHtml(strong??underline)}</strong>`;
-    else result+=`<em>${escapeHtml(em??italic)}</em>`;
-    end=match.index+source.length;
-  }
-  return result+escapeHtml(text.slice(end));
-}
-function renderCommentMarkdown(s){const lines=String(s).split("\n"),out=[];let para=[],list=null,quote=[],code=null;const flushPara=()=>{if(para.length){out.push(`<p>${para.map(commentInline).join("<br>")}</p>`);para=[];}},closeList=()=>{if(list){out.push(`</${list}>`);list=null;}},flushQuote=()=>{if(quote.length){out.push(`<blockquote>${quote.map(commentInline).join("<br>")}</blockquote>`);quote=[];}};for(const line of lines){if(code){if(line.startsWith("```")){out.push(`<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`);code=null;}else code.push(line);continue;}if(line.startsWith("```")){flushPara();closeList();flushQuote();code=[];continue;}const h=line.match(/^(#{1,6})\s+(.+)$/);if(h){flushPara();closeList();flushQuote();const level=Math.min(6,h[1].length+2);out.push(`<h${level}>${commentInline(h[2])}</h${level}>`);continue;}const item=line.match(/^\s*[-+*]\s+(.+)$/),ordered=line.match(/^\s*\d+[.)]\s+(.+)$/);if(item||ordered){flushPara();flushQuote();const wanted=item?"ul":"ol";if(list!==wanted){closeList();out.push(`<${wanted}>`);list=wanted;}out.push(`<li>${commentInline((item||ordered)[1])}</li>`);continue;}if(line.startsWith(">")){flushPara();closeList();quote.push(line.slice(1).trimStart());continue;}if(!line.trim()){flushPara();closeList();flushQuote();}else{closeList();flushQuote();para.push(line);}}if(code)out.push(`<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`);flushPara();closeList();flushQuote();return out.join("");}
 function localTimestamp(){const d=new Date(),off=-d.getTimezoneOffset(),sign=off>=0?"+":"-",pad=n=>String(Math.abs(n)).padStart(2,"0");return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${sign}${pad(Math.trunc(Math.abs(off)/60))}:${pad(Math.abs(off)%60)}`;}
 function displayTimestamp(value){const d=new Date(value);if(Number.isNaN(d.getTime()))return value;const pad=n=>String(n).padStart(2,"0");return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;}
 function filenameTimestamp(){const d=new Date(),pad=n=>String(n).padStart(2,"0");return `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;}
@@ -637,45 +619,6 @@ $("#dismiss-status").addEventListener("click",()=>{$("#save-status").textContent
 
 /* Develop-mode editing and browser-side persistence. */
 function developMode(){return data.meta.documentMode==="develop";}function diffActive(){return state.compareWith!==null;}function rowId(row){return String(row[data.meta.idColumn]??"").trim();}function byId(rows){return new Map(rows.map(row=>[rowId(row),row]));}
-function highlightToken(token,changed,kind){
-  const text=escapeHtml(token);
-  return changed&&token.trim()?`<span class="diff-word ${kind}-word">${text}</span>`:text;
-}
-function diffWords(oldText,newText){
-  const left=oldText.match(diffTokens)??[],right=newText.match(diffTokens)??[];
-  const [removed,added]=wordChanges(left,right);
-  return [left.map((token,i)=>highlightToken(token,removed.has(i),"removed")).join(""),
-          right.map((token,i)=>highlightToken(token,added.has(i),"added")).join("")];
-}
-function markdownDiff(oldText,newText){
-  function parse(text){
-    const template=document.createElement("template");
-    template.innerHTML=renderCommentMarkdown(text);
-    const walker=document.createTreeWalker(template.content,NodeFilter.SHOW_TEXT);
-    const tokens=[],nodes=[];
-    for(let node=walker.nextNode();node;node=walker.nextNode()){
-      const words=node.data.match(diffTokens)??[];
-      nodes.push({node,start:tokens.length,words});
-      tokens.push(...words);
-    }
-    return {template,tokens,nodes};
-  }
-  function highlight(side,changed,kind){
-    if(!side.template.innerHTML)return "";
-    const fragment=document.createElement("template");
-    for(const {node,start,words} of side.nodes){
-      if(!words.some((_,i)=>changed.has(start+i)))continue;
-      fragment.innerHTML=words.map((token,i)=>highlightToken(token,changed.has(start+i),kind)).join("");
-      node.replaceWith(fragment.content);
-    }
-    return `<div class="diff-line ${kind}-line">${side.template.innerHTML}</div>`;
-  }
-  const left=parse(oldText),right=parse(newText);
-  const [removed,added]=wordChanges(left.tokens,right.tokens);
-  const oldHtml=highlight(left,removed,"removed"),newHtml=highlight(right,added,"added");
-  return {oldHtml,newHtml,unifiedHtml:oldHtml+newHtml};
-}
-function browserDiff(oldText,newText){oldText=String(oldText);newText=String(newText);if(!oldText&&newText){const h=newText.split("\n").map(x=>`<div class="diff-line added-line">${escapeHtml(x)||"&nbsp;"}</div>`).join("");return{oldHtml:"",newHtml:h,unifiedHtml:h};}if(oldText&&!newText){const h=oldText.split("\n").map(x=>`<div class="diff-line removed-line">${escapeHtml(x)||"&nbsp;"}</div>`).join("");return{oldHtml:h,newHtml:"",unifiedHtml:h};}const a=oldText.split("\n"),b=newText.split("\n"),count=Math.max(a.length,b.length),oldParts=[],newParts=[],unified=[];for(let i=0;i<count;i++){if(i>=a.length){const h=`<div class="diff-line added-line">${escapeHtml(b[i])||"&nbsp;"}</div>`;newParts.push(h);unified.push(h);}else if(i>=b.length){const h=`<div class="diff-line removed-line">${escapeHtml(a[i])||"&nbsp;"}</div>`;oldParts.push(h);unified.push(h);}else if(a[i]===b[i]){const h=`<div class="diff-line context-line">${escapeHtml(a[i])||"&nbsp;"}</div>`;oldParts.push(h);newParts.push(h);unified.push(h);}else{const pair=diffWords(a[i],b[i]),oh=`<div class="diff-line removed-line">${pair[0]||"&nbsp;"}</div>`,nh=`<div class="diff-line added-line">${pair[1]||"&nbsp;"}</div>`;oldParts.push(oh);newParts.push(nh);unified.push(oh,nh);}}return{oldHtml:oldParts.join(""),newHtml:newParts.join(""),unifiedHtml:unified.join("")};}
 function renderRequirementValue(value,column){value=String(value??"");if(!value)return'<span class="empty-value">Empty</span>';return column.markdown?renderCommentMarkdown(value):escapeHtml(value).replace(/\n/g,"<br>");}function comparisonValue(value){return data.options.ignoreTrailingWhitespace?value.split("\n").map(line=>line.trimEnd()).join("\n"):value;}
 function runtimeCell(column,oldValue,newValue,source){
   const oldText=oldValue??"",newText=newValue??"";
@@ -2404,6 +2347,94 @@ function wordChanges(a,b){
 const diffTokens=/\s+|[\p{L}\p{N}_]+|[^\p{L}\p{N}_\s]/gu;
 """
 
+RENDER_JS = r"""
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function commentInline(text){
+  const pattern=/`([^`\n]+)`|\[([^\]\n]+)\]\(([^)\n]+)\)|\*\*([^*\n]+)\*\*|__([^_\n]+)__|(?<!\*)\*([^*\n]+)\*(?!\*)|(?<!_)_([^_\n]+)_(?!_)/g;
+  let result="",end=0;
+  for(const match of text.matchAll(pattern)){
+    const [source,code,label,target,strong,underline,em,italic]=match;
+    result+=escapeHtml(text.slice(end,match.index));
+    if(code!==undefined)result+=`<code>${escapeHtml(code)}</code>`;
+    else if(label!==undefined){
+      const url=target.trim();
+      result+=/^(?:https?:\/\/|mailto:)/i.test(url)?`<a href="${escapeHtml(url)}">${escapeHtml(label)}</a>`:`${escapeHtml(label)} (${escapeHtml(url)})`;
+    }else if(strong!==undefined||underline!==undefined)result+=`<strong>${escapeHtml(strong??underline)}</strong>`;
+    else result+=`<em>${escapeHtml(em??italic)}</em>`;
+    end=match.index+source.length;
+  }
+  return result+escapeHtml(text.slice(end));
+}
+function renderCommentMarkdown(s){const lines=String(s).split("\n"),out=[];let para=[],list=null,quote=[],code=null;const flushPara=()=>{if(para.length){out.push(`<p>${para.map(commentInline).join("<br>")}</p>`);para=[];}},closeList=()=>{if(list){out.push(`</${list}>`);list=null;}},flushQuote=()=>{if(quote.length){out.push(`<blockquote>${quote.map(commentInline).join("<br>")}</blockquote>`);quote=[];}};for(const line of lines){if(code){if(line.startsWith("```")){out.push(`<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`);code=null;}else code.push(line);continue;}if(line.startsWith("```")){flushPara();closeList();flushQuote();code=[];continue;}const h=line.match(/^(#{1,6})\s+(.+)$/);if(h){flushPara();closeList();flushQuote();const level=Math.min(6,h[1].length+2);out.push(`<h${level}>${commentInline(h[2])}</h${level}>`);continue;}const item=line.match(/^\s*[-+*]\s+(.+)$/),ordered=line.match(/^\s*\d+[.)]\s+(.+)$/);if(item||ordered){flushPara();flushQuote();const wanted=item?"ul":"ol";if(list!==wanted){closeList();out.push(`<${wanted}>`);list=wanted;}out.push(`<li>${commentInline((item||ordered)[1])}</li>`);continue;}if(line.startsWith(">")){flushPara();closeList();quote.push(line.slice(1).trimStart());continue;}if(!line.trim()){flushPara();closeList();flushQuote();}else{closeList();flushQuote();para.push(line);}}if(code)out.push(`<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`);flushPara();closeList();flushQuote();return out.join("");}
+function highlightToken(token,changed,kind){
+  const text=escapeHtml(token);
+  return changed&&token.trim()?`<span class="diff-word ${kind}-word">${text}</span>`:text;
+}
+function diffWords(oldText,newText){
+  const left=oldText.match(diffTokens)??[],right=newText.match(diffTokens)??[];
+  const [removed,added]=wordChanges(left,right);
+  return [left.map((token,i)=>highlightToken(token,removed.has(i),"removed")).join(""),
+          right.map((token,i)=>highlightToken(token,added.has(i),"added")).join("")];
+}
+function markdownDiff(oldText,newText){
+  function parse(text){
+    const template=document.createElement("template");
+    template.innerHTML=renderCommentMarkdown(text);
+    const walker=document.createTreeWalker(template.content,NodeFilter.SHOW_TEXT);
+    const tokens=[],nodes=[];
+    for(let node=walker.nextNode();node;node=walker.nextNode()){
+      const words=node.data.match(diffTokens)??[];
+      nodes.push({node,start:tokens.length,words});
+      tokens.push(...words);
+    }
+    return {template,tokens,nodes};
+  }
+  function highlight(side,changed,kind){
+    if(!side.template.innerHTML)return "";
+    const fragment=document.createElement("template");
+    for(const {node,start,words} of side.nodes){
+      if(!words.some((_,i)=>changed.has(start+i)))continue;
+      fragment.innerHTML=words.map((token,i)=>highlightToken(token,changed.has(start+i),kind)).join("");
+      node.replaceWith(fragment.content);
+    }
+    return `<div class="diff-line ${kind}-line">${side.template.innerHTML}</div>`;
+  }
+  const left=parse(oldText),right=parse(newText);
+  const [removed,added]=wordChanges(left.tokens,right.tokens);
+  const oldHtml=highlight(left,removed,"removed"),newHtml=highlight(right,added,"added");
+  return {oldHtml,newHtml,unifiedHtml:oldHtml+newHtml};
+}
+function browserDiff(oldText,newText){
+  oldText=String(oldText);newText=String(newText);
+  const line=(kind,html)=>`<div class="diff-line ${kind}-line">${html||"&nbsp;"}</div>`;
+  const plain=(kind,text)=>line(kind,escapeHtml(text));
+  if(!oldText&&newText){const h=newText.split("\n").map(x=>plain("added",x)).join("");return{oldHtml:"",newHtml:h,unifiedHtml:h};}
+  if(oldText&&!newText){const h=oldText.split("\n").map(x=>plain("removed",x)).join("");return{oldHtml:h,newHtml:"",unifiedHtml:h};}
+  const a=oldText.split("\n"),b=newText.split("\n"),[removed,added]=wordChanges(a,b);
+  const oldParts=[],newParts=[],unified=[];
+  let i=0,j=0;
+  while(i<a.length||j<b.length){
+    let endA=i,endB=j;
+    while(removed.has(endA))endA++;
+    while(added.has(endB))endB++;
+    if(endA===i&&endB===j){
+      const h=plain("context",a[i++]);j++;
+      oldParts.push(h);newParts.push(h);unified.push(h);
+      continue;
+    }
+    for(let k=0;i+k<endA||j+k<endB;k++){
+      if(i+k<endA&&j+k<endB){
+        const [left,right]=diffWords(a[i+k],b[j+k]),oh=line("removed",left),nh=line("added",right);
+        oldParts.push(oh);newParts.push(nh);unified.push(oh,nh);
+      }else if(i+k<endA){const h=plain("removed",a[i+k]);oldParts.push(h);unified.push(h);}
+      else{const h=plain("added",b[j+k]);newParts.push(h);unified.push(h);}
+    }
+    i=endA;j=endB;
+  }
+  return{oldHtml:oldParts.join(""),newHtml:newParts.join(""),unifiedHtml:unified.join("")};
+}
+"""
+
 FILTER_JS = r"""
 const naturalCompare=new Intl.Collator(undefined,{numeric:true,sensitivity:"base"}).compare;
 // Listed options are never blank, so "" cannot collide with a real value.
@@ -2742,6 +2773,7 @@ def render_report(data: dict[str, Any]) -> str:
             + POPOVER_JS
             + COLUMN_MODEL_JS
             + WORD_DIFF_JS
+            + RENDER_JS
             + JS
             + FILTER_JS
             + WINDOW_JS

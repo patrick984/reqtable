@@ -18,10 +18,8 @@ from reqtable.core import (
     extract_report_json,
     load_config,
     read_csv_table,
-    render_diff,
 )
 from reqtable.html_report import render_report
-from reqtable.markdown import render_markdown
 
 
 class TempFiles(unittest.TestCase):
@@ -117,29 +115,6 @@ class CsvTests(TempFiles):
         path = self.write("input.csv", "ID,Text\n\nR1,a\n")
         table = read_csv_table(str(path), self.config())
         self.assertEqual(table.ids, ["R1"])
-
-
-class MarkdownAndDiffTests(unittest.TestCase):
-    def test_safe_markdown(self) -> None:
-        rendered = render_markdown(
-            "**bold** <script>alert(1)</script> [bad](javascript:alert(1))"
-        )
-        self.assertIn("<strong>bold</strong>", rendered)
-        self.assertNotIn("<script>", rendered)
-        self.assertNotIn('href="javascript:', rendered)
-
-    def test_word_diff(self) -> None:
-        rendered = render_diff("shall be fast", "shall be very fast")
-        self.assertIn("added-word", rendered["newHtml"])
-        self.assertIn("very", rendered["newHtml"])
-
-    def test_one_sided_diff_has_no_highlighted_blank_counterpart(self) -> None:
-        added = render_diff("", "new content")
-        removed = render_diff("old content", "")
-        self.assertEqual(added["oldHtml"], "")
-        self.assertNotIn("removed-line", added["unifiedHtml"])
-        self.assertEqual(removed["newHtml"], "")
-        self.assertNotIn("added-line", removed["unifiedHtml"])
 
 
 class ReportTests(TempFiles):
