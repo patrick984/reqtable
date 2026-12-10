@@ -5,8 +5,8 @@ focus ring from those tokens. DIALOG and DIALOG_JS size dialogs and let people r
 """
 
 TOKENS = r"""
-:root{color-scheme:light dark;--bg:#f7f8fa;--panel:#fff;--text:#202124;--muted:#5f6368;--placeholder:#6f757c;--line:#d9dde3;--border:#858c96;--head:#2f3542;--headText:#fff;--accent:#0969da;--accentText:#fff;--comment:#cf222e;--selected:#dbeafe;--add:#dafbe1;--addStrong:#aceebb;--remove:#ffebe9;--removeStrong:#ffcecb;--changed:#fff8c5;--shadow:0 4px 18px #0002}
-@media(prefers-color-scheme:dark){:root{--bg:#16181d;--panel:#22252b;--text:#e6e8eb;--muted:#a8adb7;--placeholder:#8a919b;--line:#454a53;--border:#6b727d;--head:#303640;--headText:#fff;--accent:#6da9ff;--accentText:#0d1117;--comment:#ff7b72;--selected:#263b5c;--add:#173c25;--addStrong:#285c38;--remove:#4a2022;--removeStrong:#6b3033;--changed:#453f18;--shadow:0 5px 22px #0008}}
+:root{color-scheme:light dark;--bg:#f7f8fa;--panel:#fff;--text:#202124;--muted:#5f6368;--placeholder:#9aa0a6;--line:#d9dde3;--border:#858c96;--head:#2f3542;--headText:#fff;--accent:#0969da;--accentText:#fff;--comment:#cf222e;--selected:#dbeafe;--add:#dafbe1;--addStrong:#aceebb;--remove:#ffebe9;--removeStrong:#ffcecb;--changed:#fff8c5;--shadow:0 4px 18px #0002}
+@media(prefers-color-scheme:dark){:root{--bg:#16181d;--panel:#22252b;--text:#e6e8eb;--muted:#a8adb7;--placeholder:#7d8590;--line:#454a53;--border:#6b727d;--head:#303640;--headText:#fff;--accent:#6da9ff;--accentText:#0d1117;--comment:#ff7b72;--selected:#263b5c;--add:#173c25;--addStrong:#285c38;--remove:#4a2022;--removeStrong:#6b3033;--changed:#453f18;--shadow:0 5px 22px #0008}}
 """
 
 BASE = r"""

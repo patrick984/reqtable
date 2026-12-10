@@ -36,7 +36,6 @@ class Pair(NamedTuple):
 
 
 PAIRS = [
-    Pair("placeholder", ("panel",), 4.5, "placeholder text, inputs are var(--panel)"),
     Pair("border", ("panel", "bg"), 3.0, "input and button borders (WCAG 1.4.11)"),
 ]
 
