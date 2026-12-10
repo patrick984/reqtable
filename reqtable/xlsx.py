@@ -581,8 +581,11 @@ def _map_source(
     """Apply one configured source to its block: headings, exclude, rename, set, lists, then Type and generated IDs."""
     where = f"xlsx source {_source_name(source)!r}"
     headers = list(block.rows[0])
-    if "" in headers:
-        raise InputError(f"{where}: empty column name in header")
+    empty = [str(i) for i, h in enumerate(headers, 1) if h == ""]
+    if empty:
+        raise InputError(
+            f"{where}: empty column name in header at column {', '.join(empty)}"
+        )
     duplicates = sorted({h for h in headers if headers.count(h) > 1})
     if duplicates:
         raise InputError(f"{where}: duplicate column name(s): {', '.join(duplicates)}")

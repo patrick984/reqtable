@@ -81,6 +81,13 @@ class CsvTests(TempFiles):
         with self.assertRaisesRegex(InputError, "duplicate column"):
             read_csv_table(str(path), self.config())
 
+    def test_empty_header_names_the_column(self) -> None:
+        path = self.write("input.csv", "ID,Text,,Owner,\nR1,a,b,c,d\n")
+        with self.assertRaisesRegex(
+            InputError, r"empty column name in header at column 3, 5$"
+        ):
+            read_csv_table(str(path), self.config())
+
     def test_duplicate_id_reports_records(self) -> None:
         path = self.write("input.csv", "ID,Text\n R1 ,a\nR1,b\n")
         with self.assertRaisesRegex(InputError, "records 2 and 3"):
