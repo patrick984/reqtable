@@ -25,7 +25,7 @@ Use `requirements-uat.html` for the full snapshot and `examples/requirements-dif
 1. Open `examples/requirements-diff.html`.
 2. Confirm counts show three changed, one added, one removed, and zero unchanged requirements.
 3. Switch between unified and side-by-side views.
-4. Confirm changed words and lines are highlighted, with removed words struck through and added words underlined, including the multiline SYS-002 requirement.
+4. Confirm changed words and lines are highlighted, with removed words in italics and added words underlined, including the multiline SYS-002 requirement.
 5. Use status controls and the Changes only action.
 6. Sort by Requirement and confirm the removed row uses its old value.
 7. Narrow the browser window and confirm old/new panes stack with labels.

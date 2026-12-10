@@ -140,5 +140,5 @@ assert.equal((unifiedHtml.match(/sr-only/g)??[]).length,2);
     def test_removed_and_added_words_have_non_colour_styling(self):
         from reqtable.html_report import CSS
 
-        self.assertRegex(CSS, r"\.removed-word\{[^}]*text-decoration:line-through")
+        self.assertRegex(CSS, r"\.removed-word\{[^}]*font-style:italic")
         self.assertRegex(CSS, r"\.added-word\{[^}]*text-decoration:underline")
