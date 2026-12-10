@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -231,6 +232,12 @@ def parser() -> argparse.ArgumentParser:
         "--no-browser",
         action="store_true",
         help="with --gui, print the address instead of opening a browser",
+    )
+    result.add_argument(
+        "--gui-allow-host",
+        action="append",
+        metavar="NAME",
+        help="with --gui, also accept requests whose Host is this name on any port, for a port forward that serves the page under its own name (repeatable)",
     )
     result.add_argument(
         "--version", action="version", version=f"%(prog)s {__version__}"
@@ -512,6 +519,19 @@ def run_check_gate(
     return 0 if result["ready"] else 1
 
 
+GUI_HOST_NAME = re.compile(
+    r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*"
+)
+
+
+def gui_host_name(name: str) -> str:
+    if not GUI_HOST_NAME.fullmatch(name.lower()):
+        raise ConfigError(
+            f"--gui-allow-host needs a plain host name such as myspace.example, not {name!r}"
+        )
+    return name.lower()
+
+
 def run_new_document(args: argparse.Namespace) -> int:
     allowed = {"new_document", "id_prefix", *(part.dest for part in PARTS)}
     defaults = vars(parser().parse_args([]))
@@ -543,19 +563,22 @@ def run(argv: list[str] | None = None) -> int:
         )
     if args.no_browser and not args.gui:
         raise ConfigError("--no-browser applies only to --gui")
+    if args.gui_allow_host is not None and not args.gui:
+        raise ConfigError("--gui-allow-host applies only to --gui")
     if args.gui:
         defaults = vars(parser().parse_args([]))
         if any(
             value != defaults[name]
             for name, value in vars(args).items()
-            if name not in ("gui", "no_browser")
+            if name not in ("gui", "no_browser", "gui_allow_host")
         ):
             raise ConfigError(
-                "--gui takes no other arguments except --no-browser; choose files and settings in the page"
+                "--gui takes no other arguments except --no-browser and --gui-allow-host; choose files and settings in the page"
             )
         from .gui_server import serve
 
-        return serve(Path.cwd(), not args.no_browser)
+        hosts = frozenset(gui_host_name(name) for name in args.gui_allow_host or ())
+        return serve(Path.cwd(), not args.no_browser, hosts)
     if args.print_default_config:
         print(json.dumps(DEFAULT_CONFIG, indent=2))
         return 0
