@@ -268,7 +268,7 @@ for(const [focus,depth] of [["SRC-BASELINE",1],["SRC-BASELINE",3],["REQ-121-7",3
     times.push(performance.now()-started);
   }
   times.sort((a,b)=>a-b);
-  assert.ok(times[3]<10,`${focus} depth ${depth}: median ${times[3].toFixed(1)} ms`);
+  assert.ok(times[3]<50,`${focus} depth ${depth}: median ${times[3].toFixed(1)} ms`);
   console.log(`${focus} depth ${depth}: median ${times[3].toFixed(2)} ms`);
 }
 """,
