@@ -96,6 +96,27 @@ class OutputOverwritesInputTests(CliCase):
             survivor="decisions.csv",
         )
 
+    def test_file_named_like_a_git_revision_is_still_a_file(self) -> None:
+        self.write("git:x.csv", CSV)
+        self.write("git:c.json", '{"idColumn": "ID"}')
+        self.write("in.csv", CSV)
+        here = os.getcwd()
+        os.chdir(self.root)
+        try:
+            self.refused(
+                "git:x.csv",
+                "--id-column",
+                "ID",
+                "-o",
+                "git:x.csv",
+                survivor="git:x.csv",
+            )
+            self.refused(
+                "in.csv", "-c", "git:c.json", "-o", "git:c.json", survivor="git:c.json"
+            )
+        finally:
+            os.chdir(here)
+
     def test_missing_output_is_not_the_same_file(self) -> None:
         source = self.write("in.csv", CSV)
         result = self.generate(source, "--id-column", "ID", name="fresh.html")
