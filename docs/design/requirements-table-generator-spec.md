@@ -392,7 +392,7 @@ The report provides:
 
 - A column chooser with checkboxes and a visible `shown of total columns` count
 - Show all and reset-to-default column actions
-- One keyword filter input per column, with exact-value checkboxes for columns having two to fifty non-empty values
+- One keyword filter input per column, with exact-value checkboxes for columns having two to fifty selectable options, counting (Empty) when blank cells exist
 - A clear-all-filters action
 - A global result count showing visible and total rows
 - In diff mode, status filters for added, removed, changed, and unchanged
@@ -416,7 +416,7 @@ Controls are usable without a mouse and have accessible labels.
 - In diff mode, changed cells search both old and new values; added or removed cells search the available value.
 - Markdown syntax is not part of searchable content where it can be removed reliably; visible link labels and code text are searchable.
 - Filtering updates immediately, with a short debounce for large tables.
-- Columns with two to fifty distinct non-empty values offer a scrollable exact-value checkbox chooser. Higher-cardinality columns retain keyword filtering only.
+- Columns with two to fifty selectable options, counting (Empty) when blank cells exist, offer a scrollable exact-value checkbox chooser. Higher-cardinality columns retain keyword filtering only.
 - Clearing an exact-value filter with its adjacent `×` control clears the selected-value set and restores the normal `Filter…` placeholder.
 - Hidden columns may remain filtered. The interface must visibly indicate any active filter on a hidden column.
 - Regular-expression search is not part of the initial version.
