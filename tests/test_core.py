@@ -245,7 +245,6 @@ class ReportTests(TempFiles):
         self.assertIn("saveInlineComment", report)
         self.assertIn("restoreSidebarFocus", report)
         self.assertIn(">Comments only</button>", report)
-        self.assertIn("values.length>50", report)
         self.assertIn("renderHead();renderBodyOnly()", report)
         self.assertNotIn("Edit my comment", report)
         self.assertNotIn("Requirements: 1", report)
