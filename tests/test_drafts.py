@@ -143,9 +143,12 @@ const window={addEventListener(){}};
             + r"""
 const edited=cloneValue(state.qualityReview);
 edited.settings.obligation="must";
+edited.dismissals.push({id:"R1",column:"Text",value:"One",finding:"vague",reason:"Agreed with the customer"});
 restoreDraft({rows:null,comments:null,decisions:null,qualityReview:edited});
 assert.deepEqual(rendered,[null]);
 assert.equal(state.qualityReview.settings.obligation,"must");
+assert.equal(state.qualityReview.dismissals[0].reason,"Agreed with the customer");
+assert.notEqual(state.qualityReview,edited);
 assert.equal(state.qualityDirty,true);
 rendered.length=0;
 const rowEdit=rows();rowEdit[1].Text="Two!";
