@@ -128,9 +128,9 @@ pre.json { margin: 0; padding: 12px 14px; background: var(--head); color: var(--
 .note { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
 input[type=text], input[type=number], select { width: 100%; }
 .pathrow { display: flex; gap: 8px; } .pathrow input { flex: 1; min-width: 0; }
-a.btn { cursor: pointer; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: var(--text); padding: 5px 8px; text-decoration: none; display: inline-block; }
+a.btn { cursor: pointer; border: 1px solid var(--border); border-radius: 5px; background: var(--panel); color: var(--text); padding: 5px 8px; text-decoration: none; display: inline-block; }
 a.btn:hover { border-color: var(--accent); }
-button:hover:disabled { border-color: var(--line); }
+button:hover:disabled { border-color: var(--border); }
 button.primary:hover:not(:disabled), a.btn.primary:hover { filter: brightness(1.08); }
 a.btn.primary { background: var(--accent); color: var(--accentText); border-color: var(--accent); }
 button.small { padding: 3px 9px; font-size: 13px; }

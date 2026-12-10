@@ -11,7 +11,7 @@ Use `requirements-uat.html` for the full snapshot and `examples/requirements-dif
 5. Clear filters and confirm all requirements return.
 6. Sort ID ascending, descending, and back to source order.
 7. Confirm long requirements and acceptance criteria wrap without becoming unreadable.
-8. Confirm typed filter text and placeholder text are readable in both light and dark modes.
+8. Confirm typed filter text is readable and the `Filter…` placeholder is visibly paler, in both light and dark modes.
 9. Drag each header divider and confirm only the column to its left resizes.
 10. Double-click a divider and confirm the column to its left auto-sizes to representative content.
 11. Confirm narrow categorical columns start compact while narrative columns receive more width.
