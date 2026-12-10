@@ -20,4 +20,14 @@ Each task is a short wizard: **Choose files**, then **Options** (some tasks also
 
 The GUI runs only on your own computer: it listens on `127.0.0.1` and needs the secret token in the printed address, so other computers and other web pages cannot use it. Press Ctrl+C in the terminal to stop it. Use `--no-browser` to print the address without opening a browser.
 
+## Port forwarding
+
+The GUI works through a port forward, such as the Ports panel in VS Code or `rex forward`. The forward listens on a local port of its own, and the GUI accepts `localhost`, `127.0.0.1` and `[::1]` on any port. Open the forwarded address and add the `?token=...` part of the printed address.
+
+If a forward serves the page under another host name, such as `myspace-8765.app.github.dev`, name it with `--gui-allow-host`. Repeat the option for more names. A name matches the host part of the request on any port, ignoring case. It takes no scheme, path, port or wildcard. The token is still required, and the GUI still listens on `127.0.0.1` only.
+
+```
+python reqtable.pyz --gui --no-browser --gui-allow-host myspace-8765.app.github.dev
+```
+
 The last page of every task shows the exact command it runs, for macOS/Linux (`sh`) or Windows (PowerShell), with a Copy button. It starts on the one for your computer, and remembers your choice if you switch. The command starts with the way you started reqtable. `python3 reqtable.pyz` for the zip app, `python3 -m reqtable` from a source checkout, and plain `reqtable` when you started the installed `reqtable` command. Steps you run or add collect under **Your workflow** in the header, where you can reorder them, then copy or save them as a script (`reqtable-workflow.sh` or `reqtable-workflow.ps1`) to repeat the same work later without the GUI. A run that records something permanent (a baseline, a sign-off, imported decisions) is not added by itself, because running the script again would record it again; add it by hand if you mean that.

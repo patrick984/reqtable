@@ -5,6 +5,7 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import re
 import secrets
 import string
 import subprocess
@@ -52,6 +53,7 @@ TOKEN_HEADER = "X-Reqtable-Token"
 RUN_TIMEOUT_SECONDS = 300
 MAX_BODY_BYTES = 1_000_000
 # The page keeps the saved workflow in browser storage, which belongs to one address, so every launch tries the same port.
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "[::1]"})
 PREFERRED_PORT = 47821
 OFFICE_LOCK_PREFIX = "~$"
 SCRIPT_NAMES = {"sh": "reqtable-workflow.sh", "powershell": "reqtable-workflow.ps1"}
@@ -279,8 +281,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def host_allowed(self) -> bool:
-        port = self.server.server_address[1]
-        return self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
+        name = re.sub(r":\d+$", "", self.headers.get("Host", "")).lower()
+        return name in LOOPBACK_HOSTS or name in self.server.allowed_hosts
 
     def token_ok(self, supplied: str | None) -> bool:
         return supplied is not None and hmac.compare_digest(
@@ -430,9 +432,12 @@ class GuiServer(ThreadingHTTPServer):
     # On Windows this flag lets a second server take a port that is in use, so the fallback would never happen.
     allow_reuse_address = os.name != "nt"
 
-    def __init__(self, session: Session, port: int) -> None:
+    def __init__(
+        self, session: Session, port: int, allowed_hosts: frozenset[str] = frozenset()
+    ) -> None:
         super().__init__(("127.0.0.1", port), Handler)
         self.session = session
+        self.allowed_hosts = allowed_hosts
 
     @property
     def url(self) -> str:
@@ -458,24 +463,33 @@ def workflows_json() -> list[dict[str, Any]]:
 
 
 def make_server(
-    workdir: Path, port: int = 0, opener: Callable[[str], object] = webbrowser.open
+    workdir: Path,
+    port: int = 0,
+    opener: Callable[[str], object] = webbrowser.open,
+    allowed_hosts: frozenset[str] = frozenset(),
 ) -> GuiServer:
-    return GuiServer(Session(Path(workdir).resolve(), opener), port)
+    return GuiServer(Session(Path(workdir).resolve(), opener), port, allowed_hosts)
 
 
 def open_server(
-    workdir: Path, opener: Callable[[str], object] = webbrowser.open
+    workdir: Path,
+    opener: Callable[[str], object] = webbrowser.open,
+    allowed_hosts: frozenset[str] = frozenset(),
 ) -> tuple[GuiServer, bool]:
     """A server on the preferred port, or on any free port when that one is taken; the flag says it fell back."""
     try:
-        return make_server(workdir, PREFERRED_PORT, opener), False
+        return make_server(workdir, PREFERRED_PORT, opener, allowed_hosts), False
     except OSError:
-        return make_server(workdir, 0, opener), True
+        return make_server(workdir, 0, opener, allowed_hosts), True
 
 
-def serve(workdir: Path, open_browser: bool) -> int:
-    server, fell_back = open_server(workdir)
+def serve(
+    workdir: Path, open_browser: bool, allowed_hosts: frozenset[str] = frozenset()
+) -> int:
+    server, fell_back = open_server(workdir, allowed_hosts=allowed_hosts)
     print(f"reqtable GUI running at {server.url}", flush=True)
+    if allowed_hosts:
+        print(f"Also allowed as Host: {', '.join(sorted(allowed_hosts))}", flush=True)
     if fell_back:
         print(
             f"Port {PREFERRED_PORT} is in use, so this window starts with an empty workflow; "
