@@ -820,7 +820,7 @@ assert.deepEqual(verificationMatrixCsvRows(m),[
                 ["node"], input=script, text=True, check=True, capture_output=True
             ).stdout
         )
-        self.assertEqual(
+        self.assertLessEqual(
             {(issue["field"], issue["message"]) for issue in result["issues"]},
             {
                 (

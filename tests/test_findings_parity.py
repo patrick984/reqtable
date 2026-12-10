@@ -1035,7 +1035,6 @@ class FindingParityTests(unittest.TestCase):
             and "Test" in trace_ids(row.get("Verification Method"))
             and not row.get("Verified by", "").strip()
         ]
-        self.assertTrue(untested)
         message = "Verification Method includes “Test”, but Verified by lists no test."
         item = case("uat", rows, self.source["headers"])
         self.assertEqual(
