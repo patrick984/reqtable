@@ -9,6 +9,7 @@ const freshLookups = () => ({
 });
 const state = { workflows: [], journeys: [], next: {}, mapping: null, workdir: "", current: null, page: "", journey: null, values: {}, autoId: {}, autoTitle: {}, runs: {}, drafts: {}, shell: "sh", steps: [], preview: null, rows: {}, lookups: freshLookups() };
 
+function icon(markup) { const t = document.createElement("template"); t.innerHTML = markup; return t.content.firstChild; }
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {

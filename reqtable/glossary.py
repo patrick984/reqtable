@@ -145,7 +145,7 @@ GLOSSARY_HTML = """
 <section id="glossary-definition" class="floating-popover" role="dialog" aria-labelledby="glossary-definition-title" hidden>
   <div class="popover-head">
     <h3 id="glossary-definition-title" tabindex="-1"></h3>
-    <button type="button" class="popover-close" id="glossary-definition-close" aria-label="Close definition">×</button>
+    <button type="button" class="popover-close" id="glossary-definition-close" aria-label="Close definition">__ICON_X__</button>
   </div>
   <div class="markdown" id="glossary-definition-content"></div>
   <p id="glossary-definition-sources" class="meta"></p>

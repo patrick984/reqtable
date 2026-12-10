@@ -5,7 +5,7 @@ import json
 from typing import Any
 
 from .quality import QUALITY_JS
-from .theme import BASE, DIALOG, DIALOG_JS, TOKENS
+from .theme import BASE, DIALOG, DIALOG_JS, TOKENS, with_icons
 from .glossary import GLOSSARY_CSS, GLOSSARY_HTML
 from .drafts import DRAFTS_CSS, DRAFTS_HTML, DRAFTS_JS
 from .bulk_links import (
@@ -37,9 +37,9 @@ CSS = (
     + BASE
     + DIALOG
     + r"""
-.page{padding:14px 18px}.meta{color:var(--muted)}.summary{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}.summary:empty{display:none}.badge{border:1px solid var(--line);border-radius:99px;padding:2px 8px;background:var(--panel)}.badge.added{background:var(--add)}.badge.removed{background:var(--remove)}.badge.changed{background:var(--changed)}.toolbar{position:sticky;top:0;z-index:10;display:flex;gap:3px;align-items:center;flex-wrap:wrap;padding:2px 5px;border:1px solid var(--line);border-radius:7px 7px 0 0;background:var(--panel);box-shadow:0 1px 4px #0001}.toolbar .spacer{flex:1}#result-count{padding-inline-end:7px}button[aria-pressed="true"]{background:var(--selected);border-color:var(--accent)}[data-grid-cell]:focus{outline:0}@media(forced-colors:active){[data-grid-cell].selected-cell{outline:2px solid Highlight;outline-offset:-2px}}details{position:relative}details>summary{list-style:none;cursor:pointer;border:1px solid var(--border);border-radius:5px;padding:5px 8px}.popover{position:absolute;top:calc(100% + 5px);left:0;z-index:30;min-width:230px;max-height:80vh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:10px;box-shadow:var(--shadow)}.popover label:not([hidden]){display:block;padding:4px}.table-wrap{overflow:auto;border:1px solid var(--line);border-top:0;background:var(--panel)}table{border-collapse:separate;border-spacing:0;table-layout:fixed;min-width:100%}caption{position:absolute;clip:rect(0 0 0 0)}th,td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:8px 10px;vertical-align:top;min-width:0;white-space:normal;overflow-wrap:anywhere}thead th{position:sticky;top:0;z-index:5;background:var(--head);color:var(--headText);text-align:left;height:37px}.heading-cell{position:sticky;padding-right:10px}.filter-row th{top:var(--heading-height,37px);height:29px;padding:2px 4px;background:var(--panel);color:var(--text)}.filter-control{position:relative}.filter-row input{display:block;width:100%;height:24px;min-width:0;padding:2px 27px 2px 6px;color:var(--text);background:var(--panel);caret-color:var(--text)}.filter-row input::placeholder{color:var(--placeholder);opacity:1}.clear-filter{position:absolute;right:1px;top:50%;transform:translateY(-50%);width:21px;height:21px;padding:0;border:0;background:transparent;color:var(--muted);font-weight:700}.clear-filter[hidden]{display:none}.sort-button{background:transparent;border:0;color:inherit;font-weight:700;padding:0;width:calc(100% - 7px);height:100%;text-align:left}.resize-handle{position:absolute;top:0;right:-4px;width:9px;height:100%;z-index:8;cursor:col-resize;touch-action:none}.resize-handle::after{content:"";position:absolute;right:3px;top:5px;bottom:5px;width:1px;background:#fff6}.resize-handle:hover::after,.resize-handle.dragging::after{width:3px;background:var(--accent)}.status-cell{position:sticky;left:0;z-index:2;background:var(--panel)}.row-added .status-cell{border-left:5px solid #1a7f37}.row-removed .status-cell{border-left:5px solid #cf222e}.row-changed .status-cell{border-left:5px solid #bf8700}[data-grid-cell].selected-cell{background:var(--selected)!important;box-shadow:inset 0 0 0 2px var(--accent)}.cell-wrap{position:relative;min-height:24px}.comment-button:not(.has-comments){opacity:0;pointer-events:none}.selected-cell .comment-button:not(.has-comments),[data-grid-cell]:hover .comment-button:not(.has-comments){opacity:1;pointer-events:auto}.comment-button.has-comments{color:var(--comment);border:1px solid var(--comment);border-radius:99px;background:var(--panel)}.markdown p{margin:0 0 .65em}.markdown p:last-child{margin-bottom:0}.markdown ul,.markdown ol{margin:.3em 0;padding-left:1.5em}.markdown pre{white-space:pre-wrap;background:#8882;padding:7px;border-radius:4px}.markdown blockquote{border-left:3px solid var(--line);margin:.4em 0;padding-left:8px;color:var(--muted)}.empty-value{color:var(--muted);font-style:italic;opacity:.5}.diff-line{white-space:pre-wrap;min-height:1.35em;margin:0 -4px;padding:1px 4px}.removed-line{background:var(--remove)}.added-line{background:var(--add)}.removed-word{background:var(--removeStrong);font-style:italic}.added-word{background:var(--addStrong);text-decoration:underline}.split{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr));gap:4px}.pane{min-width:0;border:1px solid var(--line);border-radius:4px;overflow:hidden}.pane-label{display:block;padding:2px 5px;background:#8882;color:var(--muted);font-size:.78rem;font-weight:700}.missing{padding:5px;color:var(--muted);font-style:italic}.review-panel{position:fixed;right:0;top:0;bottom:0;z-index:50;width:min(400px,100vw);min-width:min(300px,100vw);max-width:90vw;background:var(--panel);border-left:1px solid var(--line);box-shadow:var(--shadow);display:flex;flex-direction:column}.review-panel[hidden]{display:none}.sidebar-resize{position:absolute;left:-5px;top:0;bottom:0;width:10px;cursor:col-resize;touch-action:none}.sidebar-resize:hover,.sidebar-resize.dragging{background:color-mix(in srgb,var(--accent),transparent 75%)}.review-head{display:flex;align-items:center;gap:8px;padding:12px;border-bottom:1px solid var(--line)}.review-head h2{font-size:1.1rem;margin:0;flex:1}.review-body{padding:12px;overflow:auto;flex:1}.comment-search{width:100%;margin-bottom:10px}.comment-card{border:1px solid var(--line);border-left:5px solid var(--reviewer-color,var(--line));border-radius:6px;padding:10px;margin-bottom:9px}.reviewer-chip{display:inline-block;border:1px solid var(--reviewer-color,var(--line));border-radius:99px;padding:0 5px;color:var(--text)}.comment-meta{color:var(--muted);font-size:.82rem;margin-bottom:6px}.comment-actions{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.comment-editor textarea,.inline-comment-editor textarea{width:100%;min-height:100px;margin:7px 0;resize:vertical}.comment-editor-actions{display:flex;gap:7px}.floating-popover{position:fixed;z-index:70;width:min(380px,calc(100vw - 20px));max-height:min(520px,calc(100vh - 20px));overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:11px;box-shadow:var(--shadow)}.floating-popover[hidden]{display:none}.floating-popover h3{margin:0 0 7px;font-size:1rem}.floating-popover textarea{width:100%;min-height:90px;resize:vertical;margin:6px 0}.quick-previous{margin-bottom:9px}.quick-previous .comment-card{margin:5px 0}.comment-tooltip{pointer-events:none;max-width:360px}.comment-tooltip .comment-card{margin:6px 0 0}.value-filter{width:min(300px,calc(100vw - 20px));max-height:300px}.value-filter label{display:block;padding:4px}.value-filter .meta{margin-bottom:5px}.value-filter .empty-option{font-style:italic}.help-dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:0}.help-dialog::backdrop{background:#0008}.help-head{display:flex;align-items:center;padding:14px;border-bottom:1px solid var(--line)}.help-head h2{margin:0;flex:1;font-size:1.2rem}.help-body{padding:14px;overflow:auto}.shortcut-table{width:100%;border-collapse:collapse}.shortcut-table th,.shortcut-table td{min-width:0;padding:4px 0;border:0;border-bottom:1px solid var(--line);vertical-align:top}.shortcut-table th{width:42%;padding-inline-end:12px;text-align:left;font-weight:400}#keyboard-help{--dialog-width:min(1200px,calc(100vw - 24px))}
+.page{padding:14px 18px}.meta{color:var(--muted)}.summary{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px}.summary:empty{display:none}.badge{border:1px solid var(--line);border-radius:99px;padding:2px 8px;background:var(--panel)}.badge.added{background:var(--add)}.badge.removed{background:var(--remove)}.badge.changed{background:var(--changed)}.toolbar{position:sticky;top:0;z-index:10;display:flex;gap:3px;align-items:center;flex-wrap:wrap;padding:2px 5px;border:1px solid var(--line);border-radius:7px 7px 0 0;background:var(--panel);box-shadow:0 1px 4px #0001}.toolbar .spacer{flex:1}#result-count{padding-inline-end:7px}button[aria-pressed="true"]{background:var(--selected);border-color:var(--accent)}[data-grid-cell]:focus{outline:0}@media(forced-colors:active){[data-grid-cell].selected-cell{outline:2px solid Highlight;outline-offset:-2px}}details{position:relative}details>summary{list-style:none;cursor:pointer;border:1px solid var(--border);border-radius:5px;padding:5px 8px}.popover{position:absolute;top:calc(100% + 5px);left:0;z-index:30;min-width:230px;max-height:80vh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding:10px;box-shadow:var(--shadow)}.popover label:not([hidden]){display:block;padding:4px}.table-wrap{overflow:auto;border:1px solid var(--line);border-top:0;background:var(--panel)}table{border-collapse:separate;border-spacing:0;table-layout:fixed;min-width:100%}caption{position:absolute;clip:rect(0 0 0 0)}th,td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:8px 10px;vertical-align:top;min-width:0;white-space:normal;overflow-wrap:anywhere}thead th{position:sticky;top:0;z-index:5;background:var(--head);color:var(--headText);text-align:left;height:37px}.heading-cell{position:sticky;padding-right:10px}.filter-row th{top:var(--heading-height,37px);height:29px;padding:2px 4px;background:var(--panel);color:var(--text)}.filter-control{position:relative}.filter-row input{display:block;width:100%;height:24px;min-width:0;padding:2px 6px;color:var(--text);background:var(--panel);caret-color:var(--text)}.filter-row input::placeholder{color:var(--placeholder);opacity:1}.clear-filter{position:absolute;right:1px;top:50%;transform:translateY(-50%);width:21px;height:21px;padding:0;border:0;background:transparent;color:var(--muted);font-weight:700}.clear-filter[hidden]{display:none}.filter-control:has(>.clear-filter:not([hidden]))>input{padding-right:27px}.sort-button{background:transparent;border:0;color:inherit;font-weight:700;padding:0;width:calc(100% - 7px);height:100%;text-align:left}.resize-handle{position:absolute;top:0;right:-4px;width:9px;height:100%;z-index:8;cursor:col-resize;touch-action:none}.resize-handle::after{content:"";position:absolute;right:3px;top:5px;bottom:5px;width:1px;background:#fff6}.resize-handle:hover::after,.resize-handle.dragging::after{width:3px;background:var(--accent)}.status-cell{position:sticky;left:0;z-index:2;background:var(--panel)}.row-added .status-cell{border-left:5px solid #1a7f37}.row-removed .status-cell{border-left:5px solid #cf222e}.row-changed .status-cell{border-left:5px solid #bf8700}[data-grid-cell].selected-cell{background:var(--selected)!important;box-shadow:inset 0 0 0 2px var(--accent)}.cell-wrap{position:relative;min-height:24px}.comment-button:not(.has-comments){opacity:0;pointer-events:none}.selected-cell .comment-button:not(.has-comments),[data-grid-cell]:hover .comment-button:not(.has-comments){opacity:1;pointer-events:auto}.comment-button.has-comments{color:var(--comment);border:1px solid var(--comment);border-radius:99px;background:var(--panel)}.markdown p{margin:0 0 .65em}.markdown p:last-child{margin-bottom:0}.markdown ul,.markdown ol{margin:.3em 0;padding-left:1.5em}.markdown pre{white-space:pre-wrap;background:#8882;padding:7px;border-radius:4px}.markdown blockquote{border-left:3px solid var(--line);margin:.4em 0;padding-left:8px;color:var(--muted)}.empty-value{color:var(--muted);font-style:italic;opacity:.5}.diff-line{white-space:pre-wrap;min-height:1.35em;margin:0 -4px;padding:1px 4px}.pane .diff-line{margin:0}.removed-line{background:var(--remove)}.added-line{background:var(--add)}.removed-word{background:var(--removeStrong);font-style:italic}.added-word{background:var(--addStrong);text-decoration:underline}.split{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr));gap:4px}.pane{min-width:0;border:1px solid var(--line);border-radius:4px;overflow:hidden}.pane-label{display:block;padding:2px 5px;background:#8882;color:var(--muted);font-size:.78rem;font-weight:700}.missing{padding:5px;color:var(--muted);font-style:italic}.review-panel{position:fixed;right:0;top:0;bottom:0;z-index:50;width:min(400px,100vw);min-width:min(300px,100vw);max-width:90vw;background:var(--panel);border-left:1px solid var(--line);box-shadow:var(--shadow);display:flex;flex-direction:column}.review-panel[hidden]{display:none}.sidebar-resize{position:absolute;left:-5px;top:0;bottom:0;width:10px;cursor:col-resize;touch-action:none}.sidebar-resize:hover,.sidebar-resize.dragging{background:color-mix(in srgb,var(--accent),transparent 75%)}.review-head{display:flex;align-items:center;gap:8px;padding:12px;border-bottom:1px solid var(--line)}.review-head h2{font-size:1.1rem;margin:0;flex:1}.review-body{padding:12px;overflow:auto;flex:1}.comment-search{width:100%;margin-bottom:10px}.comment-card{border:1px solid var(--line);border-left:5px solid var(--reviewer-color,var(--line));border-radius:6px;padding:10px;margin-bottom:9px}.reviewer-chip{display:inline-block;border:1px solid var(--reviewer-color,var(--line));border-radius:99px;padding:0 5px;color:var(--text)}.comment-meta{color:var(--muted);font-size:.82rem;margin-bottom:6px}.comment-actions{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.comment-editor textarea,.inline-comment-editor textarea{width:100%;min-height:100px;margin:7px 0;resize:vertical}.comment-editor-actions{display:flex;gap:7px}.floating-popover{position:fixed;z-index:70;width:min(380px,calc(100vw - 20px));max-height:min(520px,calc(100vh - 20px));overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:11px;box-shadow:var(--shadow)}.floating-popover[hidden]{display:none}.floating-popover h3{margin:0 0 7px;font-size:1rem}.floating-popover textarea{width:100%;min-height:90px;resize:vertical;margin:6px 0}.quick-previous{margin-bottom:9px}.quick-previous .comment-card{margin:5px 0}.comment-tooltip{pointer-events:none;max-width:360px}.comment-tooltip .comment-card{margin:6px 0 0}.value-filter{width:min(300px,calc(100vw - 20px));max-height:300px}.value-filter label{display:block;padding:4px}.value-filter .meta{margin-bottom:5px}.value-filter .empty-option{font-style:italic}.help-dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:0}.help-dialog::backdrop{background:#0008}.help-head{display:flex;align-items:center;padding:14px;border-bottom:1px solid var(--line)}.help-head h2{margin:0;flex:1;font-size:1.2rem}.help-body{padding:14px;overflow:auto}.shortcut-table{width:100%;border-collapse:collapse}.shortcut-table th,.shortcut-table td{min-width:0;padding:4px 0;border:0;border-bottom:1px solid var(--line);vertical-align:top}.shortcut-table th{width:42%;padding-inline-end:12px;text-align:left;font-weight:400}#keyboard-help{--dialog-width:min(1200px,calc(100vw - 24px))}
 .help-body{flex:1;min-height:0}.help-body textarea{width:100%}.help-sections{columns:26rem 3;column-gap:28px}.help-sections section{break-inside:avoid}.help-sections h3{font-size:1rem;margin:0 0 4px}.help-sections section{padding-bottom:14px}.help-note{color:var(--muted);font-size:.9em;margin:6px 0 0}.shortcut-table kbd{white-space:nowrap;overflow-wrap:normal}.notice{padding:9px;border-radius:5px;background:var(--changed);margin-bottom:10px}.empty-state{color:var(--muted);padding:20px 0}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}@media(max-width:700px){.page{padding:7px}.split{grid-template-columns:1fr}.table-wrap{max-height:none}.toolbar{position:static}.review-panel{max-width:100vw}}@media print{.toolbar,.save-area,.comment-button,.review-panel,.floating-popover,.help-dialog{display:none!important}.page{padding:0}.table-wrap{max-height:none;overflow:visible;border:0}thead th,.status-cell{position:static}table{width:100%!important;table-layout:auto}.filter-row,.resize-handle,.clear-filter{display:none!important}.sort-button span{display:none}.sort-button{cursor:auto}[data-grid-cell].selected-cell,[data-grid-cell].picked-row,[data-grid-cell].range-selected{background:transparent!important;box-shadow:none!important;outline:0}th,td{font-size:9pt;overflow-wrap:normal;word-break:normal}}
-.mode-badge{font-weight:700}.mode-badge.develop{color:#1a7f37;border-color:#1a7f37}.mode-badge.review{color:var(--comment);border-color:var(--comment)}.cell-editor{display:grid;gap:6px}.cell-editor textarea{width:100%;min-height:92px;resize:vertical}
+.mode-badge{font-weight:700}.mode-badge.develop{color:var(--ok);border-color:var(--ok)}.mode-badge.review{color:var(--comment);border-color:var(--comment)}.cell-editor{display:grid;gap:6px}.cell-editor textarea{width:100%;min-height:92px;resize:vertical}
 .bool-cell{display:inline-flex;vertical-align:middle}
 .bool-cell:not([aria-readonly]){cursor:pointer}
 .bool-cell[aria-readonly]{opacity:.75}
@@ -47,13 +47,13 @@ CSS = (
 .bool-cell[aria-checked="true"] .bool-box{background:var(--accent);border-color:var(--accent)}
 .bool-cell[aria-checked="true"] .bool-box::after{content:"";position:absolute;left:4px;top:0;width:4px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
 @media print{.bool-cell[aria-checked="true"] .bool-box{background:none;border-color:#000}.bool-cell[aria-checked="true"] .bool-box::after{border-color:#000}}
-.cell-editor-compact textarea{min-height:0;resize:none;overflow:hidden}.cell-editor-actions{display:flex;gap:6px}.progress-note{display:block;color:var(--muted);font-size:.85em}.cell-suggestions{display:grid;grid-template-columns:minmax(0,1fr);gap:0;max-height:12rem;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:3px 0;background:var(--panel)}.cell-suggestions[hidden]{display:none}.cell-suggestions button{text-align:left;overflow-wrap:anywhere;border:0;border-radius:0;background:transparent;padding:4px 10px 4px 12px;box-shadow:inset 3px 0 0 transparent}.cell-suggestions button:hover{background:var(--selected)}.cell-suggestions button:focus,.cell-suggestions button:focus-visible{outline:0;background:var(--selected);box-shadow:inset 3px 0 0 var(--accent)}.cell-suggestions .suggestion-detail{display:block;color:var(--muted);font-size:.85em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.edited-cell{position:relative}.edited-cell::before{content:"";position:absolute;left:-6px;inset-block:0;width:3px;background:#bf8700;pointer-events:none}.cell-editor-actions button{padding:0 6px;line-height:1.35;font-weight:bold}.apply-edit{color:#187439}.cancel-edit{color:#a62327}
+.cell-editor-compact textarea{min-height:0;resize:none;overflow:hidden}.cell-editor-actions{display:flex;gap:6px}.progress-note{display:block;color:var(--muted);font-size:.85em}.cell-suggestions{display:grid;grid-template-columns:minmax(0,1fr);gap:0;max-height:12rem;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:3px 0;background:var(--panel)}.cell-suggestions[hidden]{display:none}.cell-suggestions button{text-align:left;overflow-wrap:anywhere;border:0;border-radius:0;background:transparent;padding:4px 10px 4px 12px;box-shadow:inset 3px 0 0 transparent}.cell-suggestions button:hover{background:var(--selected)}.cell-suggestions button:focus,.cell-suggestions button:focus-visible{outline:0;background:var(--selected);box-shadow:inset 3px 0 0 var(--accent)}.cell-suggestions .suggestion-detail{display:block;color:var(--muted);font-size:.85em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.edited-cell{position:relative}.edited-cell::before{content:"";position:absolute;left:-6px;inset-block:0;width:3px;background:#bf8700;pointer-events:none}.cell-editor-actions button{padding:0 6px;line-height:1.35;font-weight:bold}.apply-edit{color:var(--ok)}.cancel-edit{color:var(--danger)}
 .toolbar{border-inline-width:0;border-radius:0}
 .toolbar .popup-menu>summary,.toolbar>button{padding:2px 7px}
 .toolbar .popup-menu>summary{border-color:transparent}
 #command-query{width:100%}
 #command-results{display:grid;gap:2px;margin-top:8px}
-#command-results button{display:flex;justify-content:space-between;gap:12px;text-align:left}
+#command-results button{display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left}
 #command-results small{color:var(--muted)}
 #command-results kbd{white-space:nowrap;font:inherit;font-size:.85em}
 .toolbar .popup-menu>summary:hover,.toolbar .popup-menu[open]>summary{background:var(--selected)}
@@ -64,7 +64,7 @@ CSS = (
 .toolbar .popover button:enabled:hover,.toolbar .popover button:focus-visible,.toolbar .popover label:focus-within,.toolbar .popover label:hover{background:var(--selected)}
 .toolbar .popover button[aria-pressed="true"]::before{content:"";position:absolute;left:13px;top:50%;width:5px;height:9px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-62%) rotate(45deg)}
 .toolbar .popover label:not([hidden]){padding:5px 12px;cursor:pointer}
-.toolbar .popover kbd{font:inherit;font-size:.8em;color:var(--muted);white-space:nowrap;border:0;padding:0}
+.toolbar .popover kbd{font:inherit;font-size:.8em;color:var(--muted);white-space:nowrap;border:0;padding:0;background:none}
 .toolbar .popover .menu-label{padding:3px 12px;color:var(--muted);font-size:.85em}
 .toolbar .popover .compare-group{border-bottom:1px solid var(--line);margin-bottom:4px;padding-bottom:4px}
 .comparison-line{color:var(--muted);padding-inline-end:7px}.comparison-line .warning{color:var(--comment);font-weight:600}
@@ -187,7 +187,7 @@ tr.drop-before>td,tr.drop-before>th{box-shadow:inset 0 3px var(--accent)}
 .save-area .popover {left:auto; right:0}
 #reviewer-initials {display:block; width:10rem; margin-top:4px}
 #reviewer-label {display:inline-block; max-width:9rem; overflow:hidden; text-overflow:ellipsis; vertical-align:bottom; white-space:nowrap}
-.dirty>summary {color:#b54708; font-weight:700}
+.dirty>summary {color:var(--warn); font-weight:700}
 .status-bar {display:flex; align-items:center; gap:4px; order:1; flex-basis:100%; min-width:0}
 @media screen {
   .page {container-type:inline-size}
@@ -301,7 +301,7 @@ function canDragRows(){
   return developMode()&&!diffActive()&&!state.sort&&!state.commentsOnly&&!state.idFilter
     &&!quality.only&&!trace?.scoped()&&state.statuses.has("unchanged")&&!data.columns.some(column=>filterActive(column.name));
 }
-function renderHead(){const cols=visibleColumns();headRow.innerHTML=statusHead()+cols.map((c,i)=>`<th scope="col" role="columnheader" aria-colindex="${firstDataColumn()+i}" class="heading-cell" data-header-column="${escapeHtml(c.name)}"><button class="sort-button" data-sort="${escapeHtml(c.name)}">${escapeHtml(c.label)} <span aria-hidden="true">${state.sort&&state.sort.column===c.name?(state.sort.direction===1?'▲':'▼'):''}</span></button><span class="resize-handle" data-resize="${escapeHtml(c.name)}" role="separator" aria-orientation="vertical" aria-label="Resize ${escapeHtml(c.label)} column" title="Drag to resize; double-click to auto-size"></span></th>`).join("");filterRow.innerHTML=statusFilterHead()+cols.map((c,i)=>{const value=state.filters.get(c.name)||'',selected=state.valueFilters.get(c.name),active=value||selected?.size;return `<th role="gridcell" aria-colindex="${firstDataColumn()+i}"><label class="sr-only" for="filter-${escapeHtml(c.name)}">Filter ${escapeHtml(c.label)}</label><div class="filter-control"><input id="filter-${escapeHtml(c.name)}" data-filter="${escapeHtml(c.name)}" value="${escapeHtml(value)}" placeholder="${selected?.size?`${selected.size} selected`:'Filter…'}"><button class="clear-filter" data-clear-filter="${escapeHtml(c.name)}" aria-label="Clear ${escapeHtml(c.label)} filter" ${active?'':'hidden'}>×</button></div></th>`;}).join("");}
+function renderHead(){const cols=visibleColumns();headRow.innerHTML=statusHead()+cols.map((c,i)=>`<th scope="col" role="columnheader" aria-colindex="${firstDataColumn()+i}" class="heading-cell" data-header-column="${escapeHtml(c.name)}"><button class="sort-button" data-sort="${escapeHtml(c.name)}">${escapeHtml(c.label)} <span aria-hidden="true">${state.sort&&state.sort.column===c.name?(state.sort.direction===1?'▲':'▼'):''}</span></button><span class="resize-handle" data-resize="${escapeHtml(c.name)}" role="separator" aria-orientation="vertical" aria-label="Resize ${escapeHtml(c.label)} column" title="Drag to resize; double-click to auto-size"></span></th>`).join("");filterRow.innerHTML=statusFilterHead()+cols.map((c,i)=>{const value=state.filters.get(c.name)||'',selected=state.valueFilters.get(c.name),active=value||selected?.size;return `<th role="gridcell" aria-colindex="${firstDataColumn()+i}"><label class="sr-only" for="filter-${escapeHtml(c.name)}">Filter ${escapeHtml(c.label)}</label><div class="filter-control"><input id="filter-${escapeHtml(c.name)}" data-filter="${escapeHtml(c.name)}" value="${escapeHtml(value)}" placeholder="${selected?.size?plural(selected.size,"value"):'Filter…'}"><button class="clear-filter" data-clear-filter="${escapeHtml(c.name)}" aria-label="Clear ${escapeHtml(c.label)} filter" ${active?'':'hidden'}>__ICON_X__</button></div></th>`;}).join("");}
 let rangeSelection=null;
 // Rows picked one at a time. A range and picked rows never exist together.
 const pickedRows=new Set();
@@ -433,7 +433,7 @@ function renderActiveFilters(){
       const button=document.createElement("button");
       button.type="button";
       button.className="remove-filter";
-      button.textContent="×";
+      button.innerHTML="__ICON_X__";
       button.setAttribute("aria-label",`Remove filter: ${description}`);
       button.addEventListener("click",event=>{
         event.stopPropagation();
@@ -493,7 +493,7 @@ const keyboardMode=$("#keyboard-mode");
 function vimKeys(){return !developMode()||keyboardMode.value==="vim";}
 const appleKeyboard=/Mac|iPhone|iPad|iPod/.test(navigator.platform);
 function syncKeyboardShortcuts(){
-  const glyphs={Mod:appleKeyboard?"⌘":"Ctrl+",Alt:appleKeyboard?"⌥":"Alt+",Shift:appleKeyboard?"⇧":"Shift+",Backspace:"⌫",Delete:"⌦"};
+  const glyphs={Mod:appleKeyboard?"⌘":"Ctrl+",Ctrl:appleKeyboard?"⌃":"Ctrl+",Alt:appleKeyboard?"⌥":"Alt+",Shift:appleKeyboard?"⇧":"Shift+",Backspace:"⌫",Delete:"⌦"};
   document.querySelectorAll("[data-shortcut]").forEach(hint=>{
     const keys=vimKeys()&&hint.hasAttribute("data-vim-shortcut")?hint.dataset.vimShortcut:hint.dataset.shortcut;
     hint.hidden=!keys;
@@ -791,7 +791,7 @@ function restoreDeletedRequirement(){
 function renderCellEditor(id,column,value,expanded,compact){
   const heading=expanded?`<div class="cell-editor-label">${escapeHtml(column.label)} · ${escapeHtml(id||"New requirement")}</div>`:"";
   return `<form class="cell-editor${expanded?" cell-editor-expanded":""}${compact?" cell-editor-compact":""}" data-cell-editor data-row-id="${escapeHtml(id)}" data-column="${escapeHtml(column.name)}">${heading}<textarea${compact?' rows="1"':""} aria-label="Edit ${escapeHtml(column.label)}">
-${escapeHtml(value)}</textarea><div class="cell-suggestions" role="group" aria-label="Suggested values" hidden></div><div class="cell-editor-actions"><button class="apply-edit" type="submit" aria-label="Apply" title="Apply">✓</button><button class="cancel-edit" type="button" data-cancel-cell-edit aria-label="Cancel" title="Cancel">✕</button></div></form>`;
+${escapeHtml(value)}</textarea><div class="cell-suggestions" role="group" aria-label="Suggested values" hidden></div><div class="cell-editor-actions"><button class="apply-edit" type="submit" aria-label="Apply" title="Apply">__ICON_CHECK__</button><button class="cancel-edit" type="button" data-cancel-cell-edit aria-label="Cancel" title="Cancel">__ICON_X__</button></div></form>`;
 }
 function renderBooleanCell(row,column){
   const on=booleanOn(valueFor(row,column.name));
@@ -814,11 +814,11 @@ function renderCell(row,column){
     ?renderCellEditor(row.id,column,edit.draft??valueFor(row,column.name),edit.expanded,edit.source.defined):"";
   if(editor&&!edit.expanded)return editor;
   let content;if(row.id!==""&&diffActive()&&state.view==="side-by-side"&&(cell.changed||cell.old===null||cell.new===null)){content=`<div class="split"><div class="pane"><span class="pane-label">Old</span>${cell.old===null?'<div class="missing">Not present</div>':cellHtml(cell,column,"oldHtml")}</div><div class="pane"><span class="pane-label">New</span>${cell.new===null?'<div class="missing">Not present</div>':cellHtml(cell,column,"newHtml")}</div></div>`;}else if(row.id===""){
-  if(column.name===data.meta.idColumn)content='<button type="button" class="entry-add" tabindex="-1" data-add-entry aria-label="Add requirement…" title="Add requirement…">+</button>';
+  if(column.name===data.meta.idColumn)content=`<button type="button" class="entry-add" tabindex="-1" data-add-entry aria-label="Add requirement…" title="Add requirement…">__ICON_PLUS__</button>`;
   else if(column.name===requirementColumn){
     content='<span class="entry-hint">Type to add a requirement…</span>';
   }else content="";
-}else content=(booleanApplies(column.name,trace?.recordType(row.id))&&renderBooleanCell(row,column))||(!cell.changed&&trace?.cellDisplay(row.id,column.name))||cellHtml(cell,column,"unifiedHtml");const allowed=row.id!==""&&data.options.commentsEnabled&&column.name!==data.meta.idColumn,button=allowed?`<button class="comment-button ${count?'has-comments':''}" data-comment-row="${escapeHtml(row.id)}" data-comment-column="${escapeHtml(column.name)}" aria-label="${count?plural(count,"comment"):'Add comment'} for ${escapeHtml(row.id)}, ${escapeHtml(column.label)}">${count||'+'}</button>`:"",saved=savedRowIndex.get(row.id),edited=developMode()&&cell.new!==null&&String(saved?.[column.name]??"")!==cell.new;
+}else content=(booleanApplies(column.name,trace?.recordType(row.id))&&renderBooleanCell(row,column))||(!cell.changed&&trace?.cellDisplay(row.id,column.name))||cellHtml(cell,column,"unifiedHtml");const allowed=row.id!==""&&data.options.commentsEnabled&&column.name!==data.meta.idColumn,button=allowed?`<button class="comment-button ${count?'has-comments':''}" data-comment-row="${escapeHtml(row.id)}" data-comment-column="${escapeHtml(column.name)}" aria-label="${count?plural(count,"comment"):'Add comment'} for ${escapeHtml(row.id)}, ${escapeHtml(column.label)}">${count||"__ICON_PLUS__"}</button>`:"",saved=savedRowIndex.get(row.id),edited=developMode()&&cell.new!==null&&String(saved?.[column.name]??"")!==cell.new;
 return `<div class="cell-wrap markdown ${edited?'edited-cell':''}">${content}</div>${button}${editor}`;}
 function firstDataColumn(){return diffActive()?2:1;}function statusHead(){return diffActive()?'<th scope="col" role="columnheader" aria-colindex="1" class="heading-cell">Status</th>':"";}function statusFilterHead(){return diffActive()?'<th role="gridcell" aria-colindex="1"><span class="sr-only">Status filters</span></th>':"";}function statusCell(row){return diffActive()?(row.id===""?'<td role="gridcell" aria-colindex="1" class="status-cell"></td>':`<td role="gridcell" aria-colindex="1" class="status-cell"><span class="badge ${row.status}">${row.status}</span>${row.moved?'<small class="order-change">Order changed</small>':""}</td>`):"";}
 const resizedColumns=new Set();
@@ -2622,7 +2622,7 @@ TEMPLATE = r"""<!doctype html>
     </details>
     <span id="document-mode" class="badge mode-badge __DOCUMENT_MODE__">__DOCUMENT_MODE_LABEL__</span>
   </div>
-  <div class="status-bar meta"><span id="save-status" role="status"></span><button id="dismiss-status" type="button" aria-label="Dismiss status message" title="Dismiss">×</button></div>
+  <div class="status-bar meta"><span id="save-status" role="status"></span><button id="dismiss-status" type="button" aria-label="Dismiss status message" title="Dismiss">__ICON_X__</button></div>
   <div class="save-area">
     <details id="dirty-indicator" class="header-disclosure dirty" hidden>
       <summary>Unsaved changes</summary>
@@ -2658,7 +2658,7 @@ __TRACE_SYSTEMS__
 <div id="row-drag-preview" aria-hidden="true" hidden></div>
 <div id="table-context-menu" class="popover" role="group" aria-label="Record actions" hidden></div>
 <div id="comment-hover" class="floating-popover comment-tooltip" role="tooltip" hidden></div><div id="quick-comment" class="floating-popover" role="dialog" aria-label="Add comment" hidden></div><div id="value-filter-popover" class="floating-popover value-filter" role="group" aria-label="Filter values" hidden></div>
-<section id="finding-popover" class="floating-popover" role="dialog" aria-labelledby="finding-popover-title" hidden><div class="popover-head"><h3 id="finding-popover-title" tabindex="-1"></h3><button type="button" class="popover-close" id="finding-popover-close" aria-label="Close findings">×</button></div><ul id="finding-popover-list"></ul><div id="finding-popover-actions" class="comment-actions"></div></section>
+<section id="finding-popover" class="floating-popover" role="dialog" aria-labelledby="finding-popover-title" hidden><div class="popover-head"><h3 id="finding-popover-title" tabindex="-1"></h3><button type="button" class="popover-close" id="finding-popover-close" aria-label="Close findings">__ICON_X__</button></div><ul id="finding-popover-list"></ul><div id="finding-popover-actions" class="comment-actions"></div></section>
 <aside id="review-panel" class="review-panel" hidden aria-label="Comments"><div class="sidebar-resize" data-sidebar-resize role="separator" aria-orientation="vertical" aria-label="Resize comments sidebar"></div><div class="review-head"><button id="back-comments" hidden aria-label="Back to all comments">Back</button><h2 id="review-title">Comments</h2><button id="close-review" aria-label="Close comments">Close</button></div><div class="review-body"><label class="sr-only" for="comment-search">Search comments</label><input id="comment-search" class="comment-search" placeholder="Search comments…"><div class="comment-actions"><label class="sr-only" for="reviewer-filter">Reviewer</label><select id="reviewer-filter"><option value="">All reviewers</option></select><label class="sr-only" for="comment-column-filter">Column</label><select id="comment-column-filter"><option value="">All columns</option></select><label class="sr-only" for="comment-status-filter">Status</label><select id="comment-status-filter"><option value="">All statuses</option><option value="added">Added</option><option value="removed">Removed</option><option value="changed">Changed</option><option value="unchanged">Unchanged</option></select></div><div id="comment-counts" class="meta"></div><div id="comment-list"></div></div></aside>
 __TRACE_HTML__
 <aside id="quality-panel" class="review-panel" hidden aria-labelledby="quality-title">
@@ -2743,20 +2743,22 @@ def render_report(data: dict[str, Any]) -> str:
         else CHECKS_JS + "const trace=null;\n"
     )
     return (
-        TEMPLATE.replace("__TRACE_MENU__", TRACE_MENU if traceability else "")
-        .replace(
-            "__TRACE_HTML__",
-            TRACE_HTML + GLOSSARY_HTML + BULK_LINKS_HTML if traceability else "",
+        with_icons(
+            TEMPLATE.replace("__TRACE_MENU__", TRACE_MENU if traceability else "")
+            .replace(
+                "__TRACE_HTML__",
+                TRACE_HTML + GLOSSARY_HTML + BULK_LINKS_HTML if traceability else "",
+            )
+            .replace(
+                "__BULK_LINKS_BUTTON__",
+                '<button id="set-links">Set links…</button>' if traceability else "",
+            )
+            .replace("__TRACE_WORKSPACE__", TRACE_WORKSPACE if traceability else "")
+            .replace("__TRACE_SYSTEMS__", TRACE_SYSTEMS if traceability else "")
+            .replace("__TRACE_HELP__", TRACE_HELP if traceability else "")
+            .replace("__DRAFTS_HTML__", DRAFTS_HTML)
+            .replace("__PACKAGE_HTML__", PACKAGE_HTML if has_package else "")
         )
-        .replace(
-            "__BULK_LINKS_BUTTON__",
-            '<button id="set-links">Set links…</button>' if traceability else "",
-        )
-        .replace("__TRACE_WORKSPACE__", TRACE_WORKSPACE if traceability else "")
-        .replace("__TRACE_SYSTEMS__", TRACE_SYSTEMS if traceability else "")
-        .replace("__TRACE_HELP__", TRACE_HELP if traceability else "")
-        .replace("__DRAFTS_HTML__", DRAFTS_HTML)
-        .replace("__PACKAGE_HTML__", PACKAGE_HTML if has_package else "")
         .replace("__TITLE__", title)
         .replace(
             "__DOCUMENT_MODE_LABEL__",
@@ -2778,21 +2780,23 @@ def render_report(data: dict[str, Any]) -> str:
         .replace("__DATA__", _safe_json(embedded))
         .replace(
             "__JS__",
-            COMPARISON_JS
-            + GATE_CHECKS_JS
-            + POPOVER_JS
-            + COLUMN_MODEL_JS
-            + WORD_DIFF_JS
-            + RENDER_JS
-            + JS
-            + FILTER_JS
-            + WINDOW_JS
-            + COLUMN_UI_JS
-            + VALUE_EDIT_JS
-            + trace_js
-            + (PACKAGE_JS if has_package else "const renderPackage=null;\n")
-            + DRAFTS_JS
-            + DIALOG_JS
-            + INITIAL_RENDER_JS,
+            with_icons(
+                COMPARISON_JS
+                + GATE_CHECKS_JS
+                + POPOVER_JS
+                + COLUMN_MODEL_JS
+                + WORD_DIFF_JS
+                + RENDER_JS
+                + JS
+                + FILTER_JS
+                + WINDOW_JS
+                + COLUMN_UI_JS
+                + VALUE_EDIT_JS
+                + trace_js
+                + (PACKAGE_JS if has_package else "const renderPackage=null;\n")
+                + DRAFTS_JS
+                + DIALOG_JS
+                + INITIAL_RENDER_JS
+            ),
         )
     )

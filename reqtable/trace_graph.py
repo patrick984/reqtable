@@ -344,7 +344,7 @@ function createTraceMap(root,host){
     const systems=open?mapSystems(item):[];
     const markup=`<div class="map-card-head"><span class="map-id">${escapeHtml(id)}</span><span class="map-state">${escapeHtml(status)}</span>`
       +(findings?`<span class="map-flag" title="${findings} ${findings===1?"finding":"findings"}">⚑ ${findings}</span>`:"")
-      +(open?`<button type="button" class="map-card-actions" data-actions-for="${escapeHtml(id)}" aria-haspopup="menu" aria-label="Actions for ${escapeHtml(id)}">⋯</button>`:"")+`</div>`
+      +(open?`<button type="button" class="map-card-actions" data-actions-for="${escapeHtml(id)}" aria-haspopup="menu" aria-label="Actions for ${escapeHtml(id)}">__ICON_MORE__</button>`:"")+`</div>`
       +(name?`<div class="map-name">${escapeHtml(name)}</div>`:"")
       +(text?`<div class="map-text">${escapeHtml(text)}</div>`:"")
       +(open&&truncated?`<button type="button" class="map-more-text" data-links-for="${escapeHtml(id)}">More in Links</button>`:"")
