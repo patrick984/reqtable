@@ -12,7 +12,7 @@ from .gui_page_mapping import MAPPING_JS
 from .gui_page_run import RUN_JS
 from .gui_page_style import STYLE
 from .gui_page_wizard import WIZARD_JS
-from .theme import DIALOG_JS
+from .theme import DIALOG_JS, with_icons
 
 PAGE = r"""<!doctype html>
 <html lang="en">
@@ -50,7 +50,9 @@ start();
 </html>
 """
 
-SCRIPT = "".join((CORE_JS, FORM_JS, GATES_JS, RUN_JS, DRAWER_JS, MAPPING_JS, WIZARD_JS))
+SCRIPT = with_icons(
+    "".join((CORE_JS, FORM_JS, GATES_JS, RUN_JS, DRAWER_JS, MAPPING_JS, WIZARD_JS))
+)
 
 
 def render_page(token: str) -> str:

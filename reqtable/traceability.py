@@ -936,7 +936,7 @@ const trace=(()=>{
       const count=record.incoming.filter(edge=>edge.field==="Allocated to").length;
       const expanded=!collapsed.has(record.id);
       const toggle=children(record).length?`<button type="button" data-trace-collapse="${escapeHtml(record.id)}"
-        aria-label="${expanded?"Collapse":"Expand"} ${escapeHtml(label(record))}" aria-expanded="${expanded}">${expanded?"▾":"▸"}</button>`:'<span class="trace-tree-leaf"></span>';
+        aria-label="${expanded?"Collapse":"Expand"} ${escapeHtml(label(record))}" aria-expanded="${expanded}">${expanded?"__ICON_EXPANDED__":"__ICON_COLLAPSED__"}</button>`:'<span class="trace-tree-leaf"></span>';
       return `<li style="--trace-depth:${Math.min(depth,8)}">
         <div class="trace-tree-node">
           ${toggle}
@@ -1026,7 +1026,7 @@ const trace=(()=>{
       const targets=ids.map(targetId=>{
         const target=index.records.get(targetId);
         const remove=writable()? ` <button type="button" class="trace-remove" data-trace-remove="${escapeHtml(field)}"
-          data-trace-target="${escapeHtml(targetId)}" aria-label="Remove ${escapeHtml(heading)} link to ${escapeHtml(targetId)}">×</button>`:"";
+          data-trace-target="${escapeHtml(targetId)}" aria-label="Remove ${escapeHtml(heading)} link to ${escapeHtml(targetId)}">__ICON_X__</button>`:"";
         const gone=removedSince(targetId);
         const absent=gone?` (removed since ${escapeHtml(gone)})`:index.checks.isWord(targetId)?"":" (missing)";
         return `<div class="trace-card-row">${target?link(targetId,caption(target)):`<span>${escapeHtml(targetId)}${absent}</span>`}${remove}</div>`;

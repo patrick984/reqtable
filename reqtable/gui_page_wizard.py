@@ -104,7 +104,7 @@ function showHome() {
 
 function wizardBar(w) {
   const name = state.journey ? state.journey.def.title : w.title;
-  return h("div", { class: "wizbar" }, h("a", { class: "btn", href: "#/" }, "← All tasks"), h("span", { class: "task" }, name));
+  return h("div", { class: "wizbar" }, h("a", { class: "btn", href: "#/" }, icon("__ICON_BACK__"), "All tasks"), h("span", { class: "task" }, name));
 }
 
 function journeyBar() {
@@ -123,7 +123,7 @@ function journeyBar() {
 function stepper(pages, index) {
   return h("ol", { class: "stepper", "aria-label": "Steps" }, pages.map((p, i) => {
     const num = h("span", { class: "num", "aria-hidden": "true" }, i < index ? "✓" : String(i + 1));
-    if (i < index) return h("li", { class: "done" }, h("a", { href: pageHash(p.id) }, num, " " + p.title));
+    if (i < index) return h("li", { class: "done" }, h("a", { href: pageHash(p.id) }, num, h("span", {}, p.title)));
     return h("li", { "aria-current": i === index ? "step" : null }, num, " " + p.title);
   }));
 }

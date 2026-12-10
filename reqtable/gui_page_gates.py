@@ -143,7 +143,7 @@ function renderWaivers(row) {
     pick.setAttribute("aria-label", "Check to waive");
     const reason = h("input", { type: "text", id: "waive-reason-" + i, placeholder: "Why is this check waived?", "aria-label": "Reason for waiving", value: item.reason, oninput: (e) => { item.reason = e.target.value; refreshPreview(); } });
     holder.append(h("div", { class: "waiver" }, pick, reason,
-      h("button", { class: "small", type: "button", "aria-label": "Remove waiver " + (i + 1), onclick: () => { rows.splice(i, 1); renderWaivers(row); refreshPreview(); } }, "✕")));
+      h("button", { class: "small", type: "button", "aria-label": "Remove waiver " + (i + 1), onclick: () => { rows.splice(i, 1); renderWaivers(row); refreshPreview(); } }, icon("__ICON_X__"))));
   });
   if (known && !strict.length) row.note.textContent = "This gate has no required checks, so there is nothing to waive.";
   else holder.append(h("button", { class: "small", type: "button", onclick: () => { rows.push({ check: "", reason: "" }); renderWaivers(row); refreshPreview(); } }, "Add a waiver"));

@@ -67,6 +67,8 @@ a.tile.job ol { margin: 0; padding-left: 20px; font-size: 13px; }
 .stepper li { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .stepper .num { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); font-size: 12px; background: var(--panel); }
 .stepper li.done .num { background: var(--add); border-color: var(--ok); color: var(--ok); }
+.stepper li.done a { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.stepper li.done a span:last-child { text-decoration: underline; }
 .stepper [aria-current="step"] { color: var(--text); font-weight: 700; }
 .stepper [aria-current="step"] .num { background: var(--accent); border-color: var(--accent); color: var(--accentText); }
 .wizfoot { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin: 4px 0 16px; }
@@ -120,6 +122,7 @@ table.cols th { text-align: left; font-size: 12px; color: var(--muted); font-wei
 table.cols td { padding: 3px 6px; vertical-align: middle; border-top: 1px solid var(--line); }
 table.cols td.src { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; word-break: break-word; }
 table.cols select, table.cols input { padding: 4px 6px; }
+table.cols select { padding-right: 28px; }
 pre.json { margin: 0; padding: 12px 14px; background: var(--head); color: var(--headText); border-radius: 6px; overflow: auto; max-height: 340px; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: all; }
 .field { margin: 0 0 16px; } .field[hidden] { display: none; }
 .field label { display: block; font-weight: 600; margin-bottom: 4px; }
@@ -130,6 +133,7 @@ input[type=text], input[type=number], select { width: 100%; }
 .pathrow { display: flex; gap: 8px; } .pathrow input { flex: 1; min-width: 0; }
 a.btn { cursor: pointer; border: 1px solid var(--border); border-radius: 5px; background: var(--panel); color: var(--text); padding: 5px 8px; text-decoration: none; display: inline-block; }
 a.btn:hover { border-color: var(--accent); }
+.btn:has(> svg.icon) { display: inline-flex; align-items: center; gap: 6px; }
 button:hover:disabled { border-color: var(--border); }
 button.primary:hover:not(:disabled), a.btn.primary:hover { filter: brightness(1.08); }
 a.btn.primary { background: var(--accent); color: var(--accentText); border-color: var(--accent); }

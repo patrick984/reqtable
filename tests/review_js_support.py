@@ -5,10 +5,13 @@ import subprocess
 import unittest
 
 from reqtable import html_report
+from reqtable.theme import with_icons
 
-REPORT_JS = "\n".join(
-    [html_report.JS]
-    + [value for name, value in vars(html_report).items() if name.endswith("_JS")]
+REPORT_JS = with_icons(
+    "\n".join(
+        [html_report.JS]
+        + [value for name, value in vars(html_report).items() if name.endswith("_JS")]
+    )
 )
 
 NEEDS_NODE = unittest.skipUnless(
