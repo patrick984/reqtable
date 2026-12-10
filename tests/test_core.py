@@ -91,6 +91,21 @@ class CsvTests(TempFiles):
         with self.assertRaisesRegex(InputError, "3 fields; expected 2"):
             read_csv_table(str(path), self.config())
 
+    def test_non_strict_extra_fields_warn_once_per_file(self) -> None:
+        path = self.write("input.csv", "ID,Text\nR1,a\nR2,b,,\nR3,c,x,y\nR4,d,z\n")
+        config = load_config(None, {"id_column": "ID", "csv.strict_columns": False})
+        table = read_csv_table(str(path), config)
+        self.assertEqual(table.rows[2], {"ID": "R3", "Text": "c"})
+        self.assertEqual(
+            table.warnings,
+            (f"{path}: dropped extra fields from 2 records (first: record 4, ID R3)",),
+        )
+
+    def test_non_strict_empty_extra_fields_do_not_warn(self) -> None:
+        path = self.write("input.csv", "ID,Text\nR1,a,,\nR2,b\n")
+        config = load_config(None, {"id_column": "ID", "csv.strict_columns": False})
+        self.assertEqual(read_csv_table(str(path), config).warnings, ())
+
     def test_blank_physical_line_is_ignored(self) -> None:
         path = self.write("input.csv", "ID,Text\n\nR1,a\n")
         table = read_csv_table(str(path), self.config())
