@@ -1,8 +1,11 @@
+import json
 import shutil
 import subprocess
 import unittest
+from pathlib import Path
 
 from reqtable.html_report import FILTER_JS
+from tests.generator_support import CliCase
 
 
 @unittest.skipUnless(
@@ -110,3 +113,43 @@ const rows=[["REQ-10",0],["REQ-2",1]].map(([value,sourceOrder])=>({value,sourceO
 const sorted=[...rows].sort((a,b)=>compareRows(a.value,b.value,1,a.sourceOrder,b.sourceOrder)).map(r=>r.value);
 assert.deepEqual(sorted,["REQ-2","REQ-10"]);
 """)
+
+
+def _value_list_csv() -> str:
+    rows = ["ID,Two,Hundred,HundredOne,NinetyNineAndEmpty,HundredAndEmpty"]
+    for i in range(101):
+        blank = i == 100
+        rows.append(
+            f"R{i},{'ab'[i % 2]},h{i % 100},o{i},"
+            f"{'' if blank else f'n{i % 99}'},{'' if blank else f'e{i}'}"
+        )
+    return "\n".join(rows) + "\n"
+
+
+@unittest.skipUnless(
+    shutil.which("node"), "Node is needed to exercise the report's JavaScript"
+)
+class ValueListLimitTests(CliCase):
+    def test_the_value_list_offers_up_to_a_hundred_options_counting_empty(self):
+        source = self.write("values.csv", _value_list_csv())
+        result = self.generate(source, "--id-column", "ID")
+        self.assertEqual(result.code, 0, result.stderr)
+        probe = self.write(
+            "probe.js",
+            'const open=column=>{const input=new El("input");input.dataset.filter=column;'
+            "showValueFilter(input);return !valuePopover.hidden;};"
+            'console.log(JSON.stringify(["Two","Hundred","HundredOne",'
+            '"NinetyNineAndEmpty","HundredAndEmpty"].map(open)));',
+        )
+        completed = subprocess.run(
+            [
+                shutil.which("node"),
+                str(Path(__file__).with_name("workspace_dom.js")),
+                str(self.root / "out.html"),
+                str(probe),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(json.loads(completed.stdout), [True, True, False, True, False])

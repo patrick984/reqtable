@@ -19,7 +19,7 @@ Use `requirements-uat.html` for the full snapshot and `examples/requirements-dif
 13. Use `/` from several selected cells and confirm the matching column filter receives focus with its text selected.
 14. Enter filter text, use its `×` button to clear it, and confirm all matching rows return.
 15. Press Down Arrow and Enter from filters and confirm focus moves to the same column in the first matching row.
-16. Write a 5,000-row CSV (`python3 -c "import csv,sys; w=csv.writer(sys.stdout); w.writerow(['ID','Requirement']); [w.writerow([f'REQ-{i:04d}', f'The system shall do item {i}.']) for i in range(1, 5001)]" > big.csv`) and build `python reqtable.pyz big.csv --id-column ID -o big.html`. Open it and confirm the grid draws only the rows in view plus 15 rows of overscan, not 5,000 (count `[role=row]` elements in the developer tools). Scroll to the middle and confirm each drawn row's `aria-rowindex` is its position in the whole table. Then open print preview and confirm every row is drawn.
+16. Write a 5,000-row CSV (`python3 -c "import csv,sys; w=csv.writer(sys.stdout); w.writerow(['ID','Requirement']); [w.writerow([f'REQ-{i:04d}', f'The system shall do item {i}.']) for i in range(1, 5001)]" > big.csv`) and build `python reqtable.pyz big.csv --id-column ID -o big.html`. Open it and confirm the grid draws only the rows in view plus 15 rows of overscan, not 5,000 (count the `tr[data-row-id]` elements in the developer tools). Scroll to the middle and confirm each drawn row's `aria-rowindex` is its position in the whole table. Then open print preview and confirm every row is drawn.
 17. In a report with blank, whitespace-only and filled Priority cells, open the Priority value list and tick **Empty**. Confirm the blank and whitespace-only rows remain. Also tick one value such as `Must` and confirm rows that are blank or `Must` remain.
 
 ## Diff report
@@ -58,25 +58,25 @@ Use `requirements-uat.html` for the full snapshot and `examples/requirements-dif
 16. Open `comments.csv` and confirm each row's Comments field is a valid JSON array.
 17. Add a comment to removed requirement SYS-005, save, and confirm default diff extraction refuses comment loss.
 18. Repeat extraction with `--csv-base union` and confirm SYS-005 and `_Diff Status=removed` appear.
-
-## Export for review
-
-1. In Develop, edit a requirement and choose **File → Export for review**. Confirm the `-for-review-…html` download and verify the Develop report still marks the edit unsaved.
-2. Open the download offline in a fresh browser profile. Confirm it opens in Review mode with the edited value, traceability views if enabled, and existing comments on current rows. Enter reviewer initials, add a comment, and use **Save report copy** to download the annotated Review file.
-3. Export from a Develop comparison report. Confirm the download shows the current rows as a snapshot, with the old baseline, removed rows, and comments on removed rows excluded.
-4. With an established saved baseline, edit, add, remove, and reorder rows in Develop. Before saving, choose **File → Export changes for review**. Open the copy offline and verify the comparison shows these changes against the last save. Switch to **Show current requirements**, then back to **Show changes since last save**. Comment on a removed row, save a report copy, and verify the comment and comparison survive reopening.
 19. Confirm the ID column never shows an add-comment control and Enter/C does not open comments there.
 20. Confirm a blue `+` appears only in the selected cell and a cell under the pointer, while populated comment counts remain red and visible.
 21. Confirm stored timestamps include an offset and displayed timestamps use local `YYYY-MM-DD HH:MM:SS` format.
 22. Open a cell from Browse comments, use Back, and confirm the searchable browse view returns. Cancel an edit and confirm it also returns there.
 23. Use Go to cell, add, and edit while the sidebar is open; confirm it stays open. In Browse comments, press `/` and confirm search receives focus.
-24. Resize the sidebar using its left edge and confirm its default width is narrower than the earlier report.
+24. Confirm the sidebar opens 400 px wide, or the window width if that is narrower, and resize it using its left edge.
 25. Change reviewer initials and confirm distinct reviewer colors. Reopen a quick popup using matching initials and edit the latest comment.
 26. Select Comments only and confirm requirements without comments are hidden.
 27. Focus Priority, Verification Method, and Category filters and select exact values from their checkbox lists.
 28. Reload another generated report and confirm reviewer initials persist when the browser permits local-file storage.
 29. In the quick popup, confirm the author action is labelled Edit.
 30. Select exact filter values, clear them with `×`, and confirm the input returns to the `Filter…` placeholder.
+
+## Export for review
+
+1. In Develop, edit a requirement and choose **File → Export for review**. Confirm the `-for-review-…html` download and verify the Develop report still marks the edit unsaved.
+2. Open the download offline in a fresh browser profile. Confirm it opens in Review mode with the edited value, traceability views if enabled, and existing comments on current rows. Enter reviewer initials, add a comment, and use **Save report copy** to download the annotated Review file.
+3. Export from a Develop comparison report. Confirm the download shows the current rows as a snapshot, with the old baseline, removed rows, and comments on removed rows excluded.
+4. In a Develop report saved at least once with **File → Save CSV**, edit, add, remove, and reorder rows in Develop. Before saving, choose **File → Export changes for review**. Open the copy offline and verify the comparison shows these changes against the last save. Switch to **Show current requirements**, then back to **Show changes since last save**. Comment on a removed row, save a report copy, and verify the comment and comparison survive reopening.
 
 ## Develop mode
 
@@ -108,7 +108,7 @@ python reqtable.pyz requirements-uat.csv --id-column ID --document-mode develop 
 3. Confirm statuses remain understandable without relying on color.
 4. Check light and dark browser color schemes.
 5. Select a cell and open print preview. Confirm interactive controls, the Filter row, sort arrows and the selected-cell highlight are hidden, no word breaks mid-word, and the table remains readable.
-6. Open Columns, then Status, and confirm the first popup closes. Confirm Show all and Show defaults close Columns.
+6. Open Columns, then Filter, and confirm the first popup closes. Confirm Show all and Show defaults close Columns.
 7. Open Keyboard help (button and `?`) and verify the shortcut list.
 8. Focus a table cell and test Arrow keys, `H`/`J`/`K`/`L`, Home/End, `0`/`$`, Ctrl+Home/Ctrl+End, `G`/Shift+`G`, Page Up/Page Down, Enter or `C`, `/`, and Escape.
 9. Navigate to cells beyond every edge of the viewport and confirm the entire selected cell remains visible below the sticky headers.
@@ -182,5 +182,5 @@ Work in a scratch folder with a copy of `requirements-uat.csv` and a configurati
 1. Run `python reqtable.pyz --gui`. Confirm it prints an address and opens the browser on the home page with **Typical jobs** and **All tasks**. Stop it, run `--gui --no-browser`, and confirm it only prints the address. Run `--gui` with an input file and confirm the run is refused.
 2. Open any task from All tasks, fill it and reach **Check and run**. Confirm the commands for `sh` and PowerShell start the way reqtable was started. Run the shown command in a terminal and confirm it gives the same result as the GUI. Choose **Add to workflow** and confirm the saved script in **Your workflow** repeats the step.
 3. Open a task and confirm it takes you through **Choose files**, **Options** and **Check and run**. Confirm **Next** stays disabled and says what is missing until the page is complete. Go **Back** and confirm entries are kept. Open a task that records a baseline or sign-off and confirm it runs only when **Run** is pressed.
-4. Start the typical job for a new requirements document and finish its first task. Confirm the GUI offers **Edit it in a Develop report** with the new file already chosen.
+4. Start the typical job for a new requirements document and finish its first task. Confirm the GUI offers **Continue to step 2: Edit requirements (Develop report)** with the new file already chosen.
 5. Open **Import several tables from one workbook** with a multi-table workbook. Choose a table and a role and confirm an ID-like column is preselected and the first rows are previewed. Save the mapping, build a report with it, and confirm it matches a report built with the same mapping written by hand.
