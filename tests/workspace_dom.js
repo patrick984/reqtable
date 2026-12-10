@@ -84,7 +84,7 @@ function get(sel) {
 const document = {
   activeElement: null, hidden: false, readyState: "complete",
   documentElement: Object.assign(new El("html"), { clientWidth: 1200, clientHeight: 800 }),
-  body: new El("body"), head: new El("head"),
+  body: new El("body"), head: new El("head"), scrollingElement: new El("scrolling"),
   querySelector: get, querySelectorAll: () => [],
   getElementById: id => get("#" + id),
   createElement: tag => new El(tag),
