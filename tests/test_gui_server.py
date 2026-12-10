@@ -773,8 +773,8 @@ class SecurityTests(ServerTestCase):
         for host in (
             "evil.example",
             f"evil.example:{self.port}",
-            "127.0.0.1",
-            f"localhost:{self.port + 1}",
+            "127.0.0.1.evil.example",
+            f"localhost.evil.example:{self.port}",
         ):
             with self.subTest(host=host):
                 self.assertEqual(self.call("GET", "/api/workflows", host=host)[0], 403)
@@ -783,6 +783,74 @@ class SecurityTests(ServerTestCase):
                 )
         self.assertEqual(
             self.call("GET", "/api/workflows", host=f"localhost:{self.port}")[0], 200
+        )
+
+    def test_loopback_names_on_any_port_are_served_with_the_token(self) -> None:
+        for host in (
+            "localhost",
+            "127.0.0.1",
+            "[::1]",
+            "LOCALHOST:44689",
+            f"localhost:{self.port + 1}",
+            "127.0.0.1:80",
+            "[::1]:44689",
+        ):
+            with self.subTest(host=host):
+                self.assertEqual(self.call("GET", "/api/workflows", host=host)[0], 200)
+                self.assertEqual(
+                    self.call("GET", f"/?token={self.token}", host=host)[0], 200
+                )
+
+    def test_loopback_names_on_another_port_still_need_the_token(self) -> None:
+        for host in ("localhost:44689", "127.0.0.1", "[::1]:44689"):
+            with self.subTest(host=host):
+                self.assertEqual(
+                    self.call("GET", "/api/workflows", host=host, token=None)[0], 403
+                )
+                self.assertEqual(
+                    self.call("GET", "/api/workflows", host=host, token="wrong")[0], 403
+                )
+                self.assertEqual(self.call("GET", "/", host=host)[0], 403)
+
+
+class AllowedHostTests(ServerTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.server.allowed_hosts = frozenset({"myspace-8765.app.github.dev"})
+
+    def test_an_allowed_host_is_served_with_the_token_on_any_port(self) -> None:
+        for host in (
+            "myspace-8765.app.github.dev",
+            "myspace-8765.app.github.dev:443",
+            "MySpace-8765.App.GitHub.Dev:8443",
+        ):
+            with self.subTest(host=host):
+                self.assertEqual(self.call("GET", "/api/workflows", host=host)[0], 200)
+                self.assertEqual(
+                    self.call("GET", f"/?token={self.token}", host=host)[0], 200
+                )
+
+    def test_an_allowed_host_is_refused_without_the_token(self) -> None:
+        host = "myspace-8765.app.github.dev:443"
+        self.assertEqual(
+            self.call("GET", "/api/workflows", host=host, token=None)[0], 403
+        )
+        self.assertEqual(self.call("GET", "/", host=host)[0], 403)
+
+    def test_other_hosts_stay_refused_when_one_is_allowed(self) -> None:
+        for host in (
+            "evil.example",
+            "other.app.github.dev",
+            "x.myspace-8765.app.github.dev",
+        ):
+            with self.subTest(host=host):
+                self.assertEqual(self.call("GET", "/api/workflows", host=host)[0], 403)
+
+    def test_hosts_are_refused_when_none_is_allowed(self) -> None:
+        self.server.allowed_hosts = frozenset()
+        self.assertEqual(
+            self.call("GET", "/api/workflows", host="myspace-8765.app.github.dev")[0],
+            403,
         )
 
     def test_only_json_bodies_are_accepted(self) -> None:
@@ -923,6 +991,68 @@ class GuiFlagTests(unittest.TestCase):
                 for stream in (process.stdout, process.stderr):
                     if stream:
                         stream.close()
+
+    def test_gui_allow_host_is_announced_and_admits_that_host(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            process = self.launch(
+                "--gui",
+                "--no-browser",
+                "--gui-allow-host",
+                "MySpace.example",
+                "--gui-allow-host",
+                "other.example",
+                cwd=directory,
+            )
+            try:
+                assert process.stdout is not None
+                first = process.stdout.readline().strip()
+                url = first.rsplit(" ", 1)[1]
+                lines = [process.stdout.readline().strip() for _ in range(2)]
+                self.assertIn(
+                    "Also allowed as Host: myspace.example, other.example", lines
+                )
+                parts = urlsplit(url)
+                connection = http.client.HTTPConnection(parts.hostname, parts.port)
+                connection.request(
+                    "GET",
+                    f"/?{parts.query}",
+                    headers={"Host": "myspace.example:443"},
+                )
+                self.assertEqual(connection.getresponse().status, 200)
+                connection.close()
+            finally:
+                process.kill()
+                process.wait()
+                for stream in (process.stdout, process.stderr):
+                    if stream:
+                        stream.close()
+
+    def test_gui_allow_host_needs_gui_and_a_plain_host_name(self) -> None:
+        bad = (
+            ("--gui-allow-host", "a.example"),
+            ("--gui", "--gui-allow-host", ""),
+            ("--gui", "--gui-allow-host", "https://a.example"),
+            ("--gui", "--gui-allow-host", "a.example/path"),
+            ("--gui", "--gui-allow-host", "*.example"),
+            ("--gui", "--gui-allow-host", "a b"),
+            ("--gui", "--gui-allow-host", "a.example", "--no-browser", "x.csv"),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            for flags in bad:
+                with self.subTest(flags=flags):
+                    done = self.launch(*flags, cwd=directory)
+                    _, error = done.communicate(timeout=20)
+                    self.assertEqual(done.returncode, 2)
+                    self.assertIn("error:", error)
+
+    def test_gui_with_other_arguments_names_gui_allow_host_in_the_message(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            done = self.launch("--gui", "--title", "x", cwd=directory)
+            _, error = done.communicate(timeout=20)
+            self.assertEqual(done.returncode, 2)
+            self.assertIn("--gui-allow-host", error)
 
     def test_no_browser_alone_is_a_usage_error_and_no_arguments_still_exits_2(
         self,
