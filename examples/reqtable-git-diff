@@ -15,12 +15,23 @@ fi
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 reqtable_pyz=${REQTABLE_PYZ:-"$script_dir/../dist/reqtable.pyz"}
-id_column=${REQTABLE_ID_COLUMN:-ID}
 output=$(mktemp "${TMPDIR:-/tmp}/reqtable-diff.XXXXXX.html")
 
-set -- python "$reqtable_pyz" --old "$old_csv" --new "$new_csv" --id-column "$id_column" -o "$output"
+if command -v python3 >/dev/null 2>&1; then
+    python=python3
+else
+    python=python
+fi
+
+set -- "$python" "$reqtable_pyz" --old "$old_csv" --new "$new_csv" -o "$output"
 if [ -n "${REQTABLE_CONFIG:-}" ]; then
     set -- "$@" --config "$REQTABLE_CONFIG"
+fi
+if [ -n "${REQTABLE_ID_COLUMN:-}" ]; then
+    set -- "$@" --id-column "$REQTABLE_ID_COLUMN"
+elif [ -z "${REQTABLE_CONFIG:-}" ] ||
+    ! "$python" -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1], encoding="utf-8-sig")).get("id_column") else 1)' "$REQTABLE_CONFIG" 2>/dev/null; then
+    set -- "$@" --id-column ID
 fi
 "$@"
 

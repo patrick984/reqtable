@@ -970,23 +970,6 @@ def _ordered_diff_ids(old: CsvTable, new: CsvTable) -> list[str]:
     return result
 
 
-def _cell(
-    column: str,
-    old_value: str | None,
-    new_value: str | None,
-    changed: bool,
-) -> dict[str, Any]:
-    old_text = "" if old_value is None else old_value
-    new_text = "" if new_value is None else new_value
-    return {
-        "column": column,
-        "old": old_value,
-        "new": new_value,
-        "changed": changed,
-        "search": f"{old_text}\n{new_text}".casefold(),
-    }
-
-
 def generation_time() -> str:
     epoch = os.environ.get("SOURCE_DATE_EPOCH")
     if epoch is not None:
@@ -1166,7 +1149,12 @@ def build_report_data(
                 and _comparison_value("" if old_value is None else old_value, config)
                 != _comparison_value("" if new_value is None else new_value, config)
             )
-            cells[column] = _cell(column, old_value, new_value, changed)
+            cells[column] = {
+                "column": column,
+                "old": old_value,
+                "new": new_value,
+                "changed": changed,
+            }
         rows.append(
             {
                 "id": requirement_id,
@@ -1358,6 +1346,10 @@ def extract_comments_csv(
     source = data["source"]
     mode = data["meta"].get("mode")
     if mode == "snapshot":
+        if csv_base != "new":
+            raise ConfigError(
+                "--csv-base applies only to a diff report; a snapshot report has one CSV"
+            )
         selected = source["new"]
         allowed_ids = {
             str(row.get(data["meta"]["idColumn"], "")).strip()
@@ -1426,7 +1418,11 @@ def extract_comments_csv(
         raise InputError(
             "selected CSV base would omit comments for requirement(s): "
             + ", ".join(excluded_ids)
-            + "; select another --csv-base or pass --allow-comment-loss"
+            + (
+                "; pass --allow-comment-loss to extract without them"
+                if mode == "snapshot"
+                else "; select another --csv-base or pass --allow-comment-loss"
+            )
         )
     headers = list(selected["headers"])
     if comments_column in headers:

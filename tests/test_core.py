@@ -166,6 +166,21 @@ class ReportTests(TempFiles):
         self.assertNotRegex(report, r"<(?:link|script)[^>]+src=")
         self.assertNotIn("https://cdn", report)
 
+    def test_one_long_value_does_not_widen_the_initial_column(self) -> None:
+        def text_width(values: list[str]) -> int:
+            rows = "".join(f"R{n},{value}\n" for n, value in enumerate(values))
+            path = self.write("widths.csv", "ID,Text\n" + rows)
+            data = build_report_data(
+                read_csv_table(str(path), self.config()), self.config(), "r.html"
+            )
+            return next(c for c in data["columns"] if c["name"] == "Text")[
+                "estimatedWidth"
+            ]
+
+        usual = ["Short value"] * 19
+        self.assertEqual(text_width(usual + ["x" * 400]), text_width(usual * 2))
+        self.assertGreater(text_width(["x" * 400] * 20), text_width(usual * 2))
+
     def test_report_includes_interactive_uat_controls(self) -> None:
         path = self.write("input.csv", "ID,Text\nR1,Hello world\n")
         table = read_csv_table(str(path), self.config())
@@ -315,6 +330,53 @@ class ReportTests(TempFiles):
         self.assertEqual(
             legacy_csv.read_bytes(), (self.root / "union.csv").read_bytes()
         )
+
+    def snapshot_with_comment_on(self, requirement_id: str) -> Path:
+        path = self.write("input.csv", "ID,Text\nR1,Hello\n")
+        data = build_report_data(
+            read_csv_table(str(path), self.config()), self.config(), "report.html"
+        )
+        data["comments"] = [
+            {
+                "id": "c1",
+                "requirementId": requirement_id,
+                "column": "Text",
+                "initials": "PN",
+                "created": "2026-09-13T15:42:18+10:00",
+                "modified": None,
+                "text": "Where did this go?",
+            }
+        ]
+        return self.write("snapshot-reviewed.html", render_report(data))
+
+    def test_snapshot_comment_loss_error_names_only_the_flag_that_helps(self) -> None:
+        report_path = self.snapshot_with_comment_on("R9")
+        with self.assertRaises(InputError) as raised:
+            extract_comments_csv(
+                str(report_path),
+                str(self.root / "out.csv"),
+                "Comments",
+                "json",
+                "new",
+                False,
+            )
+        self.assertIn("R9", str(raised.exception))
+        self.assertIn("--allow-comment-loss", str(raised.exception))
+        self.assertNotIn("--csv-base", str(raised.exception))
+
+    def test_snapshot_extraction_rejects_a_csv_base_other_than_new(self) -> None:
+        report_path = self.snapshot_with_comment_on("R1")
+        for base in ("old", "union"):
+            with self.assertRaisesRegex(ConfigError, "--csv-base .*diff report"):
+                extract_comments_csv(
+                    str(report_path),
+                    str(self.root / "out.csv"),
+                    "Comments",
+                    "json",
+                    base,
+                    False,
+                )
+        self.assertFalse((self.root / "out.csv").exists())
 
 
 if __name__ == "__main__":
