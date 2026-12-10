@@ -19,6 +19,8 @@ Use `requirements-uat.html` for the full snapshot and `examples/requirements-dif
 13. Use `/` from several selected cells and confirm the matching column filter receives focus with its text selected.
 14. Enter filter text, use its `×` button to clear it, and confirm all matching rows return.
 15. Press Down Arrow and Enter from filters and confirm focus moves to the same column in the first matching row.
+16. Write a 5,000-row CSV (`python3 -c "import csv,sys; w=csv.writer(sys.stdout); w.writerow(['ID','Requirement']); [w.writerow([f'REQ-{i:04d}', f'The system shall do item {i}.']) for i in range(1, 5001)]" > big.csv`) and build `python reqtable.pyz big.csv --id-column ID -o big.html`. Open it and confirm the grid draws only the rows in view plus 15 rows of overscan, not 5,000 (count `[role=row]` elements in the developer tools). Scroll to the middle and confirm each drawn row's `aria-rowindex` is its position in the whole table. Then open print preview and confirm every row is drawn.
+17. In a report with blank, whitespace-only and filled Priority cells, open the Priority value list and tick **Empty**. Confirm the blank and whitespace-only rows remain. Also tick one value such as `Must` and confirm rows that are blank or `Must` remain.
 
 ## Diff report
 
@@ -136,6 +138,7 @@ python reqtable.pyz requirements-uat.csv --id-column ID --document-mode develop 
 1. Open **View → Check requirement quality** on a fixture with missing obligations, repeated keywords, placeholders and vague wording. Verify the report finds issues offline, including issues on filtered-out requirements.
 2. Click a finding card to focus its cell, then use **Edit wording** to open its editor and verify the flagged occurrence is selected. Verify the grid marker opens the matching card and **Show rows with findings** filters the grid.
 3. Change quality settings, dismiss a finding with a reason, then save and reopen an HTML copy. Confirm settings and the dismissal survive. Restore the finding. Dismiss it again and edit its source text to verify the old dismissal does not suppress the new finding.
+4. Set `quality` in the configuration to `{"requirement_column": "Requirement", "required_columns": ["Acceptance Criteria"], "obligation": "must"}` and generate a Develop report with `-c`. Choose **View → Check requirement quality**, open **Quality settings**, and confirm these three values are shown. Regenerate with `requirement_column` set to `ID`, then with `required_columns` set to `["Absent"]`, and confirm each run exits with status 2 and prints `error: quality columns must be non-ID columns in the current CSV`.
 
 ## Systems and traceability pilot
 
@@ -148,6 +151,9 @@ Generate the Develop and Review reports using the `--traceability` commands in t
 5. Rename `REQ-003` and confirm both child references and an attached comment follow it. Cancel its deletion and confirm nothing changes. Confirm deletion, then undo and verify the record, links and comment return together.
 6. In Chromium, use **Save CSV As…** and regenerate a report from the saved file with `--traceability`. Verify the edits, graph and any JSON comments survive. With networking disabled, open the Review report, navigate a trace, and save and reopen an HTML copy.
 7. Open the Review report and confirm the tabs and Links are available. Generate a flat report without `--traceability` and confirm it uses the ordinary grid and preserves any project-specific `Type` column.
+8. Open **Verification** and choose **Matrix**. Confirm one row per requirement with an `X` under each verification method and level that applies, a legend, the linked tests with their results, Compliance, and a totals row. Choose a system in the **System** selector and confirm the matrix narrows. Choose **Download CSV** and confirm it saves `<report name>-vcrm.csv` with the same rows.
+9. In Develop mode, edit the Priority cell of a requirement and confirm the suggestion list shows exactly `Must`, `Should` and `Could` with their definitions in table order and no aliases. Edit a column that allows several values, place the caret in the second segment, choose a suggestion, and confirm only that segment changes and values already in the cell are not offered.
+10. In Develop mode, select three requirements and choose **Set links…**. Confirm only targets all three may link to are offered and none that would form a loop. Apply **Add**, **Replace** and **Remove** in turn. Confirm only cells whose value changes are rewritten and one Undo restores each change.
 
 ## Project glossary
 
@@ -155,3 +161,26 @@ Generate the Develop and Review reports using the `--traceability` commands in t
 2. In Requirements, activate a dotted-underlined `CSV` by click and by keyboard. Verify the definition and source appear beside the text. Press Escape and verify focus returns to the term.
 3. In Develop, add a term named `Example Term` with aliases `ET; Example`. In a requirement, enter ``Example Term, ET, et, Example, ET2, https://example.test/ET, and `ET` ``. Verify only the full phrase and uppercase acronym initially link. Set the term's **Auto Link** to `Yes` and verify the standalone `Example` links. Add another term with alias `ET` and verify that spelling stops linking and appears in **Trace findings**.
 4. Verify **Add term…** asks for the name and definition and assigns each new term a distinct ID. Attach a source to a term through **Links**. Save and reopen an HTML copy, then export the CSV and regenerate with `--traceability`. Verify the term, generated ID, aliases, single-word setting, and source survive.
+
+## Trace map
+
+Use the Develop or Review pilot report generated with `--traceability`.
+
+1. Open **Trace map** and focus `REQ-003`. Confirm its parents, needs and sources are to the left and its children and tests to the right, one column per link level, with no sideways scrolling. Change **Depth** and confirm the columns follow. Focus five more records in turn and confirm the breadcrumbs list only the last six focused records.
+2. Select a record on the map. Press Up and Down and confirm the next record in the column is selected. Press Left and Right and confirm the nearest record in the next column is selected. Press Enter and confirm the map focuses the selection. Press Shift+F10 and confirm the selection's actions menu opens, then press Escape to close it.
+
+## Gates and baselines
+
+Work in a scratch folder with a copy of `requirements-uat.csv` and a configuration file containing `{"baselines": {"store": "files"}}`. Freeze two baselines with `--create-baseline SRR` and `--create-baseline PDR`, each with `-c config.json --id-column ID --traceability`.
+
+1. Build a Develop report with `-c config.json --traceability --document-mode develop` and open **Gates**. Confirm each configured gate shows ready, not ready or blocked with the result of each check. Clear the Priority of one requirement and confirm the SRR priority check updates to fail for that record. Choose a system for a system-scoped gate such as DDR and confirm only its scope is checked. Choose **Show records** and confirm the failing records open under a removable filter.
+2. Add `--baselines SRR` to the build and open the report. In **View → Compare with** choose SRR. Confirm added, removed and changed records are marked only within the baseline's scope and record types. Change a Compliance value and confirm it shows a muted `was <old value>` note without marking the row changed. Confirm the line above the grid names the baseline, its date and its hash.
+3. Run `--gate-package PDR -o pdr.html` and open the result. Confirm it opens in Review mode with changes since the previous gate marked, and a cover naming the gate, baseline, scope, creator and full content hash, with each role's sign-offs and an Approved or Not approved badge. Run `--gate-package PDR` without `-o` and confirm it is refused with `error: --gate-package needs --output`.
+
+## Point-and-click GUI
+
+1. Run `python reqtable.pyz --gui`. Confirm it prints an address and opens the browser on the home page with **Typical jobs** and **All tasks**. Stop it, run `--gui --no-browser`, and confirm it only prints the address. Run `--gui` with an input file and confirm the run is refused.
+2. Open any task from All tasks, fill it and reach **Check and run**. Confirm the commands for `sh` and PowerShell start the way reqtable was started. Run the shown command in a terminal and confirm it gives the same result as the GUI. Choose **Add to workflow** and confirm the saved script in **Your workflow** repeats the step.
+3. Open a task and confirm it takes you through **Choose files**, **Options** and **Check and run**. Confirm **Next** stays disabled and says what is missing until the page is complete. Go **Back** and confirm entries are kept. Open a task that records a baseline or sign-off and confirm it runs only when **Run** is pressed.
+4. Start the typical job for a new requirements document and finish its first task. Confirm the GUI offers **Edit it in a Develop report** with the new file already chosen.
+5. Open **Import several tables from one workbook** with a multi-table workbook. Choose a table and a role and confirm an ID-like column is preselected and the first rows are previewed. Save the mapping, build a report with it, and confirm it matches a report built with the same mapping written by hand.
