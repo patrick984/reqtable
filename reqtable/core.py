@@ -923,7 +923,9 @@ def effective_columns(
     return configured + [h for h in headers if h not in configured]
 
 
-def _comparison_value(value: str, config: dict[str, Any]) -> str:
+def _comparison_value(value: str, config: dict[str, Any], column: str) -> str:
+    if column == config["id_column"]:
+        value = value.strip()
     if config["diff"]["ignore_trailing_whitespace"]:
         return "\n".join(line.rstrip() for line in value.split("\n"))
     return value
@@ -941,8 +943,8 @@ def changed_columns(
         column
         for column in columns
         if column not in ignored
-        and _comparison_value(old_row.get(column, ""), config)
-        != _comparison_value(new_row.get(column, ""), config)
+        and _comparison_value(old_row.get(column, ""), config, column)
+        != _comparison_value(new_row.get(column, ""), config, column)
     ]
 
 
@@ -1161,8 +1163,12 @@ def build_report_data(
             changed = (
                 old is not None
                 and column not in ignored
-                and _comparison_value("" if old_value is None else old_value, config)
-                != _comparison_value("" if new_value is None else new_value, config)
+                and _comparison_value(
+                    "" if old_value is None else old_value, config, column
+                )
+                != _comparison_value(
+                    "" if new_value is None else new_value, config, column
+                )
             )
             cells[column] = {
                 "column": column,

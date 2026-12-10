@@ -623,11 +623,11 @@ $("#dismiss-status").addEventListener("click",()=>{$("#save-status").textContent
 
 /* Develop-mode editing and browser-side persistence. */
 function developMode(){return data.meta.documentMode==="develop";}function diffActive(){return state.compareWith!==null;}function rowId(row){return String(row[data.meta.idColumn]??"").trim();}function byId(rows){return new Map(rows.map(row=>[rowId(row),row]));}
-function renderRequirementValue(value,column){value=String(value??"");if(!value)return'<span class="empty-value">Empty</span>';return column.markdown?renderCommentMarkdown(value):escapeHtml(value).replace(/\n/g,"<br>");}function comparisonValue(value){return data.options.ignoreTrailingWhitespace?value.split("\n").map(line=>line.trimEnd()).join("\n"):value;}
+function renderRequirementValue(value,column){value=String(value??"");if(!value)return'<span class="empty-value">Empty</span>';return column.markdown?renderCommentMarkdown(value):escapeHtml(value).replace(/\n/g,"<br>");}function comparisonValue(value,name){if(name===data.meta.idColumn)value=value.trim();return data.options.ignoreTrailingWhitespace?value.split("\n").map(line=>line.trimEnd()).join("\n"):value;}
 function runtimeCell(column,oldValue,newValue,source){
   const oldText=oldValue??"",newText=newValue??"";
-  const changed=Boolean(source)&&!source.ignoredColumns.has(column.name)&&comparisonValue(oldText)!==comparisonValue(newText);
-  const progress=!changed&&!!source?.progressColumns?.has(column.name)&&oldValue!==null&&newValue!==null&&comparisonValue(oldText)!==comparisonValue(newText);
+  const changed=Boolean(source)&&!source.ignoredColumns.has(column.name)&&comparisonValue(oldText,column.name)!==comparisonValue(newText,column.name);
+  const progress=!changed&&!!source?.progressColumns?.has(column.name)&&oldValue!==null&&newValue!==null&&comparisonValue(oldText,column.name)!==comparisonValue(newText,column.name);
   return {column:column.name,old:oldValue,new:newValue,changed,progress,search:`${oldText}\n${newText}`.toLocaleLowerCase(),html:null};
 }
 function cellHtml(cell,column,part){
