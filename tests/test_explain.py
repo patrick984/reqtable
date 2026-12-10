@@ -30,6 +30,13 @@ class ExplainRecordCliTests(unittest.TestCase):
             *extra,
         )
 
+    def test_an_id_that_differs_only_by_padding_is_the_same_record(self):
+        old = self.write("old.csv", "ID,Text\n R1 ,Same\nR2,b\n")
+        new = self.write("new.csv", "ID,Text\nR1,Same\nR2,b\n")
+        code, out, err = self.explain(old, new, "R1")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("R1 is the same in both files.", err)
+
     def test_a_workbook_cell_that_looks_the_same_names_the_hidden_character(self):
         book = self.root / "new.xlsx"
         synthetic_workbook(book, date1904=False)

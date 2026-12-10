@@ -5,7 +5,7 @@ function rowStatus(oldRow,newRow,columnNames,ignored,normalize){
   if(!oldRow)return "added";
   if(!newRow)return "removed";
   const changed=columnNames.some(name=>!ignored.has(name)
-    &&normalize(String(oldRow[name]??""))!==normalize(String(newRow[name]??"")));
+    &&normalize(String(oldRow[name]??""),name)!==normalize(String(newRow[name]??""),name));
   return changed?"changed":"unchanged";
 }
 function baselineScopeIds(rows,idColumn,system,includes){

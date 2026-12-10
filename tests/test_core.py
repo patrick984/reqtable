@@ -146,6 +146,16 @@ class ReportTests(TempFiles):
             ["ID", "Requirement", "Status", "Owner"],
         )
 
+    def test_id_cell_is_compared_trimmed_like_row_matching(self) -> None:
+        old_path = self.write("old-id.csv", "ID,Text\n R1 ,Same\nR2,b\n")
+        new_path = self.write("new-id.csv", "ID,Text\nR1,Same\nR2,b\n")
+        old = read_csv_table(str(old_path), self.config())
+        new = read_csv_table(str(new_path), self.config())
+        data = build_report_data(new, self.config(), "report.html", old)
+        self.assertEqual(data["meta"]["counts"]["changed"], 0)
+        self.assertEqual(data["rows"][0]["status"], "unchanged")
+        self.assertFalse(data["rows"][0]["cells"]["ID"]["changed"])
+
     def test_absent_empty_column_does_not_create_cell_diff(self) -> None:
         old_path = self.write("old-empty.csv", "ID,Text\nR1,Same\n")
         new_path = self.write("new-empty.csv", "ID,Text,New Column\nR1,Same,\n")

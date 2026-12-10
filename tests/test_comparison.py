@@ -51,3 +51,11 @@ assert.deepEqual(pairs.map(pair=>pair.id),["SYS-A","NEW","GONE","SAME","EDIT","S
 assert.equal(pairs.at(-1).oldRow,pairs.at(-1).newRow);
 assert.deepEqual(comparisonStatuses(current,null,"ID",columns,normalize).EDIT,"unchanged");
 """)
+
+    def test_the_id_cell_is_compared_trimmed(self):
+        self.run_js(r"""
+const names=["ID","Text"],ignored=new Set();
+const normalize=(value,name)=>name==="ID"?value.trim():value;
+assert.equal(rowStatus({ID:" R1 ",Text:"a"},{ID:"R1",Text:"a"},names,ignored,normalize),"unchanged");
+assert.equal(rowStatus({ID:" R1 ",Text:"a"},{ID:"R1",Text:"b"},names,ignored,normalize),"changed");
+""")
