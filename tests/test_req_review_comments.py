@@ -47,6 +47,20 @@ for(const url of ["javascript:alert(1)","data:text/html,x","file:///etc/passwd",
 assert.equal(link("javascript:alert(1)"),"<p>t (javascript:alert(1))</p>");
 """)
 
+    def test_image_syntax_stays_inert_literal_text(self) -> None:
+        run(r"""
+const html=text=>renderCommentMarkdown(text);
+assert.equal(html("![alt](https://x.test/a.png)"),"<p>![alt](https://x.test/a.png)</p>");
+assert.equal(html("Plain ![alt](http://x.test/a.png) end"),"<p>Plain ![alt](http://x.test/a.png) end</p>");
+assert.equal(html("![](https://x.test/a_b_c.png)"),"<p>![](https://x.test/a_b_c.png)</p>");
+assert.equal(html("![<b>](javascript:x)"),"<p>![&lt;b&gt;](javascript:x)</p>");
+assert.equal(html("![a](u) and [t](https://x.test)"),'<p>![a](u) and <a href="https://x.test">t</a></p>');
+assert.equal(html("[![a](https://x.test/i.png)](https://x.test/p)"),'<p><a href="https://x.test/p">![a](https://x.test/i.png)</a></p>');
+assert.equal(html("- ![a](https://x.test/i.png)"),"<ul><li>![a](https://x.test/i.png)</li></ul>");
+for(const text of ["![a](https://x.test/i.png)","[![a](https://x.test/i.png)](https://x.test/p)"])
+  assert.ok(!/<img|<a [^>]*i\.png/.test(html(text)),text);
+""")
+
     def test_markup_and_attribute_injection_stay_inert(self) -> None:
         run(r"""
 const hostile=[

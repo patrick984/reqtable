@@ -289,7 +289,7 @@ Cells support the following syntax:
 The following are not supported:
 
 - Raw HTML
-- Images
+- Images: `![alt](target)` stays visible as literal text, with no image and no link
 - Embedded media
 - Tables inside cells
 - Footnotes
