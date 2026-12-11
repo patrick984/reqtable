@@ -2397,7 +2397,7 @@ function markdownDiff(oldText,newText){
     for(let node=walker.nextNode();node;node=walker.nextNode()){
       const words=node.data.match(diffTokens)??[];
       nodes.push({node,start:tokens.length,words});
-      tokens.push(...words);
+      for(const word of words)tokens.push(word);
     }
     return {template,tokens,nodes};
   }

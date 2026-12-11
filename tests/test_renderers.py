@@ -13,7 +13,9 @@ class FakeText{
   replaceWith(content){
     const at=this.owner.indexOf(this);
     for(const item of content.items)if(item instanceof FakeText)item.owner=this.owner;
-    this.owner.splice(at,1,...content.items);
+    const next=this.owner.slice(0,at).concat(content.items,this.owner.slice(at+1));
+    this.owner.length=0;
+    for(const item of next)this.owner.push(item);
   }
 }
 class FakeTemplate{
@@ -259,6 +261,14 @@ assert.equal(text(diff.newHtml),words("new")+" &lt;script&gt;");
 assert.match(diff.oldHtml,/<strong>/);
 assert.match(diff.newHtml,/<em>/);
 assert.doesNotMatch(diff.unifiedHtml,/<script>/);
+""")
+
+    def test_a_cell_with_a_huge_number_of_words_still_diffs(self):
+        self.run_js(r"""
+const words=prefix=>Array.from({length:150000},(_,i)=>`${prefix}${i}`).join(" ");
+const diff=markdownDiff(words("old"),words("new"));
+assert.match(diff.oldHtml,/old149999/);
+assert.match(diff.newHtml,/new149999/);
 """)
 
 
