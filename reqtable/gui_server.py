@@ -167,11 +167,14 @@ class Session:
         self.opener(target.as_uri())
 
     def browse(self, path: str, extensions: tuple[str, ...]) -> dict[str, Any]:
-        if "\0" in path:
-            raise BadRequest("path contains a NUL character")
-        folder = (
-            (self.workdir / Path(path).expanduser()).resolve() if path else self.workdir
-        )
+        try:
+            folder = (
+                (self.workdir / Path(path).expanduser()).resolve()
+                if path
+                else self.workdir
+            )
+        except RuntimeError as exc:
+            raise GuiError(f"cannot open folder {path}: {exc}") from exc
         try:
             children = sorted(folder.iterdir(), key=lambda p: p.name.lower())
         except (OSError, NotADirectoryError) as exc:
@@ -231,7 +234,7 @@ class Session:
         return suggest_columns(role_named(query.get("role", "")), found["columns"])
 
     def script(self, steps: object, shell: object) -> dict[str, Any]:
-        if shell not in SCRIPT_NAMES:
+        if not isinstance(shell, str) or shell not in SCRIPT_NAMES:
             raise BadRequest("shell must be 'sh' or 'powershell'")
         if not isinstance(steps, list):
             raise BadRequest("steps must be a list")
@@ -251,6 +254,28 @@ class Session:
             "script": script(built, shell, self.workdir, self.launcher.shown),
             "filename": SCRIPT_NAMES[shell],
         }
+
+
+UNUSABLE_TEXT = re.compile("[\0\ud800-\udfff]")
+
+
+def refuse_unusable_text(value: object) -> None:
+    """Refuse NUL and lone surrogates in any string of a query or JSON body.
+
+    No file system call or encoder accepts them, so every path-like field would
+    otherwise need its own check.
+    """
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, str):
+            if UNUSABLE_TEXT.search(item):
+                raise BadRequest("text contains a NUL or an unpaired surrogate")
+        elif isinstance(item, dict):
+            pending.extend(item.keys())
+            pending.extend(item.values())
+        elif isinstance(item, list):
+            pending.extend(item)
 
 
 def parse_job(body: object) -> tuple[Workflow, dict[str, Any]]:
@@ -322,6 +347,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.refuse(HTTPStatus.NOT_FOUND, "not found")
         if not self.token_ok(self.headers.get(TOKEN_HEADER)):
             return self.refuse(HTTPStatus.FORBIDDEN, "missing or wrong token")
+        try:
+            refuse_unusable_text(query)
+        except BadRequest as exc:
+            return self.refuse(HTTPStatus.BAD_REQUEST, str(exc))
         routes: dict[str, Callable[[], dict[str, Any]]] = {
             "/api/workflows": lambda: {
                 "workflows": workflows_json(),
@@ -369,7 +398,11 @@ class Handler(BaseHTTPRequestHandler):
                 HTTPStatus.BAD_REQUEST, "send JSON with Content-Type: application/json"
             )
         declared = (self.headers.get("Content-Length") or "").strip()
-        if not (declared.isascii() and declared.isdigit()):
+        if not (
+            declared.isascii()
+            and declared.isdigit()
+            and len(declared) <= len(str(MAX_BODY_BYTES))
+        ):
             return self.refuse(
                 HTTPStatus.BAD_REQUEST,
                 "send a Content-Length header with the size of the body",
@@ -381,6 +414,10 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length) or b"null")
         except (ValueError, UnicodeError, RecursionError):
             return self.refuse(HTTPStatus.BAD_REQUEST, "body is not valid JSON")
+        try:
+            refuse_unusable_text(body)
+        except BadRequest as exc:
+            return self.refuse(HTTPStatus.BAD_REQUEST, str(exc))
         session = self.session
 
         def command() -> dict[str, Any]:
