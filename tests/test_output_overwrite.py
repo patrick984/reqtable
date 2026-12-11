@@ -123,5 +123,43 @@ class OutputOverwritesInputTests(CliCase):
         self.assertEqual(result.code, 0, result.stderr)
 
 
+class OutputOverwritesBaselineStoreTests(CliCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.source = self.write("x.csv", CSV)
+        self.config_path = self.config(id_column="ID", baselines={"store": "files"})
+        made = self.run_cli(
+            self.source, "-c", self.config_path, "--create-baseline", "SRR"
+        )
+        self.assertEqual(made.code, 0, made.stderr)
+        self.folder = self.root / "baselines" / "SRR"
+
+    def test_output_inside_the_store_is_refused(self) -> None:
+        for name in ("requirements.csv", "manifest.json", "source.csv", "new.html"):
+            with self.subTest(name):
+                target = self.folder / name
+                before = target.read_bytes() if target.exists() else None
+                result = self.run_cli(self.source, "-c", self.config_path, "-o", target)
+                self.assertEqual(result.code, 3, result.stderr)
+                self.assertIn("baseline store", result.stderr)
+                after = target.read_bytes() if target.exists() else None
+                self.assertEqual(after, before)
+
+    def test_gate_package_refuses_the_manifest_as_output(self) -> None:
+        manifest = self.folder / "manifest.json"
+        before = manifest.read_bytes()
+        result = self.run_cli(
+            self.source, "-c", self.config_path, "--gate-package", "SRR", "-o", manifest
+        )
+        self.assertEqual(result.code, 3, result.stderr)
+        self.assertEqual(manifest.read_bytes(), before)
+
+    def test_output_beside_the_store_is_allowed(self) -> None:
+        result = self.run_cli(
+            self.source, "-c", self.config_path, "-o", self.root / "baselines.html"
+        )
+        self.assertEqual(result.code, 0, result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
