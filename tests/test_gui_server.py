@@ -779,6 +779,44 @@ class GateTests(ServerTestCase):
         self.assertEqual([b["name"] for b in found["baselines"]], ["G1"])  # type: ignore[index]
 
 
+class MalformedRequestTests(ServerTestCase):
+    def raw_post(self, content_length: bytes, body: bytes) -> int:
+        request = (
+            b"POST /api/command HTTP/1.1\r\nHost: 127.0.0.1:%d\r\n"
+            b"Content-Type: application/json\r\n%s: %s\r\n"
+            b"Connection: close\r\n\r\n"
+            % (self.port, TOKEN_HEADER.encode(), self.token.encode())
+        )
+        request = request.replace(
+            b"Connection: close",
+            b"Content-Length: " + content_length + b"\r\nConnection: close",
+        )
+        with socket.create_connection(("127.0.0.1", self.port), timeout=5) as sock:
+            sock.sendall(request + body)
+            reply = b""
+            while chunk := sock.recv(4096):
+                reply += chunk
+        return int(reply.split(b" ", 2)[1]) if reply else 0
+
+    def assert_still_serving(self) -> None:
+        self.assertEqual(self.call("GET", "/api/workflows")[0], 200)
+
+    def test_deeply_nested_json_is_a_400(self) -> None:
+        body = b"[" * 100_000
+        self.assertEqual(self.raw_post(str(len(body)).encode(), body), 400)
+        self.assert_still_serving()
+
+    def test_a_non_ascii_digit_content_length_is_a_400(self) -> None:
+        self.assertEqual(self.raw_post("\u00b2".encode("latin-1"), b"{}"), 400)
+        self.assert_still_serving()
+
+    def test_a_nul_in_the_browse_path_is_a_400(self) -> None:
+        status, body = self.call("GET", "/api/browse?path=a%00b")
+        self.assertEqual(status, 400, body)
+        self.assertIn("error", body)
+        self.assert_still_serving()
+
+
 class SecurityTests(ServerTestCase):
     def test_api_requires_the_token(self) -> None:
         self.assertEqual(self.call("GET", "/api/workflows", token=None)[0], 403)
