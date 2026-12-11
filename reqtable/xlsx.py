@@ -535,6 +535,10 @@ def _date_styles(archive: zipfile.ZipFile, names: set[str]) -> frozenset[int]:
     return frozenset(result)
 
 
+class UncachedHeader(InputError):
+    """A header cell is a formula with no cached value, so a column has no name."""
+
+
 def _cut(
     wb: Workbook, sheet: Sheet, name: str, r1: int, c1: int, r2: int, c2: int
 ) -> Block:
@@ -546,7 +550,7 @@ def _cut(
     )
     nameless = {(r, c) for r, c in lost if r == r1}
     if nameless:
-        raise InputError(
+        raise UncachedHeader(
             f"{wb.path.name} [{name}]: header {'cell' if len(nameless) == 1 else 'cells'} "
             f"{_listed(cell_refs(nameless))} {'is a formula' if len(nameless) == 1 else 'are formulas'} with no cached value, "
             "so the column name is missing; open the file in Excel and save it again"
@@ -1156,13 +1160,13 @@ def mapping_template(
     is left out, the first error is raised.
     """
     sources: list[dict[str, Any]] = []
-    refused: list[InputError] = []
+    refused: list[UncachedHeader] = []
     with Workbook.open(path) as wb:
         for table in wb.tables:
             if table.header_rows >= 1:
                 try:
                     block = _table_block(wb, table)
-                except InputError as error:
+                except UncachedHeader as error:
                     refused.append(error)
                 else:
                     sources.append({"table": table.name, "block": block})
@@ -1172,7 +1176,7 @@ def mapping_template(
                 continue
             try:
                 block = _sheet_block(wb, sheet, first)
-            except InputError as error:
+            except UncachedHeader as error:
                 refused.append(error)
             else:
                 sources.append(
