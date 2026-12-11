@@ -13,7 +13,9 @@ class FakeText{
   replaceWith(content){
     const at=this.owner.indexOf(this);
     for(const item of content.items)if(item instanceof FakeText)item.owner=this.owner;
-    this.owner.splice(at,1,...content.items);
+    const next=this.owner.slice(0,at).concat(content.items,this.owner.slice(at+1));
+    this.owner.length=0;
+    for(const item of next)this.owner.push(item);
   }
 }
 class FakeTemplate{
