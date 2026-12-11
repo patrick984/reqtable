@@ -355,6 +355,12 @@ class Workbook:
                 ) from exc
         return self._grids[sheet.name]
 
+    def first_valued_row(self, sheet: Sheet) -> int | None:
+        """The first worksheet row holding a cell with a value, or None. Uncached formulas have no value."""
+        return min(
+            (r for (r, _), value in self.cells(sheet).items() if value), default=None
+        )
+
     def read_block(
         self, sheet: Sheet, r1: int, c1: int, r2: int, c2: int
     ) -> list[list[str]]:
@@ -555,9 +561,9 @@ def _table_block(wb: Workbook, table: Table) -> Block:
 def _sheet_block(wb: Workbook, sheet: Sheet, header_row: int | None) -> Block:
     grid = wb.cells(sheet)
     if header_row is None:
-        if not grid:
+        header_row = wb.first_valued_row(sheet)
+        if header_row is None:
             raise InputError(f"{wb.path.name}: sheet {sheet.name!r} is empty")
-        header_row = min(r for r, _ in grid)
     header_cols = [c for r, c in grid if r == header_row]
     if not header_cols:
         raise InputError(
@@ -1154,9 +1160,9 @@ def mapping_template(path: str | Path) -> dict[str, Any]:
             if table.header_rows >= 1:
                 sources.append({"table": table.name, "block": _table_block(wb, table)})
         for sheet in wb.sheets:
-            if any(t.sheet == sheet.name for t in wb.tables) or not wb.cells(sheet):
+            first = wb.first_valued_row(sheet)
+            if first is None or any(t.sheet == sheet.name for t in wb.tables):
                 continue
-            first = min(r for r, _ in wb.cells(sheet))
             sources.append(
                 {
                     "sheet": sheet.name,

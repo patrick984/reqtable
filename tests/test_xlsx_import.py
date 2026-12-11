@@ -458,15 +458,19 @@ class FormulaTests(ImportCase):
         self.assertEqual(code, 3, err)
         self.assertIn("header cell C1 is a formula with no cached value", err)
 
-    def test_uncached_header_row_names_the_cells(self) -> None:
+    def test_uncached_header_row_names_the_cells_when_chosen(self) -> None:
         rows = {
             1: "".join(f'<c r="{c}1"><f>1+1</f></c>' for c in "ABC"),
             2: _cell("A2", "R-1") + _cell("B2", "a") + _cell("C2", "x"),
         }
         workbook = write_workbook(self.root / "t.xlsx", sheet_xml=self.sheet_of(rows))
-        code, err, _ = self.imported(workbook, "--sheet", "Reqs")
-        self.assertNotEqual(code, 0)
+        code, err, _ = self.imported(workbook, "--sheet", "Reqs", "--header-row", "1")
+        self.assertEqual(code, 3, err)
         self.assertIn("header cells A1, B1, C1 are formulas with no cached value", err)
+        # Auto-detection skips a row with no values, as on main.
+        code, err, _ = self.imported(workbook, "--sheet", "Reqs")
+        self.assertEqual(code, 3, err)
+        self.assertIn("ID column 'ID' is not present", err)
 
     def title_uncached(self) -> Path:
         """An uncached title formula in A1, the header in row 2, data below."""
