@@ -365,6 +365,28 @@ def classify_verification(returncode: int, output: str) -> str:
     return "unverifiable"
 
 
+def read_manifest(path: Path) -> Manifest:
+    """Parse a files-store manifest.json. Raises OSError, ValueError or InputError when it is not one."""
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(stored, dict):
+        stored.pop("signoffs", None)
+    return Manifest.from_dict(stored)
+
+
+def baseline_folder_holding(path: str | Path) -> Path | None:
+    """The files-store baseline folder that path is inside, or None.
+
+    A folder FileStore wrote holds a manifest.json that parses as a Manifest. This needs no store
+    configuration, so it covers writers that name no input folder."""
+    for folder in Path(path).resolve().parents:
+        try:
+            read_manifest(folder / "manifest.json")
+        except (OSError, ValueError, InputError):
+            continue
+        return folder
+    return None
+
+
 class BaselineStore(ABC):
     """Where gate baselines live. Both stores keep the same manifest and the same frozen table."""
 
@@ -658,10 +680,7 @@ class FileStore(BaselineStore):
             if any(part.startswith(".") for part in relative.parts):
                 continue
             try:
-                stored = json.loads(path.read_text(encoding="utf-8"))
-                if isinstance(stored, dict):
-                    stored.pop("signoffs", None)
-                manifest = Manifest.from_dict(stored)
+                manifest = read_manifest(path)
                 if manifest.name != relative.as_posix():
                     raise ValueError("folder name does not match its manifest")
             except (OSError, ValueError, InputError) as exc:
