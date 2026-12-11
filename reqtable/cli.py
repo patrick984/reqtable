@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -418,6 +419,28 @@ def run_baseline_command(
 REVIEW_FLAGS = ("sign_off", "verify_baseline", "gate_package", "import_decisions")
 
 
+def same_file(a: str, b: str) -> bool:
+    if Path(a).resolve() == Path(b).resolve():
+        return True
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
+def refuse_output_over_input(args: argparse.Namespace) -> None:
+    """Every mode that reads files and writes --output; only --old reads git:REV as a revision."""
+    if not args.output:
+        return
+    old = None if (args.old or "").startswith("git:") else args.old
+    inputs = (args.input, old, args.new, args.extract_comments)
+    for path in (*inputs, args.config, args.import_decisions):
+        if path and same_file(path, args.output):
+            raise InputError(
+                f"--output {args.output} is the same file as the input {path}; choose another output path"
+            )
+
+
 def run_review_command(
     args: argparse.Namespace, selection: XlsxSelection, config: dict[str, object]
 ) -> int:
@@ -629,6 +652,7 @@ def run(argv: list[str] | None = None) -> int:
         and not args.explain_record
     ):
         raise ConfigError("--output is required")
+    refuse_output_over_input(args)
     selection = XlsxSelection(args.table, args.sheet, args.header_row)
     inputs = [path for path in (args.input, args.old, args.new) if path]
     if selection.given and not any(is_xlsx(path) for path in inputs):
