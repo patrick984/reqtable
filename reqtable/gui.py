@@ -875,8 +875,9 @@ def build_argv(
 PS_BARE = re.compile(r"[A-Za-z0-9_./\\:=+-]+")
 # PowerShell reads these four typographic quotes as single quotes too, and doubles them like the ASCII one.
 PS_SINGLE_QUOTE = re.compile("['\u2018\u2019\u201a\u201b]")
-# After --% a pipe or a line break ends the command, and %NAME% is replaced by an environment variable.
-PS_VERBATIM_UNSAFE = re.compile(r"[|\r\n]|%[^%]+%")
+# After --% a pipe, && or a line break ends the command, and %NAME% is replaced by an environment variable. PowerShell
+# tracks quotes there by its own rules, so these are refused wherever they stand.
+PS_VERBATIM_UNSAFE = re.compile(r"[|\r\n]|&&|%[^%]+%")
 
 
 def quote_powershell(token: str) -> str:
@@ -935,8 +936,8 @@ def _command(argv: Sequence[str], program: Program, shell: Shell) -> str:
         # It has no escape for what PowerShell still reads there, so such a value is refused.
         if any(PS_VERBATIM_UNSAFE.search(t) for t in argv):
             raise GuiError(
-                "PowerShell cannot pass this command: one value needs a double quote, and a value has a pipe (|), a "
-                "line break or a %name% pair. Use the macOS / Linux (sh) command, or change the value."
+                "PowerShell cannot pass this command: one value needs a double quote, and a value has a pipe (|), "
+                "&&, a line break or a %name% pair. Use the macOS / Linux (sh) command, or change the value."
             )
         return " ".join(
             [
