@@ -66,6 +66,27 @@ class PageTests(unittest.TestCase):
 
 
 @unittest.skipUnless(NODE, "node is not installed")
+class SaveScriptTests(unittest.TestCase):
+    def saved(self, filename: str) -> object:
+        """The text of the file the browser downloads when a script is saved."""
+        setup = (
+            "var saved = null; Blob = function (parts) { saved = parts.join(''); };"
+            "URL = { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} };"
+            "document.body = { append: () => {} }; h = () => ({ click: () => {}, remove: () => {} });"
+            f"saveScript({{ script: 'line\\n', filename: {json.dumps(filename)} }});"
+        )
+        return evaluate("saved", setup)
+
+    def test_a_powershell_script_starts_with_a_byte_order_mark(self) -> None:
+        # Windows PowerShell 5.1 reads a script without one in the ANSI code page, where part of a UTF-8 letter can
+        # become a quote and end a value.
+        self.assertEqual(self.saved("reqtable-workflow.ps1"), "\ufeffline\n")
+
+    def test_an_sh_script_has_no_byte_order_mark(self) -> None:
+        self.assertEqual(self.saved("reqtable-workflow.sh"), "line\n")
+
+
+@unittest.skipUnless(NODE, "node is not installed")
 class RouteTests(unittest.TestCase):
     def route_of(self, hash: str) -> object:
         return evaluate("parseRoute()", "location.hash = " + json.dumps(hash) + ";")
