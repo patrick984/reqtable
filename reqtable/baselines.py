@@ -197,12 +197,12 @@ class BaselineName:
 
     @classmethod
     def parse(cls, text: str) -> BaselineName:
-        head, slash, system = text.partition("/")
+        head, _, system = text.partition("/")
         match = re.fullmatch(r"(.+?)(?:-(\d+))?", head)
         if not match:
             raise InputError(f"invalid baseline name {text!r}")
         number = int(match.group(2)) if match.group(2) else None
-        return cls(match.group(1), number, system if slash else None)
+        return cls(match.group(1), number, system or None)
 
     def __str__(self) -> str:
         assert self.number is not None
