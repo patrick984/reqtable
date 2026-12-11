@@ -11,7 +11,7 @@ from typing import Any
 from . import __version__
 from .baselines import (
     BaselineStore,
-    Manifest,
+    baseline_folder_holding,
     build_controls,
     create_baseline,
     current_user,
@@ -442,29 +442,6 @@ def refuse_output_over_input(args: argparse.Namespace) -> None:
             )
 
 
-def refuse_output_in_baseline_folder(output: str) -> None:
-    """A folder FileStore wrote holds a manifest.json that parses as a Manifest.
-
-    This needs no anchor, so it also covers --extract-comments, which names no input folder.
-    """
-    for folder in Path(output).resolve().parents:
-        try:
-            Manifest.from_dict(
-                {
-                    k: v
-                    for k, v in json.loads(
-                        (folder / "manifest.json").read_text(encoding="utf-8")
-                    ).items()
-                    if k != "signoffs"
-                }
-            )
-        except (OSError, ValueError, InputError, AttributeError, TypeError, KeyError):
-            continue
-        raise InputError(
-            f"--output {output} is inside the baseline folder {folder}; choose another output path"
-        )
-
-
 def refuse_output_in_baseline_store(
     args: argparse.Namespace, config: dict[str, Any]
 ) -> None:
@@ -481,7 +458,11 @@ def refuse_output_in_baseline_store(
             raise InputError(
                 f"--output {args.output} is inside the baseline store {directory}; choose another output path"
             )
-    refuse_output_in_baseline_folder(args.output)
+    folder = baseline_folder_holding(args.output)
+    if folder:
+        raise InputError(
+            f"--output {args.output} is inside the baseline folder {folder}; choose another output path"
+        )
 
 
 def run_review_command(
@@ -612,6 +593,11 @@ def run_new_document(args: argparse.Namespace) -> int:
         )
     prefix = clean_prefix(args.id_prefix) if args.id_prefix else DEFAULT_PREFIX
     parts = [part for part in PARTS if getattr(args, part.dest)]
+    folder = baseline_folder_holding(args.new_document)
+    if folder:
+        raise InputError(
+            f"--new-document {args.new_document} is inside the baseline folder {folder}; choose another path"
+        )
     count = write_starter(args.new_document, prefix, parts)
     print(f"Wrote {args.new_document} with {count} records")
     return 0

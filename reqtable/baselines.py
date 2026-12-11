@@ -284,9 +284,23 @@ class Manifest:
         )
 
 
+def require_plain_name(gate: str, system: str | None) -> None:
+    """A new baseline name is a folder path under the store, so each part must be plain and visible.
+
+    Only creation applies this. A baseline an older version made keeps whatever name it has, and
+    reading must still find it."""
+    parts = [gate] if system is None else [gate, *system.split("/")]
+    if any(not part or part[0] == "." or "\\" in part for part in parts):
+        raise InputError(
+            f"cannot create a baseline for gate {gate!r} system {system!r}: "
+            "each part of the name must be non-empty, must not start with '.' and must not contain '\\'"
+        )
+
+
 def next_name(
     existing: Iterable[Manifest], gate: str, system: str | None
 ) -> tuple[BaselineName, str | None]:
+    require_plain_name(gate, system)
     siblings = [m for m in existing if m.gate == gate and m.system == system]
     if not siblings:
         return BaselineName(gate, 1, system), None
@@ -363,6 +377,28 @@ def classify_verification(returncode: int, output: str) -> str:
     if re.search(r"bad signature|incorrect signature|invalid signature", text):
         return "bad"
     return "unverifiable"
+
+
+def read_manifest(path: Path) -> Manifest:
+    """Parse a files-store manifest.json. Raises OSError, ValueError or InputError when it is not one."""
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(stored, dict):
+        stored.pop("signoffs", None)
+    return Manifest.from_dict(stored)
+
+
+def baseline_folder_holding(path: str | Path) -> Path | None:
+    """The files-store baseline folder that path is inside, or None.
+
+    A folder FileStore wrote holds a manifest.json that parses as a Manifest. This needs no store
+    configuration, so it covers writers that name no input folder."""
+    for folder in Path(path).resolve().parents:
+        try:
+            read_manifest(folder / "manifest.json")
+        except (OSError, ValueError, InputError):
+            continue
+        return folder
+    return None
 
 
 class BaselineStore(ABC):
@@ -658,10 +694,7 @@ class FileStore(BaselineStore):
             if any(part.startswith(".") for part in relative.parts):
                 continue
             try:
-                stored = json.loads(path.read_text(encoding="utf-8"))
-                if isinstance(stored, dict):
-                    stored.pop("signoffs", None)
-                manifest = Manifest.from_dict(stored)
+                manifest = read_manifest(path)
                 if manifest.name != relative.as_posix():
                     raise ValueError("folder name does not match its manifest")
             except (OSError, ValueError, InputError) as exc:
@@ -676,7 +709,21 @@ class FileStore(BaselineStore):
             raise InputError(
                 f"baseline name {manifest.name!r} would leave {self.directory}"
             )
+        holder = baseline_folder_holding(target)
+        if holder:
+            raise InputError(
+                f"gate {manifest.gate} already has a baseline in {holder}, "
+                f"and {manifest.name} would be written inside it"
+            )
         if target.exists():
+            below = [
+                m.parent for m in target.rglob("manifest.json") if m.parent != target
+            ]
+            if below:
+                raise InputError(
+                    f"gate {manifest.gate} already has a baseline in {below[0]}, "
+                    f"inside the folder {target} that {manifest.name} would use"
+                )
             raise InputError(
                 f"baseline folder {target} already exists; baselines are never overwritten"
             )

@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from .baselines import baseline_folder_holding
 from .checks import DEFAULT_CHECKS
 from .core import (
     ConfigError,
@@ -1072,6 +1073,11 @@ def save_mapping(
     target = workdir / path
     if target.suffix.lower() != ".json":
         raise GuiError("The mapping file name must end in .json.")
+    folder = baseline_folder_holding(target)
+    if folder:
+        raise GuiError(
+            f"{path} is inside the baseline folder {folder}. Choose another place to save the mapping."
+        )
     if target.exists() and not overwrite:
         return {"exists": True, "path": str(target)}
     atomic_write_text(str(target), json.dumps(mapping, indent=2) + "\n")
