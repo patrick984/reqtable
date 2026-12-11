@@ -385,6 +385,10 @@ class FormulaTests(ImportCase):
             [],
         )
 
+    def test_inline_string_formula_has_its_value_and_does_not_warn(self) -> None:
+        cell = '<c r="E3" t="inlineStr"><f>A3</f><is><t>hi</t></is></c>'
+        self.assertEqual(self.formula_warnings((3, cell)), [])
+
     def test_boolean_formula_without_cached_value_warns(self) -> None:
         (warning,) = self.formula_warnings((3, '<c r="E3" t="b"><f>TRUE</f></c>'))
         self.assertTrue(

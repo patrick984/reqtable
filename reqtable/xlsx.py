@@ -249,8 +249,8 @@ class Workbook:
     _grids: dict[str, dict[tuple[int, int], str]] = field(
         default_factory=dict, repr=False
     )
-    # Formula cells with no cached value, by sheet name; they read as blank.
-    uncached: dict[str, list[str]] = field(default_factory=dict, repr=False)
+    # Formula cells with no cached value, by sheet name, as (row, column); their result is missing.
+    uncached: dict[str, set[tuple[int, int]]] = field(default_factory=dict, repr=False)
 
     def __enter__(self) -> "Workbook":
         return self
@@ -440,12 +440,12 @@ class Workbook:
                         col_number += 1
                     value = self._value(element)
                     if (
-                        value == ""
-                        and element.find("m:f", NS) is not None
+                        element.find("m:f", NS) is not None
                         and element.find("m:v", NS) is None
+                        and element.find("m:is", NS) is None
                     ):
-                        self.uncached.setdefault(sheet.name, []).append(
-                            f"{column_name(col_number)}{row_number}"
+                        self.uncached.setdefault(sheet.name, set()).add(
+                            (row_number, col_number)
                         )
                     if value != "":
                         yield (row_number, col_number), value
@@ -786,12 +786,23 @@ def _listed(items: list[str], limit: int = 12) -> str:
     )
 
 
-def _uncached_formulas(wb: Workbook, file: str) -> list[str]:
-    """One warning per sheet that was read and has formula cells with no cached value."""
+def _uncached_formulas(wb: Workbook, blocks: list[Block], file: str) -> list[str]:
+    """One warning per sheet with formula cells, inside an imported block, that have no cached value."""
+    found: dict[str, set[tuple[int, int]]] = {}
+    for block in blocks:
+        last_row = block.first_row + len(block.rows) - 1
+        last_col = block.first_col + len(block.rows[0]) - 1
+        found.setdefault(block.sheet, set()).update(
+            (row, col)
+            for row, col in wb.uncached.get(block.sheet, ())
+            if block.first_row <= row <= last_row and block.first_col <= col <= last_col
+        )
     return [
         f"{file} [{sheet}]: {len(refs)} formula {'cell has' if len(refs) == 1 else 'cells have'} "
-        f"no cached value and imported blank: {_listed(refs)}; open the file in Excel and save it again"
-        for sheet, refs in wb.uncached.items()
+        f"no cached value, so {'its result is' if len(refs) == 1 else 'their results are'} missing: "
+        f"{_listed([f'{column_name(c)}{r}' for r, c in sorted(refs)])}; open the file in Excel and save it again"
+        for sheet, refs in found.items()
+        if refs
     ]
 
 
@@ -1053,22 +1064,20 @@ def import_workbook(
     """Read one workbook the lenient way: configured sources or the selected block, IDs repaired, comments mapped."""
     with Workbook.open(path) as wb:
         if sources:
-            parts = [
-                _map_source(
-                    select_block(
-                        wb,
-                        XlsxSelection(
-                            s.get("table"), s.get("sheet"), s.get("header_row")
-                        ),
-                    ),
-                    s,
-                    id_column,
-                    traceability,
+            blocks = [
+                select_block(
+                    wb,
+                    XlsxSelection(s.get("table"), s.get("sheet"), s.get("header_row")),
                 )
                 for s in sources
             ]
+            parts = [
+                _map_source(b, s, id_column, traceability)
+                for b, s in zip(blocks, sources)
+            ]
         else:
-            parts = [_plain_part(select_block(wb, selection))]
+            blocks = [select_block(wb, selection)]
+            parts = [_plain_part(blocks[0])]
         file = Path(path).name
         records = [part for part in parts if part.keys is None]
         warnings = _repair_ids(records, id_column, file)
@@ -1088,7 +1097,7 @@ def import_workbook(
                 if part.keys is not None:
                     warnings += _merge(block, part, id_column, list_columns, file)
             block = Block(" + ".join(p.name for p in parts), block.rows)
-        warnings += _uncached_formulas(wb, file)
+        warnings += _uncached_formulas(wb, blocks, file)
         label = f"{file} [{block.name}]"
         found: list[dict[str, Any]] = []
         if comments:
