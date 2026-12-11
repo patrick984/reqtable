@@ -80,6 +80,16 @@ class BuildArgvTests(unittest.TestCase):
             ],
         )
 
+    def test_a_waiver_reason_with_a_nul_is_refused(self) -> None:
+        with self.assertRaisesRegex(GuiError, "Waive a failing check: .*NUL"):
+            build_argv(
+                workflow_named("create_baseline"),
+                {
+                    "input": "reqs.csv",
+                    "waivers": [{"check": "g1-level", "reason": "x\0y"}],
+                },
+            )
+
     def test_develop_card_always_emits_develop_mode_and_has_no_mode_field(self) -> None:
         develop = workflow_named("develop")
         self.assertNotIn("document_mode", [f.name for f in develop.fields])

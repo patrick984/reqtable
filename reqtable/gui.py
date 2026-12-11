@@ -797,6 +797,8 @@ def _waiver_args(field: Field, rows: object) -> list[str]:
             continue
         if not check or not reason:
             raise GuiError("Each waiver needs both the check and the reason")
+        if "\0" in check + reason:
+            raise GuiError(f"{field.label}: a value cannot contain a NUL character")
         if "," in check or check.startswith("-"):
             raise GuiError(f"{check!r} is not a check ID")
         argv += [
@@ -846,6 +848,8 @@ def build_argv(
             continue
         if field.requires and not given.get(field.requires):
             continue
+        if "\0" in value:
+            raise GuiError(f"{field.label}: a value cannot contain a NUL character")
         if not value:
             if field.required:
                 missing.append(field.label)
