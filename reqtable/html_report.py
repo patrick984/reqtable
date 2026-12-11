@@ -1488,13 +1488,18 @@ function cancelCellEdit(){
   render();
   focusRequirement(rid,column);
 }
+// Text a user typed or pasted becomes a value without trailing whitespace, but a value the user left as it was stays byte for byte.
+function committedValue(text,stored){
+  const value=text.replace(/\r\n?/g,"\n"),before=String(stored??"");
+  return value===before.replace(/\r\n?/g,"\n")?before:value.trimEnd();
+}
 function applyCellEdit(form,next,continueAtEntry=false){
   const sameRow=next?.row===cellPosition(form.closest("[data-grid-cell]")).row;
   const nextId=next&&grid.display[next.row]?.id;
   const nextColumn=next&&visibleColumns()[next.column]?.name;
   let id=form.dataset.rowId;
-  const column=form.dataset.column,value=form.querySelector("textarea").value.replace(/\r\n?/g,"\n").trimEnd();
-  const row=findCurrentRow(id);
+  const column=form.dataset.column,row=findCurrentRow(id);
+  const value=committedValue(form.querySelector("textarea").value,row?.[column]);
   let changes=null;
   if(id===""&&value){
     remember();
@@ -1936,7 +1941,7 @@ function applyPasteText(text){
         alert(`Cannot paste into ${column??"a column beyond the table"}. Select editable columns.`);
         return;
       }
-      const value=text.replace(/\r\n?/g,"\n").trimEnd();
+      const value=committedValue(text,row[column]);
       if(row[column]!==value)changes.push({row,column,value});
     }
   }
