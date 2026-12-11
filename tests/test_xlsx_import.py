@@ -6,7 +6,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from reqtable.xlsx import XlsxSelection, mapping_template, read_selection
+from reqtable.xlsx import XlsxSelection, describe, mapping_template, read_selection
 from reqtable.core import ConfigError, validate_xlsx_sources
 from test_xlsx_mapping import MAIN_NS, REL_NS, _cell, _sheet_xml, report_data, run_cli
 
@@ -546,6 +546,34 @@ class FormulaTests(ImportCase):
         code, err, _ = self.imported(workbook)
         self.assertEqual(code, 3, err)
         self.assertIn("header cell B1 is a formula with no cached value", err)
+
+    def test_gui_columns_names_an_uncached_header_cell(self) -> None:
+        from reqtable.gui_lookups import columns
+
+        write_workbook(self.root / "h.xlsx", sheet_xml=self.header_formula_sheet())
+        found = columns(self.root, {"path": "h.xlsx", "sheet": "Reqs"})
+        self.assertEqual(found["columns"], [])
+        self.assertIn(
+            "header cell B1 is a formula with no cached value", found["error"]
+        )
+
+    def test_gui_columns_counts_a_row_of_only_uncached_cells_and_says_so(self) -> None:
+        from reqtable.gui_lookups import columns
+
+        sheet = self.sheet_of(self.tail_rows(_cell))
+        write_workbook(self.root / "t.xlsx", sheet_xml=sheet)
+        found = columns(self.root, {"path": "t.xlsx", "sheet": "Reqs"})
+        self.assertEqual(found["row_count"], 3)
+        self.assertIn("A4, B4, C4", found["note"])
+
+    def test_describe_marks_an_uncached_table_header_cell(self) -> None:
+        table = f'<table xmlns="{MAIN_NS}" name="T" displayName="T" ref="A1:B2"/>'
+        workbook = write_workbook(
+            self.root / "t.xlsx", sheet_xml=self.header_formula_sheet(), table=table
+        )
+        self.assertIn(
+            "headers: ID, (B1: formula with no cached value)", describe(workbook)
+        )
 
     def test_uncached_title_inside_the_block_still_warns(self) -> None:
         rows = {

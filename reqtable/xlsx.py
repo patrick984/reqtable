@@ -538,11 +538,19 @@ def _date_styles(archive: zipfile.ZipFile, names: set[str]) -> frozenset[int]:
 def _cut(
     wb: Workbook, sheet: Sheet, name: str, r1: int, c1: int, r2: int, c2: int
 ) -> Block:
+    """The one place a sheet or table block is built, so every reader inherits the header check."""
     lost = frozenset(
         (r, c)
         for r, c in wb.uncached.get(sheet.name, ())
         if r1 <= r <= r2 and c1 <= c <= c2
     )
+    nameless = {(r, c) for r, c in lost if r == r1}
+    if nameless:
+        raise InputError(
+            f"{wb.path.name} [{name}]: header {'cell' if len(nameless) == 1 else 'cells'} "
+            f"{_listed(cell_refs(nameless))} {'is a formula' if len(nameless) == 1 else 'are formulas'} with no cached value, "
+            "so the column name is missing; open the file in Excel and save it again"
+        )
     return Block(name, wb.read_block(sheet, r1, c1, r2, c2), r1, c1, sheet.name, lost)
 
 
@@ -814,25 +822,14 @@ def _uncached_formulas(blocks: list[Block], file: str) -> list[str]:
     return [
         f"{file} [{sheet}]: {len(refs)} formula {'cell has' if len(refs) == 1 else 'cells have'} "
         f"no cached value, so {'its result is' if len(refs) == 1 else 'their results are'} missing: "
-        f"{_listed(_refs(refs))}; open the file in Excel and save it again"
+        f"{_listed(cell_refs(refs))}; open the file in Excel and save it again"
         for sheet, refs in found.items()
         if refs
     ]
 
 
-def _refs(cells: set[tuple[int, int]] | frozenset[tuple[int, int]]) -> list[str]:
+def cell_refs(cells: set[tuple[int, int]] | frozenset[tuple[int, int]]) -> list[str]:
     return [f"{column_name(c)}{r}" for r, c in sorted(cells)]
-
-
-def _require_header(block: Block, file: str) -> None:
-    """A header cell that is a formula without a cached value has no column name, so the import stops and says which."""
-    lost = {(r, c) for r, c in block.uncached if r == block.first_row}
-    if lost:
-        raise InputError(
-            f"{file} [{block.name}]: header {'cell' if len(lost) == 1 else 'cells'} "
-            f"{_listed(_refs(lost))} {'is a formula' if len(lost) == 1 else 'are formulas'} with no cached value, "
-            "so the column name is missing; open the file in Excel and save it again"
-        )
 
 
 def _repair_ids(parts: list[Part], id_column: str | None, file: str) -> list[str]:
@@ -1103,8 +1100,6 @@ def import_workbook(
             ]
         else:
             blocks = [select_block(wb, selection)]
-        for b in blocks:
-            _require_header(b, file)
         if sources:
             parts = [
                 _map_source(b, s, id_column, traceability)
@@ -1202,7 +1197,15 @@ def describe(path: str | Path) -> str:
             headers = ""
             if table.header_rows >= 1:
                 r1, c1, _, c2 = _range(table.ref)
-                row = wb.read_block(wb.sheet_named(table.sheet), r1, c1, r1, c2)[0]
+                sheet = wb.sheet_named(table.sheet)
+                names = wb.read_block(sheet, r1, c1, r1, c2)[0]
+                lost = wb.uncached.get(sheet.name, ())
+                row = [
+                    f"({column_name(c)}{r1}: formula with no cached value)"
+                    if (r1, c) in lost
+                    else name
+                    for c, name in enumerate(names, c1)
+                ]
                 headers = "  headers: " + ", ".join(row)
             lines.append(
                 f"  {table.name}  sheet: {table.sheet}  ref: {table.ref}{headers}"
