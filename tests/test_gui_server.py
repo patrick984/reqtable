@@ -945,6 +945,17 @@ class MalformedRequestTests(ServerTestCase):
                 self.assertEqual(status, 400, body)
                 self.assert_still_serving()
 
+    def test_a_non_text_workflow_is_a_400(self) -> None:
+        for path, body in (
+            ("/api/command", {"workflow": ["report"], "values": {}}),
+            ("/api/run", {"workflow": {"a": 1}, "values": {}}),
+            ("/api/script", {"steps": [{"workflow": ["report"]}], "shell": "sh"}),
+        ):
+            with self.subTest(path=path, body=body):
+                status, answer = self.post(path, body)
+                self.assertEqual(status, 400, answer)
+                self.assert_still_serving()
+
 
 class SecurityTests(ServerTestCase):
     def test_api_requires_the_token(self) -> None:
