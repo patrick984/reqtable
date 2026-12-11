@@ -552,6 +552,16 @@ class FormulaTests(ImportCase):
         with self.assertRaisesRegex(Exception, r"header cell B1 is a formula"):
             read_selection(workbook, XlsxSelection(None, "Calc", None))
 
+    def test_mapping_template_still_refuses_a_table_with_a_bad_range(self) -> None:
+        # Only an uncached header is skipped; a corrupt table is still an error for the whole workbook.
+        table = f'<table xmlns="{MAIN_NS}" name="T" displayName="T" ref="garbage"/>'
+        workbook = write_workbook(
+            self.root / "bad.xlsx", table=table, side_sheet_xml=_sheet_xml(GRID)
+        )
+        code, out, err = run_cli("--xlsx-mapping-template", str(workbook))
+        self.assertEqual(code, 3, out)
+        self.assertIn("invalid cell reference 'garbage'", err)
+
     def test_select_block_names_an_uncached_header_cell(self) -> None:
         workbook = write_workbook(
             self.root / "h.xlsx", sheet_xml=self.header_formula_sheet()
