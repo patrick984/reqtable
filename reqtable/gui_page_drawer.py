@@ -32,7 +32,10 @@ async function withScript(use) {
   catch (e) { announce(e.message); alert(e.message); }
 }
 function saveScript(data) {
-  const url = URL.createObjectURL(new Blob([data.script], { type: "text/plain" }));
+  // Windows PowerShell 5.1 reads a script without a byte order mark in the ANSI code page, where part of a UTF-8 letter
+  // such as ő becomes a quote that ends a value.
+  const bom = data.filename.endsWith(".ps1") ? "\ufeff" : "";
+  const url = URL.createObjectURL(new Blob([bom + data.script], { type: "text/plain" }));
   const link = h("a", { href: url, download: data.filename }); document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
