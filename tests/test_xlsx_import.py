@@ -545,8 +545,8 @@ class FormulaTests(ImportCase):
             [s["sheet"] for s in json.loads(out)["xlsx"]["sources"]], ["Reqs"]
         )
         self.assertIn(
-            "warning: side.xlsx [Calc]: skipped, header cell B1 is a formula with no "
-            "cached value; open the file in Excel and save it again",
+            "warning: skipped side.xlsx [Calc]: header cell B1 is a formula with no "
+            "cached value, so the column name is missing; open the file in Excel and save it again",
             err,
         )
         with self.assertRaisesRegex(Exception, r"header cell B1 is a formula"):

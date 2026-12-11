@@ -638,7 +638,11 @@ def run(argv: list[str] | None = None) -> int:
         print(describe(args.list_tables))
         return 0
     if args.xlsx_mapping_template:
-        print(json.dumps(mapping_template(args.xlsx_mapping_template), indent=2))
+        skipped: list[str] = []
+        template = mapping_template(args.xlsx_mapping_template, skipped)
+        for message in skipped:
+            print(f"warning: {message}", file=sys.stderr)
+        print(json.dumps(template, indent=2))
         return 0
     baseline_command = bool(args.create_baseline or args.list_baselines)
     review_command = [flag for flag in REVIEW_FLAGS if getattr(args, flag)]
