@@ -159,6 +159,25 @@ class RunTests(ServerTestCase):
         self.assertEqual(status, 200)
         self.assertEqual(self.opened, [(self.root / "out.html").as_uri()])
 
+    def test_a_value_powershell_cannot_carry_leaves_the_sh_command_intact(self) -> None:
+        values = {**self.VALUES, "title": 'a"b | c'}
+        status, preview = self.post(
+            "/api/command", {"workflow": "report", "values": values}
+        )
+        self.assertEqual(status, 200)
+        self.assertIn("'a\"b | c'", str(preview["sh"]))
+        self.assertTrue(str(preview["powershell"]).startswith("# PowerShell cannot"))
+        self.assertEqual(str(preview["powershell"]).count("\n"), 0)
+        status, result = self.post(
+            "/api/script",
+            {
+                "steps": [{"workflow": "report", "values": values}],
+                "shell": "powershell",
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertIn("PowerShell cannot pass", str(result["error"]))
+
     def test_script_is_built_from_the_same_steps(self) -> None:
         steps = [
             {"workflow": "report", "values": self.VALUES},
