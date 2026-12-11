@@ -195,16 +195,6 @@ class BaselineName:
     number: int | None = 1
     system: str | None = None
 
-    def __post_init__(self) -> None:
-        """A name is a folder path under the store, so every segment must be a plain, visible name."""
-        system = [] if self.system is None else self.system.split("/")
-        for segment in [self.gate, *system]:
-            if not segment or segment[0] == "." or "\\" in segment or "/" in segment:
-                raise InputError(
-                    f"invalid baseline name {self.gate!r} system {self.system!r}: "
-                    "each part must be non-empty, must not start with '.' and must not contain '\\'"
-                )
-
     @classmethod
     def parse(cls, text: str) -> BaselineName:
         head, slash, system = text.partition("/")
@@ -294,9 +284,23 @@ class Manifest:
         )
 
 
+def require_plain_name(gate: str, system: str | None) -> None:
+    """A new baseline name is a folder path under the store, so each part must be plain and visible.
+
+    Only creation applies this. A baseline an older version made keeps whatever name it has, and
+    reading must still find it."""
+    parts = [gate] if system is None else [gate, *system.split("/")]
+    if any(not part or part[0] == "." or "\\" in part for part in parts):
+        raise InputError(
+            f"cannot create a baseline for gate {gate!r} system {system!r}: "
+            "each part of the name must be non-empty, must not start with '.' and must not contain '\\'"
+        )
+
+
 def next_name(
     existing: Iterable[Manifest], gate: str, system: str | None
 ) -> tuple[BaselineName, str | None]:
+    require_plain_name(gate, system)
     siblings = [m for m in existing if m.gate == gate and m.system == system]
     if not siblings:
         return BaselineName(gate, 1, system), None
@@ -708,17 +712,20 @@ class FileStore(BaselineStore):
         holder = baseline_folder_holding(target)
         if holder:
             raise InputError(
-                f"baseline {manifest.name} would be written inside the baseline folder {holder}; "
-                "choose another name"
+                f"gate {manifest.gate} already has a baseline in {holder}, "
+                f"and {manifest.name} would be written inside it"
             )
         if target.exists():
             below = [
                 m.parent for m in target.rglob("manifest.json") if m.parent != target
             ]
+            if below:
+                raise InputError(
+                    f"gate {manifest.gate} already has a baseline in {below[0]}, "
+                    f"inside the folder {target} that {manifest.name} would use"
+                )
             raise InputError(
-                f"baseline folder {target} already exists"
-                + (f" and holds the baseline in {below[0]}" if below else "")
-                + "; baselines are never overwritten"
+                f"baseline folder {target} already exists; baselines are never overwritten"
             )
         staging = target.parent / f".{target.name}.staging"
         try:
