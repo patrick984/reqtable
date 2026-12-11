@@ -116,7 +116,7 @@ const r=row("R1",0,{ID:cell("R1","R1"),Text:cell("a","a")});
 assert.ok(!renderCell(r,column("ID")).includes("comment-button"));
 const text=renderCell(r,column("Text"));
 assert.ok(text.includes('data-comment-row="R1"')&&text.includes('data-comment-column="Text"'));
-assert.ok(text.includes("<path d='M6 2.5v7M2.5 6h7'/></svg></button>"));
+assert.ok(text.includes("</button>")&&!text.includes("<svg")&&text.includes('aria-label="Add comment for R1, Text"'));
 const entry=row("",1,{ID:cell("",""),Text:cell("","")});
 assert.ok(!renderCell(entry,column("Text")).includes("comment-button"));
 """)
