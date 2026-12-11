@@ -86,6 +86,7 @@ class BuildArgvTests(unittest.TestCase):
                 workflow_named("create_baseline"),
                 {
                     "input": "reqs.csv",
+                    "gate": "SRR",
                     "waivers": [{"check": "g1-level", "reason": "x\0y"}],
                 },
             )
