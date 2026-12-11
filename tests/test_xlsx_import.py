@@ -507,6 +507,46 @@ class FormulaTests(ImportCase):
         with self.assertRaisesRegex(Exception, "is empty"):
             read_selection(workbook, XlsxSelection(None, "Reqs", None))
 
+    def header_formula_sheet(self) -> str:
+        return self.sheet_of(
+            {
+                1: _cell("A1", "ID") + '<c r="B1"><f>"Text"</f></c>',
+                2: _cell("A2", "R-1") + _cell("B2", "a"),
+            }
+        )
+
+    def test_mapping_template_names_an_uncached_header_cell(self) -> None:
+        workbook = write_workbook(
+            self.root / "h.xlsx", sheet_xml=self.header_formula_sheet()
+        )
+        with self.assertRaisesRegex(
+            Exception, r"header cell B1 is a formula with no cached value"
+        ):
+            mapping_template(workbook)
+
+    def test_select_block_names_an_uncached_header_cell(self) -> None:
+        workbook = write_workbook(
+            self.root / "h.xlsx", sheet_xml=self.header_formula_sheet()
+        )
+        with self.assertRaisesRegex(
+            Exception, r"header cell B1 is a formula with no cached value"
+        ):
+            read_selection(workbook, XlsxSelection(None, "Reqs", None))
+
+    def test_every_entry_point_names_an_uncached_table_header_cell(self) -> None:
+        table = f'<table xmlns="{MAIN_NS}" name="T" displayName="T" ref="A1:B2"/>'
+        workbook = write_workbook(
+            self.root / "t.xlsx", sheet_xml=self.header_formula_sheet(), table=table
+        )
+        pattern = r"header cell B1 is a formula with no cached value"
+        with self.assertRaisesRegex(Exception, pattern):
+            mapping_template(workbook)
+        with self.assertRaisesRegex(Exception, pattern):
+            read_selection(workbook, XlsxSelection("T", None, None))
+        code, err, _ = self.imported(workbook)
+        self.assertEqual(code, 3, err)
+        self.assertIn("header cell B1 is a formula with no cached value", err)
+
     def test_uncached_title_inside_the_block_still_warns(self) -> None:
         rows = {
             1: _cell("A1", "ID") + _cell("B1", "Text"),
