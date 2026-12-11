@@ -160,6 +160,35 @@ class OutputOverwritesBaselineStoreTests(CliCase):
         )
         self.assertEqual(result.code, 0, result.stderr)
 
+    def test_extract_comments_refuses_a_baseline_file_as_output(self) -> None:
+        report = self.root / "rep.html"
+        made = self.run_cli(self.source, "-c", self.config_path, "-o", report)
+        self.assertEqual(made.code, 0, made.stderr)
+        for name in ("requirements.csv", "manifest.json", "source.csv"):
+            with self.subTest(name):
+                target = self.folder / name
+                before = target.read_bytes()
+                result = self.run_cli(
+                    "--extract-comments", report, "-c", self.config_path, "-o", target
+                )
+                self.assertEqual(result.code, 3, result.stderr)
+                self.assertIn("baseline", result.stderr)
+                self.assertEqual(target.read_bytes(), before)
+
+    def test_extract_comments_to_an_ordinary_folder_is_allowed(self) -> None:
+        report = self.root / "rep.html"
+        made = self.run_cli(self.source, "-c", self.config_path, "-o", report)
+        self.assertEqual(made.code, 0, made.stderr)
+        for out in (
+            self.root / "comments.csv",
+            self.root / "baselines" / "comments.csv",
+        ):
+            with self.subTest(out.name):
+                result = self.run_cli(
+                    "--extract-comments", report, "-c", self.config_path, "-o", out
+                )
+                self.assertEqual(result.code, 0, result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
