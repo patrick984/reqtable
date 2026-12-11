@@ -332,34 +332,64 @@ class RepairTests(ImportCase):
 
 
 class FormulaTests(ImportCase):
-    def formula_sheet(self) -> str:
-        """GRID with E3 a formula that has no cached <v> and E6 a formula that has one."""
+    def formula_sheet(self, *cells: tuple[int, str]) -> str:
+        """GRID with each (row, cell xml) appended to the end of that worksheet row."""
         xml = _sheet_xml(GRID)
-        for row, cell in (
-            (3, '<c r="E3"><f>1+1</f></c>'),
-            (6, '<c r="E6"><f>1+1</f><v>2</v></c>'),
-        ):
+        for row, cell in cells:
             at = xml.index("</row>", xml.index(f'<row r="{row}">'))
             xml = xml[:at] + cell + xml[at:]
         return xml
 
-    def test_formula_without_cached_value_warns_with_sheet_and_cell(self) -> None:
-        workbook = write_workbook(self.root / "f.xlsx", sheet_xml=self.formula_sheet())
+    def formula_warnings(self, *cells: tuple[int, str]) -> list[str]:
+        workbook = write_workbook(
+            self.root / "f.xlsx", sheet_xml=self.formula_sheet(*cells)
+        )
         code, err, data = self.report(workbook)
         self.assertEqual(code, 0, err)
-        warning = (
-            "f.xlsx [Reqs]: 1 formula cell has no cached value and imported blank: E3; "
-            "open the file in Excel and save it again"
+        return [w for w in data["meta"]["warnings"] if "formula" in w]
+
+    def test_formula_without_cached_value_warns_with_sheet_and_cell(self) -> None:
+        workbook = write_workbook(
+            self.root / "f.xlsx",
+            sheet_xml=self.formula_sheet(
+                (3, '<c r="E3"><f>1+1</f></c>'),
+                (6, '<c r="E6"><f>1+1</f><v>2</v></c>'),
+            ),
+        )
+        code, err, data = self.report(workbook)
+        self.assertEqual(code, 0, err)
+        (warning,) = [w for w in data["meta"]["warnings"] if "formula" in w]
+        self.assertTrue(
+            warning.startswith("f.xlsx [Reqs]: 1 formula cell has no cached value"),
+            warning,
+        )
+        self.assertTrue(
+            warning.endswith(": E3; open the file in Excel and save it again"), warning
         )
         self.assertIn(f"warning: {warning}", err)
-        self.assertIn(warning, data["meta"]["warnings"])
 
     def test_cached_formula_does_not_warn(self) -> None:
-        sheet = self.formula_sheet().replace('<c r="E3"><f>1+1</f></c>', "")
-        workbook = write_workbook(self.root / "f.xlsx", sheet_xml=sheet)
-        code, err, data = self.report(workbook)
-        self.assertEqual(code, 0, err)
-        self.assertNotIn("formula", err)
+        self.assertEqual(
+            self.formula_warnings((6, '<c r="E6"><f>1+1</f><v>2</v></c>')), []
+        )
+
+    def test_formula_outside_imported_block_does_not_warn(self) -> None:
+        (warning,) = self.formula_warnings(
+            (3, '<c r="E3"><f>1+1</f></c>'), (2, '<c r="Z2"><f>1+1</f></c>')
+        )
+        self.assertTrue(
+            warning.endswith(": E3; open the file in Excel and save it again"), warning
+        )
+        self.assertEqual(
+            self.formula_warnings((2, '<c r="Z2"><f>1+1</f></c>')),
+            [],
+        )
+
+    def test_boolean_formula_without_cached_value_warns(self) -> None:
+        (warning,) = self.formula_warnings((3, '<c r="E3" t="b"><f>TRUE</f></c>'))
+        self.assertTrue(
+            warning.endswith(": E3; open the file in Excel and save it again"), warning
+        )
 
 
 class CommentTests(ImportCase):
