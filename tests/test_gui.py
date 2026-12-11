@@ -335,6 +335,9 @@ def _windows_argv(line: str) -> list[str]:
         args.append(current)
 
 
+POWERSHELL_SINGLE_QUOTES = "'\u2018\u2019\u201a\u201b"
+
+
 def _powershell_tokens(text: str) -> list[str] | str:
     """The argument values PowerShell sees in one emitted command, or the verbatim tail after --%."""
     values: list[str] = []
@@ -342,12 +345,16 @@ def _powershell_tokens(text: str) -> list[str] | str:
     while i < len(text):
         if text[i] == " ":
             i += 1
-        elif text[i] == "'":
+        elif text[i] in POWERSHELL_SINGLE_QUOTES:
             j, value = i + 1, ""
             while True:
-                if text[j] == "'" and text[j + 1 : j + 2] == "'":
-                    value, j = value + "'", j + 2
-                elif text[j] == "'":
+                if (
+                    text[j] in POWERSHELL_SINGLE_QUOTES
+                    and text[j + 1 : j + 2] in POWERSHELL_SINGLE_QUOTES
+                    and text[j + 1 : j + 2]
+                ):
+                    value, j = value + text[j], j + 2
+                elif text[j] in POWERSHELL_SINGLE_QUOTES:
                     break
                 else:
                     value, j = value + text[j], j + 1
@@ -406,6 +413,9 @@ class QuotingTests(unittest.TestCase):
             'a\\"b',
             'a\\\\" b',
             "it's $HOME",
+            "Bob\u2019s spec.xlsx",
+            "\u2018a\u2019 \u201ab\u201b",
+            "x\u2019; Write-Output PWNED1; \u2019",
             "$(Get-Date)",
             "two  spaces",
             "",
@@ -434,6 +444,40 @@ class QuotingTests(unittest.TestCase):
                             passing(t) for t in tokens[2:] if t or name == "7"
                         )
                     self.assertEqual(_windows_argv(line), argv)
+
+    def test_powershell_doubles_every_character_it_reads_as_a_single_quote(
+        self,
+    ) -> None:
+        self.assertEqual(
+            powershell_command(["--title", "x\u2019; y; \u2019"]),
+            "python reqtable.pyz --title 'x\u2019\u2019; y; \u2019\u2019'",
+        )
+
+    def test_a_verbatim_powershell_line_refuses_what_it_cannot_carry(self) -> None:
+        for value in (
+            'a"b | c',
+            'a"b\nc',
+            'a"b\rc',
+            'a"b %PATH%',
+            'a"b %x y%',
+            'a"b x&&whoami',
+            '"&&echo PWNED #',
+            "\u201c&&echo PWNED #\\",
+        ):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(GuiError, "PowerShell cannot pass"):
+                    powershell_command(["--title", value])
+                with self.assertRaises(GuiError):
+                    script(
+                        [ScriptStep("t", ["--title", value])], "powershell", Path("w")
+                    )
+                self.assertTrue(posix_command(["--title", value]))
+
+    def test_a_verbatim_powershell_line_still_takes_a_lone_percent_sign(self) -> None:
+        self.assertEqual(
+            powershell_command(["--title", '50% "off"']),
+            'python reqtable.pyz --% --title "50% \\"off\\""',
+        )
 
     def test_quote_windows_round_trips(self) -> None:
         for value in [*TRICKY, "a\\", "a b\\\\", '\\"', '"', "\t"]:
