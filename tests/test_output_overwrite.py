@@ -3,6 +3,8 @@ from __future__ import annotations
 import os
 import unittest
 
+from reqtable.gui import GuiError
+from reqtable.gui_mapping import save_mapping
 from tests.generator_support import CliCase
 
 CSV = "ID,Text\nR-1,The system shall start.\n"
@@ -188,6 +190,33 @@ class OutputOverwritesBaselineStoreTests(CliCase):
                     "--extract-comments", report, "-c", self.config_path, "-o", out
                 )
                 self.assertEqual(result.code, 0, result.stderr)
+
+    def test_saving_a_mapping_never_changes_a_baseline_file(self) -> None:
+        for name in ("manifest.json", "requirements.csv.json", "extra.json"):
+            with self.subTest(name):
+                target = self.folder / name
+                before = target.read_bytes() if target.exists() else None
+                with self.assertRaises(GuiError) as raised:
+                    save_mapping(self.root, f"baselines/SRR/{name}", {}, True)
+                self.assertIn("baseline", str(raised.exception))
+                after = target.read_bytes() if target.exists() else None
+                self.assertEqual(after, before)
+
+    def test_saving_a_mapping_beside_a_baseline_is_allowed(self) -> None:
+        for path in ("mapping.json", "baselines/mapping.json"):
+            with self.subTest(path):
+                self.assertIn("saved", save_mapping(self.root, path, {}, True))
+
+    def test_new_document_refuses_a_path_inside_a_baseline(self) -> None:
+        target = self.folder / "extra.csv"
+        result = self.run_cli("--new-document", target)
+        self.assertEqual(result.code, 3, result.stderr)
+        self.assertIn("baseline", result.stderr)
+        self.assertFalse(target.exists())
+
+    def test_new_document_beside_a_baseline_is_allowed(self) -> None:
+        result = self.run_cli("--new-document", self.root / "baselines" / "doc.csv")
+        self.assertEqual(result.code, 0, result.stderr)
 
 
 if __name__ == "__main__":
