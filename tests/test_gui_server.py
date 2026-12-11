@@ -21,6 +21,9 @@ from test_xlsx_import import write_workbook
 from test_xlsx_mapping import FIXTURE, lookup_workbook
 
 
+RUN_VALUES = {"input": "reqs.csv", "output": "out.html", "id_column": "ID"}
+
+
 class ServerTestCase(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()
@@ -777,6 +780,181 @@ class GateTests(ServerTestCase):
         self.assertEqual(created["exit_code"], 0, created)
         found = self.call("GET", "/api/baselines?path=trace.csv&config=git.json")[1]
         self.assertEqual([b["name"] for b in found["baselines"]], ["G1"])  # type: ignore[index]
+
+
+class MalformedRequestTests(ServerTestCase):
+    FORM = {
+        "sources": [
+            {
+                "kind": "table",
+                "name": "TestCases",
+                "role": "tests",
+                "columns": [{"header": "Test ID", "to": "ID"}],
+                "id_prefix": "",
+            }
+        ]
+    }
+
+    def raw_post(self, content_length: bytes, body: bytes) -> int:
+        request = (
+            b"POST /api/command HTTP/1.1\r\nHost: 127.0.0.1:%d\r\n"
+            b"Content-Type: application/json\r\n%s: %s\r\n"
+            b"Connection: close\r\n\r\n"
+            % (self.port, TOKEN_HEADER.encode(), self.token.encode())
+        )
+        request = request.replace(
+            b"Connection: close",
+            b"Content-Length: " + content_length + b"\r\nConnection: close",
+        )
+        with socket.create_connection(("127.0.0.1", self.port), timeout=5) as sock:
+            sock.sendall(request + body)
+            reply = b""
+            while chunk := sock.recv(4096):
+                reply += chunk
+        return int(reply.split(b" ", 2)[1]) if reply else 0
+
+    def assert_still_serving(self) -> None:
+        self.assertEqual(self.call("GET", "/api/workflows")[0], 200)
+
+    def test_deeply_nested_json_is_a_400(self) -> None:
+        body = b"[" * 100_000
+        self.assertEqual(self.raw_post(str(len(body)).encode(), body), 400)
+        self.assert_still_serving()
+
+    def test_a_non_ascii_digit_content_length_is_a_400(self) -> None:
+        self.assertEqual(self.raw_post("\u00b2".encode("latin-1"), b"{}"), 400)
+        self.assert_still_serving()
+
+    def test_a_nul_in_the_browse_path_is_a_400(self) -> None:
+        status, body = self.call("GET", "/api/browse?path=a%00b")
+        self.assertEqual(status, 400, body)
+        self.assertIn("error", body)
+        self.assert_still_serving()
+
+    def test_an_overlong_content_length_is_refused(self) -> None:
+        for declared in (b"1" * 5000, b"0" * 4999 + b"2"):
+            with self.subTest(digits=len(declared)):
+                self.assertIn(self.raw_post(declared, b"{}"), (400, 413))
+                self.assert_still_serving()
+
+    def test_a_nul_in_a_query_is_a_400(self) -> None:
+        for path in (
+            "/api/tables?path=a%00b",
+            "/api/tables?config=a%00b",
+            "/api/gates?config=a%00b",
+            "/api/browse?path=a%00b",
+        ):
+            with self.subTest(path=path):
+                status, body = self.call("GET", path)
+                self.assertEqual(status, 400, body)
+                self.assert_still_serving()
+
+    def test_a_nul_in_a_field_value_names_the_field_and_runs_nothing(self) -> None:
+        job = {"workflow": "report", "values": {**RUN_VALUES, "title": "a\x00b"}}
+        message = (
+            "Report title: text cannot contain a NUL character or an unpaired surrogate"
+        )
+        calls = (
+            ("/api/command", job),
+            ("/api/script", {"steps": [job], "shell": "sh"}),
+            ("/api/script", {"steps": [job], "shell": "powershell"}),
+            ("/api/run", job),
+        )
+        for route, body in calls:
+            with self.subTest(route=route):
+                status, reply = self.post(route, body)
+                self.assertEqual(status, 400, reply)
+                self.assertEqual(reply["error"], message)
+        self.assertFalse((self.root / "out.html").exists())
+
+    def test_a_nul_in_a_waiver_reason_names_the_field_and_runs_nothing(self) -> None:
+        job = {
+            "workflow": "create_baseline",
+            "values": {
+                "input": "reqs.csv",
+                "gate": "SRR",
+                "waivers": [{"check": "g1-level", "reason": "x\0y"}],
+            },
+        }
+        for route, body in (
+            ("/api/command", job),
+            ("/api/script", {"steps": [job], "shell": "sh"}),
+            ("/api/script", {"steps": [job], "shell": "powershell"}),
+            ("/api/run", job),
+        ):
+            with self.subTest(route=route):
+                status, reply = self.post(route, body)
+                self.assertEqual(status, 400, reply)
+                self.assertTrue(
+                    str(reply["error"]).startswith("Waive a failing check: "), reply
+                )
+
+    def test_a_bad_string_is_named_by_its_key_path(self) -> None:
+        for route, body, where in (
+            ("/api/open", {"path": "a\0b"}, "path"),
+            (
+                "/api/script",
+                {"steps": [{"workflow": "report", "values": {}, "note": "a\0b"}]},
+                "steps[0].note",
+            ),
+            ("/api/run", {"workflow": "report", "values": {"zz": "a\0b"}}, "values.zz"),
+        ):
+            with self.subTest(where=where):
+                status, reply = self.post(route, body)
+                self.assertEqual(status, 400, reply)
+                self.assertTrue(str(reply["error"]).startswith(where + ": "), reply)
+
+    def test_a_nul_in_a_query_names_the_parameter(self) -> None:
+        status, body = self.call("GET", "/api/browse?path=a%00b")
+        self.assertEqual(status, 400, body)
+        self.assertTrue(str(body["error"]).startswith("path: "), body)
+
+    def test_a_nul_or_lone_surrogate_in_a_body_is_a_400(self) -> None:
+        for text in ("a\u0000b", "a\ud800b", "a\u0000b.json"):
+            for route, body in (
+                ("/api/open", {"path": text}),
+                ("/api/run", {"workflow": "report", "values": {"input": text}}),
+                ("/api/mapping/preview", {"path": text, "form": self.FORM}),
+                ("/api/mapping/save", {"path": text, "form": self.FORM}),
+                ("/api/run", {"workflow": "report", "values": {"x": [{"y": text}]}}),
+            ):
+                with self.subTest(route=route, text=text):
+                    status, reply = self.post(route, body)
+                    self.assertEqual(status, 400, reply)
+                    self.assert_still_serving()
+
+    def test_ordinary_non_ascii_text_is_not_refused(self) -> None:
+        for text in ("caf\u00e9 notes.csv", "\U0001f600 data.csv", "a b/c.csv"):
+            with self.subTest(text=text):
+                status, _ = self.post("/api/open", {"path": text})
+                self.assertEqual(status, 400)
+                status, body = self.call("GET", "/api/browse?path=" + quote(text))
+                self.assertEqual(status, 200, body)
+                self.assertIn("error", body)
+
+    def test_an_unknown_user_in_a_browse_path_is_the_usual_error(self) -> None:
+        status, body = self.call("GET", "/api/browse?path=~nosuchuser_zz/x")
+        self.assertEqual(status, 200, body)
+        self.assertIn("error", body)
+        self.assert_still_serving()
+
+    def test_a_non_text_shell_is_a_400(self) -> None:
+        for shell in (["sh"], {"a": 1}, 3, None):
+            with self.subTest(shell=shell):
+                status, body = self.post("/api/script", {"steps": [], "shell": shell})
+                self.assertEqual(status, 400, body)
+                self.assert_still_serving()
+
+    def test_a_non_text_workflow_is_a_400(self) -> None:
+        for path, body in (
+            ("/api/command", {"workflow": ["report"], "values": {}}),
+            ("/api/run", {"workflow": {"a": 1}, "values": {}}),
+            ("/api/script", {"steps": [{"workflow": ["report"]}], "shell": "sh"}),
+        ):
+            with self.subTest(path=path, body=body):
+                status, answer = self.post(path, body)
+                self.assertEqual(status, 400, answer)
+                self.assert_still_serving()
 
 
 class SecurityTests(ServerTestCase):
