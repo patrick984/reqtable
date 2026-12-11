@@ -249,6 +249,8 @@ class Workbook:
     _grids: dict[str, dict[tuple[int, int], str]] = field(
         default_factory=dict, repr=False
     )
+    # Formula cells with no cached value, by sheet name; they read as blank.
+    uncached: dict[str, list[str]] = field(default_factory=dict, repr=False)
 
     def __enter__(self) -> "Workbook":
         return self
@@ -437,6 +439,14 @@ class Workbook:
                     else:
                         col_number += 1
                     value = self._value(element)
+                    if (
+                        value == ""
+                        and element.find("m:f", NS) is not None
+                        and element.find("m:v", NS) is None
+                    ):
+                        self.uncached.setdefault(sheet.name, []).append(
+                            f"{column_name(col_number)}{row_number}"
+                        )
                     if value != "":
                         yield (row_number, col_number), value
                     element.clear()
@@ -776,6 +786,15 @@ def _listed(items: list[str], limit: int = 12) -> str:
     )
 
 
+def _uncached_formulas(wb: Workbook, file: str) -> list[str]:
+    """One warning per sheet that was read and has formula cells with no cached value."""
+    return [
+        f"{file} [{sheet}]: {len(refs)} formula {'cell has' if len(refs) == 1 else 'cells have'} "
+        f"no cached value and imported blank: {_listed(refs)}; open the file in Excel and save it again"
+        for sheet, refs in wb.uncached.items()
+    ]
+
+
 def _repair_ids(parts: list[Part], id_column: str | None, file: str) -> list[str]:
     """Name rows that have no ID ROW-<worksheet row> and suffix repeated IDs with ~2, ~3, ...; one warning per case."""
     warnings: list[str] = []
@@ -1069,6 +1088,7 @@ def import_workbook(
                 if part.keys is not None:
                     warnings += _merge(block, part, id_column, list_columns, file)
             block = Block(" + ".join(p.name for p in parts), block.rows)
+        warnings += _uncached_formulas(wb, file)
         label = f"{file} [{block.name}]"
         found: list[dict[str, Any]] = []
         if comments:
