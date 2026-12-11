@@ -535,6 +535,10 @@ def _date_styles(archive: zipfile.ZipFile, names: set[str]) -> frozenset[int]:
     return frozenset(result)
 
 
+class UncachedHeader(InputError):
+    """A header cell is a formula with no cached value, so a column has no name."""
+
+
 def _cut(
     wb: Workbook, sheet: Sheet, name: str, r1: int, c1: int, r2: int, c2: int
 ) -> Block:
@@ -546,7 +550,7 @@ def _cut(
     )
     nameless = {(r, c) for r, c in lost if r == r1}
     if nameless:
-        raise InputError(
+        raise UncachedHeader(
             f"{wb.path.name} [{name}]: header {'cell' if len(nameless) == 1 else 'cells'} "
             f"{_listed(cell_refs(nameless))} {'is a formula' if len(nameless) == 1 else 'are formulas'} with no cached value, "
             "so the column name is missing; open the file in Excel and save it again"
@@ -1147,24 +1151,41 @@ def import_workbook(
         return Imported(block, tuple(warnings), tuple(found), stats)
 
 
-def mapping_template(path: str | Path) -> dict[str, Any]:
-    """A complete config for a workbook: every table, and every sheet without one, mapped to itself."""
+def mapping_template(
+    path: str | Path, skipped: list[str] | None = None
+) -> dict[str, Any]:
+    """A complete config for a workbook: every table, and every sheet without one, mapped to itself.
+
+    A source whose header has an uncached formula is left out and named in `skipped`; if every source
+    is left out, the first error is raised.
+    """
     sources: list[dict[str, Any]] = []
+    refused: list[UncachedHeader] = []
     with Workbook.open(path) as wb:
         for table in wb.tables:
             if table.header_rows >= 1:
-                sources.append({"table": table.name, "block": _table_block(wb, table)})
+                try:
+                    block = _table_block(wb, table)
+                except UncachedHeader as error:
+                    refused.append(error)
+                else:
+                    sources.append({"table": table.name, "block": block})
         for sheet in wb.sheets:
             first = wb.first_valued_row(sheet)
             if first is None or any(t.sheet == sheet.name for t in wb.tables):
                 continue
-            sources.append(
-                {
-                    "sheet": sheet.name,
-                    "header_row": first,
-                    "block": _sheet_block(wb, sheet, first),
-                }
-            )
+            try:
+                block = _sheet_block(wb, sheet, first)
+            except UncachedHeader as error:
+                refused.append(error)
+            else:
+                sources.append(
+                    {"sheet": sheet.name, "header_row": first, "block": block}
+                )
+    if refused and not sources:
+        raise refused[0]
+    if skipped is not None:
+        skipped += [f"skipped {error}" for error in refused]
     config = json.loads(json.dumps(DEFAULT_CONFIG))
     id_headers = []
     for source in sources:
