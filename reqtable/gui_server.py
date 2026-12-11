@@ -279,10 +279,11 @@ def refuse_unusable_text(value: object) -> None:
                     "character or an unpaired surrogate"
                 )
         elif isinstance(item, dict):
-            workflow = WORKFLOWS_BY_ID.get(item.get("workflow"))  # type: ignore[arg-type]
+            name = item.get("workflow")
+            workflow = WORKFLOWS_BY_ID.get(name) if isinstance(name, str) else None
+            own = {f.name: f.label for f in workflow.fields} if workflow else {}
             for key, child in reversed(item.items()):
                 here = f"{where}.{key}" if where else key
-                own = {f.name: f.label for f in workflow.fields} if workflow else {}
                 pending.append(
                     (
                         child,
