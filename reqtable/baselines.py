@@ -195,14 +195,24 @@ class BaselineName:
     number: int | None = 1
     system: str | None = None
 
+    def __post_init__(self) -> None:
+        """A name is a folder path under the store, so every segment must be a plain, visible name."""
+        system = [] if self.system is None else self.system.split("/")
+        for segment in [self.gate, *system]:
+            if not segment or segment[0] == "." or "\\" in segment or "/" in segment:
+                raise InputError(
+                    f"invalid baseline name {self.gate!r} system {self.system!r}: "
+                    "each part must be non-empty, must not start with '.' and must not contain '\\'"
+                )
+
     @classmethod
     def parse(cls, text: str) -> BaselineName:
-        head, _, system = text.partition("/")
+        head, slash, system = text.partition("/")
         match = re.fullmatch(r"(.+?)(?:-(\d+))?", head)
         if not match:
             raise InputError(f"invalid baseline name {text!r}")
         number = int(match.group(2)) if match.group(2) else None
-        return cls(match.group(1), number, system or None)
+        return cls(match.group(1), number, system if slash else None)
 
     def __str__(self) -> str:
         assert self.number is not None
@@ -695,9 +705,20 @@ class FileStore(BaselineStore):
             raise InputError(
                 f"baseline name {manifest.name!r} would leave {self.directory}"
             )
-        if target.exists():
+        holder = baseline_folder_holding(target)
+        if holder:
             raise InputError(
-                f"baseline folder {target} already exists; baselines are never overwritten"
+                f"baseline {manifest.name} would be written inside the baseline folder {holder}; "
+                "choose another name"
+            )
+        if target.exists():
+            below = [
+                m.parent for m in target.rglob("manifest.json") if m.parent != target
+            ]
+            raise InputError(
+                f"baseline folder {target} already exists"
+                + (f" and holds the baseline in {below[0]}" if below else "")
+                + "; baselines are never overwritten"
             )
         staging = target.parent / f".{target.name}.staging"
         try:
