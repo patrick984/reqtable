@@ -6,6 +6,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from reqtable.xlsx import XlsxSelection, mapping_template, read_selection
 from reqtable.core import ConfigError, validate_xlsx_sources
 from test_xlsx_mapping import MAIN_NS, REL_NS, _cell, _sheet_xml, report_data, run_cli
 
@@ -466,6 +467,52 @@ class FormulaTests(ImportCase):
         code, err, _ = self.imported(workbook, "--sheet", "Reqs")
         self.assertNotEqual(code, 0)
         self.assertIn("header cells A1, B1, C1 are formulas with no cached value", err)
+
+    def title_uncached(self) -> Path:
+        """An uncached title formula in A1, the header in row 2, data below."""
+        rows = {
+            1: '<c r="A1"><f>"Title"</f></c>',
+            2: _cell("A2", "ID") + _cell("B2", "Text"),
+            3: _cell("A3", "R-1") + _cell("B3", "a"),
+            4: _cell("A4", "R-2") + _cell("B4", "b"),
+        }
+        return write_workbook(self.root / "t.xlsx", sheet_xml=self.sheet_of(rows))
+
+    def test_uncached_title_above_the_header_does_not_become_the_header(self) -> None:
+        code, err, data = self.imported(self.title_uncached(), "--sheet", "Reqs")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(
+            [r["ID"] for r in data["source"]["new"]["rows"]], ["R-1", "R-2"]
+        )
+        self.assertEqual([w for w in data["meta"]["warnings"] if "formula" in w], [])
+
+    def test_select_block_skips_an_uncached_title_row(self) -> None:
+        block = read_selection(self.title_uncached(), XlsxSelection(None, "Reqs", None))
+        self.assertEqual(block.first_row, 2)
+        self.assertEqual(block.rows[0], ["ID", "Text"])
+
+    def test_mapping_template_starts_at_the_first_valued_row(self) -> None:
+        (source,) = mapping_template(self.title_uncached())["xlsx"]["sources"]
+        self.assertEqual(source["header_row"], 2)
+        self.assertEqual(source["columns"], {"ID": "ID", "Text": "Text"})
+
+    def test_mapping_template_skips_a_sheet_of_only_uncached_cells(self) -> None:
+        sheet = self.sheet_of({1: '<c r="A1"><f>1+1</f></c>'})
+        workbook = write_workbook(self.root / "o.xlsx", sheet_xml=sheet)
+        self.assertEqual(mapping_template(workbook)["xlsx"]["sources"], [])
+        with self.assertRaisesRegex(Exception, "is empty"):
+            read_selection(workbook, XlsxSelection(None, "Reqs", None))
+
+    def test_uncached_title_inside_the_block_still_warns(self) -> None:
+        rows = {
+            1: _cell("A1", "ID") + _cell("B1", "Text"),
+            2: _cell("A2", "R-1") + '<c r="B2"><f>1+1</f></c>',
+        }
+        workbook = write_workbook(self.root / "t.xlsx", sheet_xml=self.sheet_of(rows))
+        code, err, data = self.imported(workbook, "--sheet", "Reqs")
+        self.assertEqual(code, 0, err)
+        (warning,) = [w for w in data["meta"]["warnings"] if "formula" in w]
+        self.assertIn(": B2;", warning)
 
 
 class CommentTests(ImportCase):
