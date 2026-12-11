@@ -58,7 +58,7 @@ assert.deepEqual(targets.map(({id,record})=>[id,!!record]),[["S2",true],["S9",fa
 
     def test_add_replace_and_remove_change_only_what_differs(self):
         self.run_js(r"""
-const change=(mode,list)=>bulkLinkChanges(pick("R1","R2","R3"),"Allocated to",mode,list).map(({row,value})=>[row.ID,value]);
+const change=(mode,list)=>bulkLinkChanges(pick("R1","R2","R3"),"Allocated to",mode,list,index.records,()=>false).map(({row,value})=>[row.ID,value]);
 assert.deepEqual(change("add",["S2"]),[["R2","S2"]]);
 assert.deepEqual(change("replace",["S2"]),[["R2","S2"],["R3","S2"]]);
 assert.deepEqual(change("remove",["S9"]),[["R3","S2"]]);

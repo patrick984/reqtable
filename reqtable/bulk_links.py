@@ -17,13 +17,13 @@ function bulkLinkTargets(records,field,mode,all){
       &&!records.some(record=>traceFormsLoop(record,field,target)))
     .map(record=>({id:record.id,record}));
 }
-function bulkLinkChanges(records,field,mode,ids){
+function bulkLinkChanges(records,field,mode,ids,all,isWord){
   const changes=[];
   for(const record of records){
     const current=traceIds(record.row[field]);
     const next=mode==="replace"?ids
       :mode==="remove"?current.filter(id=>!ids.includes(id))
-      :[...current,...ids.filter(id=>!current.includes(id))];
+      :chosenLinks([...current,...ids.filter(id=>!current.includes(id))],all,isWord);
     if(next.join("; ")!==current.join("; "))changes.push({row:record.row,value:next.join("; ")});
   }
   return changes;
@@ -92,7 +92,7 @@ function paintBulkTargets(){
   paintBulkSummary();
 }
 function pendingBulkChanges(){
-  return bulk.chosen.size?bulkLinkChanges(bulk.records,bulkField(),bulkMode(),[...bulk.chosen]):[];
+  return bulk.chosen.size?bulkLinkChanges(bulk.records,bulkField(),bulkMode(),[...bulk.chosen],trace.records(),trace.checks().isWord):[];
 }
 function paintBulkSummary(){
   const count=pendingBulkChanges().length;
