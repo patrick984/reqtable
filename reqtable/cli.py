@@ -441,6 +441,23 @@ def refuse_output_over_input(args: argparse.Namespace) -> None:
             )
 
 
+def refuse_output_in_baseline_store(
+    args: argparse.Namespace, config: dict[str, Any]
+) -> None:
+    """The files store keeps <input folder>/<directory>/<baseline>/{manifest.json,requirements.csv,source.*}."""
+    anchor = args.input or args.new
+    if not args.output or not anchor or config["baselines"]["store"] != "files":
+        return
+    directory = Path(anchor).parent / config["baselines"]["files"]["directory"]
+    inside = Path(args.output).resolve().is_relative_to(directory.resolve())
+    if inside or any(
+        same_file(str(path), args.output) for path in directory.rglob("*")
+    ):
+        raise InputError(
+            f"--output {args.output} is inside the baseline store {directory}; choose another output path"
+        )
+
+
 def run_review_command(
     args: argparse.Namespace, selection: XlsxSelection, config: dict[str, object]
 ) -> int:
@@ -660,6 +677,7 @@ def run(argv: list[str] | None = None) -> int:
             "--table, --sheet and --header-row apply only to .xlsx inputs"
         )
     config = load_config(args.config, _overrides(args))
+    refuse_output_in_baseline_store(args, config)
     if selection.given and config["xlsx"]["sources"]:
         raise ConfigError(
             "--table, --sheet and --header-row cannot be combined with xlsx.sources in the configuration"
