@@ -1,9 +1,11 @@
 import shutil
 import subprocess
 import unittest
+from pathlib import Path
 
 from reqtable.bulk_links import BULK_LINKS_MODEL_JS, KEEP_SELECTION_JS
 from reqtable.traceability import TRACE_MODEL_JS
+from tests.generator_support import CliCase
 
 ROWS = r"""
 const rows=[
@@ -56,7 +58,7 @@ assert.deepEqual(targets.map(({id,record})=>[id,!!record]),[["S2",true],["S9",fa
 
     def test_add_replace_and_remove_change_only_what_differs(self):
         self.run_js(r"""
-const change=(mode,list)=>bulkLinkChanges(pick("R1","R2","R3"),"Allocated to",mode,list).map(({row,value})=>[row.ID,value]);
+const change=(mode,list)=>bulkLinkChanges(pick("R1","R2","R3"),"Allocated to",mode,list,index.records,()=>false).map(({row,value})=>[row.ID,value]);
 assert.deepEqual(change("add",["S2"]),[["R2","S2"]]);
 assert.deepEqual(change("replace",["S2"]),[["R2","S2"],["R3","S2"]]);
 assert.deepEqual(change("remove",["S9"]),[["R3","S2"]]);
@@ -91,3 +93,52 @@ assert.deepEqual(selectedRowIds(),{expected});
 
     def test_a_single_focused_cell_does_not_become_a_selection(self):
         self.keep_selection(["A", "B"], ["A", "B"], "", [])
+
+
+BULK_CSV = (
+    "ID,Type,Name,Allocated to,Requirement\n"
+    "SYS,System,Top,,\n"
+    "R1,Requirement,,N/A,One.\n"
+    "R2,Requirement,,,Two.\n"
+)
+
+
+@unittest.skipUnless(
+    shutil.which("node"), "Node is needed to exercise the report's JavaScript"
+)
+class BulkAddInReportTests(CliCase):
+    def test_adding_a_link_replaces_n_a_in_the_cell(self):
+        source = self.write("a.csv", BULK_CSV)
+        config = self.config(document_mode="develop")
+        result = self.generate(
+            source, "--id-column", "ID", "--traceability", "-c", config
+        )
+        self.assertEqual(result.code, 0, result.stderr)
+        probe = self.write(
+            "probe.js",
+            r"""
+const allocated=id=>state.currentRows.find(row=>row.ID===id)["Allocated to"];
+trace.syncSelection("R1");
+pickedRows.add("R1");pickedRows.add("R2");
+openBulkLinks();
+__get("#bulk-links-field").value="Allocated to";
+paintBulkField();
+const box=new El("input");
+box.name="bulk-target";box.type="checkbox";box.value="SYS";box.checked=true;
+__get("#bulk-links").dispatch("change",{target:box});
+__get("#bulk-links-form").dispatch("submit");
+assert.equal(allocated("R1"),"SYS");
+assert.equal(allocated("R2"),"SYS");
+""",
+        )
+        completed = subprocess.run(
+            [
+                shutil.which("node"),
+                str(Path(__file__).with_name("workspace_dom.js")),
+                str(self.root / "out.html"),
+                str(probe),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
