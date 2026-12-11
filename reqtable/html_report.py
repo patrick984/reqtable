@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 from typing import Any
 
 from .quality import QUALITY_JS
@@ -2699,6 +2700,14 @@ __TRACE_HTML__
 <script id="reqtable-data" type="application/json">__DATA__</script><script>__JS__</script></body></html>"""
 
 
+def fill_template(template: str, values: dict[str, str]) -> str:
+    """Fill every placeholder in one pass, so inserted text is never scanned again."""
+    pattern = re.compile(
+        "|".join(map(re.escape, sorted(values, key=len, reverse=True)))
+    )
+    return pattern.sub(lambda match: values[match.group(0)], template)
+
+
 def _safe_json(data: dict[str, Any]) -> str:
     return (
         json.dumps(data, ensure_ascii=False, separators=(",", ":"))
@@ -2742,61 +2751,49 @@ def render_report(data: dict[str, Any]) -> str:
         if traceability
         else CHECKS_JS + "const trace=null;\n"
     )
-    return (
-        with_icons(
-            TEMPLATE.replace("__TRACE_MENU__", TRACE_MENU if traceability else "")
-            .replace(
-                "__TRACE_HTML__",
-                TRACE_HTML + GLOSSARY_HTML + BULK_LINKS_HTML if traceability else "",
-            )
-            .replace(
-                "__BULK_LINKS_BUTTON__",
-                '<button id="set-links">Set links…</button>' if traceability else "",
-            )
-            .replace("__TRACE_WORKSPACE__", TRACE_WORKSPACE if traceability else "")
-            .replace("__TRACE_SYSTEMS__", TRACE_SYSTEMS if traceability else "")
-            .replace("__TRACE_HELP__", TRACE_HELP if traceability else "")
-            .replace("__DRAFTS_HTML__", DRAFTS_HTML)
-            .replace("__PACKAGE_HTML__", PACKAGE_HTML if has_package else "")
-        )
-        .replace("__TITLE__", title)
-        .replace(
-            "__DOCUMENT_MODE_LABEL__",
-            "Develop mode" if document_mode == "develop" else "Review mode",
-        )
-        .replace("__DOCUMENT_MODE__", document_mode)
-        .replace("__META__", description)
-        .replace("__SUMMARY__", summary)
-        .replace(
-            "__INITIALS__", html.escape(data["options"]["reviewerInitials"], quote=True)
-        )
-        .replace(
-            "__CSS__",
-            CSS
-            + DRAFTS_CSS
-            + (PACKAGE_CSS if has_package else "")
-            + (TRACE_CSS + GLOSSARY_CSS + BULK_LINKS_CSS if traceability else ""),
-        )
-        .replace("__DATA__", _safe_json(embedded))
-        .replace(
-            "__JS__",
-            with_icons(
-                COMPARISON_JS
-                + GATE_CHECKS_JS
-                + POPOVER_JS
-                + COLUMN_MODEL_JS
-                + WORD_DIFF_JS
-                + RENDER_JS
-                + JS
-                + FILTER_JS
-                + WINDOW_JS
-                + COLUMN_UI_JS
-                + VALUE_EDIT_JS
-                + trace_js
-                + (PACKAGE_JS if has_package else "const renderPackage=null;\n")
-                + DRAFTS_JS
-                + DIALOG_JS
-                + INITIAL_RENDER_JS
-            ),
-        )
-    )
+    static = {
+        "__TRACE_MENU__": TRACE_MENU if traceability else "",
+        "__TRACE_HTML__": (
+            TRACE_HTML + GLOSSARY_HTML + BULK_LINKS_HTML if traceability else ""
+        ),
+        "__BULK_LINKS_BUTTON__": (
+            '<button id="set-links">Set links…</button>' if traceability else ""
+        ),
+        "__TRACE_WORKSPACE__": TRACE_WORKSPACE if traceability else "",
+        "__TRACE_SYSTEMS__": TRACE_SYSTEMS if traceability else "",
+        "__TRACE_HELP__": TRACE_HELP if traceability else "",
+        "__DRAFTS_HTML__": DRAFTS_HTML,
+        "__PACKAGE_HTML__": PACKAGE_HTML if has_package else "",
+        "__DOCUMENT_MODE_LABEL__": (
+            "Develop mode" if document_mode == "develop" else "Review mode"
+        ),
+        "__DOCUMENT_MODE__": document_mode,
+        "__CSS__": CSS
+        + DRAFTS_CSS
+        + (PACKAGE_CSS if has_package else "")
+        + (TRACE_CSS + GLOSSARY_CSS + BULK_LINKS_CSS if traceability else ""),
+        "__JS__": COMPARISON_JS
+        + GATE_CHECKS_JS
+        + POPOVER_JS
+        + COLUMN_MODEL_JS
+        + WORD_DIFF_JS
+        + RENDER_JS
+        + JS
+        + FILTER_JS
+        + WINDOW_JS
+        + COLUMN_UI_JS
+        + VALUE_EDIT_JS
+        + trace_js
+        + (PACKAGE_JS if has_package else "const renderPackage=null;\n")
+        + DRAFTS_JS
+        + DIALOG_JS
+        + INITIAL_RENDER_JS,
+    }
+    values = {name: with_icons(text) for name, text in static.items()} | {
+        "__TITLE__": title,
+        "__META__": description,
+        "__SUMMARY__": summary,
+        "__INITIALS__": html.escape(data["options"]["reviewerInitials"], quote=True),
+        "__DATA__": _safe_json(embedded),
+    }
+    return fill_template(with_icons(TEMPLATE), values)
