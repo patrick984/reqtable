@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import unittest
 
@@ -191,6 +192,32 @@ class OutputOverwritesBaselineStoreTests(CliCase):
                     {p: p.read_bytes() for p in watched.rglob("*") if p.is_file()},
                     before,
                 )
+
+    def test_a_baseline_older_versions_created_with_a_backslash_system_stays_guarded(
+        self,
+    ) -> None:
+        """Older versions accepted any System ID, so a name rule must not hide an existing baseline."""
+        sys_source = self.write(
+            "sys.csv", "ID,Text,Type,Part of\nPWR,Power.,System,\na\\b,Back.,System,\n"
+        )
+        config = self.config(
+            id_column="ID", traceability=True, baselines={"store": "files"}
+        )
+        folder = self.root / "baselines" / "DDR" / "a\\b"
+        folder.mkdir(parents=True)
+        made = json.loads((self.folder / "manifest.json").read_text(encoding="utf-8"))
+        made.update(name="DDR/a\\b", gate="DDR", system="a\\b")
+        (folder / "manifest.json").write_text(json.dumps(made), encoding="utf-8")
+        watched = self.root / "baselines"
+        before = {p: p.read_bytes() for p in watched.rglob("*") if p.is_file()}
+        listed = self.run_cli(sys_source, "-c", config, "--list-baselines")
+        self.assertEqual(listed.code, 0, listed.stderr)
+        self.assertIn("DDR/a\\b", listed.stdout)
+        result = self.run_cli(sys_source, "-c", config, "-o", folder / "manifest.json")
+        self.assertEqual(result.code, 3, result.stderr)
+        self.assertEqual(
+            {p: p.read_bytes() for p in watched.rglob("*") if p.is_file()}, before
+        )
 
     def test_output_beside_the_store_is_allowed(self) -> None:
         result = self.run_cli(
