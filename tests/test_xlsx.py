@@ -335,5 +335,56 @@ class SyntheticWorkbookTests(unittest.TestCase):
         self.assertTrue(text.endswith("\r\n"))
 
 
+def shared_string_workbook(path: Path, index: str) -> None:
+    """A workbook whose cell B2 points at shared string `index`; sharedStrings.xml holds one entry."""
+    main_ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    rel_ns = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    parts = {
+        "xl/workbook.xml": (
+            f'<workbook xmlns="{main_ns}" xmlns:r="{rel_ns}">'
+            '<sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>'
+        ),
+        "xl/_rels/workbook.xml.rels": (
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>'
+        ),
+        "xl/sharedStrings.xml": (f'<sst xmlns="{main_ns}"><si><t>ID</t></si></sst>'),
+        "xl/worksheets/sheet1.xml": (
+            f'<worksheet xmlns="{main_ns}"><sheetData>'
+            '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>0</v></c></row>'
+            f'<row r="2"><c r="A2" t="s"><v>0</v></c><c r="B2" t="s"><v>{index}</v></c></row>'
+            "</sheetData></worksheet>"
+        ),
+    }
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, body in parts.items():
+            archive.writestr(name, body)
+
+
+class BadSharedStringIndexTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def test_bad_index_is_bad_input_naming_sheet_and_cell(self) -> None:
+        for index in ("9", "-5", "abc"):
+            with self.subTest(index=index):
+                path = self.root / "bad.xlsx"
+                shared_string_workbook(path, index)
+                code, _, err = run_cli(
+                    str(path),
+                    "--sheet",
+                    "Data",
+                    "--id-column",
+                    "ID",
+                    "-o",
+                    str(self.root / "r.html"),
+                )
+                self.assertEqual(code, 3, err)
+                self.assertIn("Data", err)
+                self.assertIn("B2", err)
+
+
 if __name__ == "__main__":
     unittest.main()
