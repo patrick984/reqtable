@@ -167,6 +167,8 @@ class Session:
         self.opener(target.as_uri())
 
     def browse(self, path: str, extensions: tuple[str, ...]) -> dict[str, Any]:
+        if "\0" in path:
+            raise BadRequest("path contains a NUL character")
         folder = (
             (self.workdir / Path(path).expanduser()).resolve() if path else self.workdir
         )
@@ -367,7 +369,7 @@ class Handler(BaseHTTPRequestHandler):
                 HTTPStatus.BAD_REQUEST, "send JSON with Content-Type: application/json"
             )
         declared = (self.headers.get("Content-Length") or "").strip()
-        if not declared.isdigit():
+        if not (declared.isascii() and declared.isdigit()):
             return self.refuse(
                 HTTPStatus.BAD_REQUEST,
                 "send a Content-Length header with the size of the body",
@@ -377,7 +379,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.refuse(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "request too large")
         try:
             body = json.loads(self.rfile.read(length) or b"null")
-        except (ValueError, UnicodeError):
+        except (ValueError, UnicodeError, RecursionError):
             return self.refuse(HTTPStatus.BAD_REQUEST, "body is not valid JSON")
         session = self.session
 
