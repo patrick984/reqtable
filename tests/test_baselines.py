@@ -279,10 +279,18 @@ class NamingTests(unittest.TestCase):
         self.assertEqual(str(BaselineName("DDR", 1, "SYS-A")), "DDR/SYS-A")
         self.assertEqual(str(BaselineName.parse("MY-GATE-3")), "MY-GATE-3")
 
-    def test_names_that_could_leave_their_folder_are_rejected(self) -> None:
-        for text in ("DDR/..", "DDR//x", "DDR/a\\b", "..", "DDR/.hidden"):
+    def test_reading_a_name_accepts_what_older_versions_wrote(self) -> None:
+        for text, parsed in (
+            ("DDR/a\\b", BaselineName("DDR", None, "a\\b")),
+            ("DDR/.hidden", BaselineName("DDR", None, ".hidden")),
+            ("DDR//x", BaselineName("DDR", None, "/x")),
+            ("SRR/", BaselineName("SRR", None, None)),
+            ("SRR-2/", BaselineName("SRR", 2, None)),
+        ):
             with self.subTest(text):
-                BaselineName.parse(text)
+                self.assertEqual(BaselineName.parse(text), parsed)
+
+    def test_names_that_could_leave_their_folder_are_rejected(self) -> None:
         for gate, system in (
             ("..", None),
             ("", None),
