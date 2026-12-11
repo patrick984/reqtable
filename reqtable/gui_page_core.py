@@ -4,7 +4,7 @@ CORE_JS = r"""
 const TOKEN = __TOKEN__;
 const $ = (id) => document.getElementById(id);
 const freshLookups = () => ({
-  columns: [], rowCount: 0, previewRows: [], tables: [], sheets: [], columnsError: "", idNote: "", tablesError: "", tablesLoaded: false, configMaps: false,
+  columns: [], rowCount: 0, previewRows: [], tables: [], sheets: [], columnsError: "", columnsNote: "", idNote: "", tablesError: "", tablesLoaded: false, configMaps: false,
   gates: [], gatesError: "", store: "", baselines: [], baselinesError: "", systems: [],
 });
 const state = { workflows: [], journeys: [], next: {}, mapping: null, workdir: "", current: null, page: "", journey: null, values: {}, autoId: {}, autoTitle: {}, runs: {}, drafts: {}, shell: "sh", steps: [], preview: null, rows: {}, lookups: freshLookups() };

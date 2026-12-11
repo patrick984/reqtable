@@ -6,8 +6,9 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from reqtable.xlsx import XlsxSelection, describe, mapping_template, read_selection
 from reqtable.core import ConfigError, validate_xlsx_sources
-from test_xlsx_mapping import MAIN_NS, REL_NS, _sheet_xml, report_data, run_cli
+from test_xlsx_mapping import MAIN_NS, REL_NS, _cell, _sheet_xml, report_data, run_cli
 
 PACKAGE_REL = "http://schemas.openxmlformats.org/package/2006/relationships"
 THREADED_NS = "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments"
@@ -67,6 +68,8 @@ def write_workbook(
     threaded: str | None = None,
     people: dict[str, str] | None = None,
     modified: str | None = None,
+    sheet_xml: str | None = None,
+    table: str | None = None,
 ) -> Path:
     """Hand-built workbook (synthetic, not Excel output): one sheet 'Reqs' plus optional comment parts."""
     sheet_rels = []
@@ -75,7 +78,7 @@ def write_workbook(
     ]
     parts = {
         "xl/workbook.xml": f'<workbook xmlns="{MAIN_NS}" xmlns:r="{REL_NS}"><sheets><sheet name="Reqs" sheetId="1" r:id="rId1"/></sheets></workbook>',
-        "xl/worksheets/sheet1.xml": _sheet_xml(grid),
+        "xl/worksheets/sheet1.xml": sheet_xml or _sheet_xml(grid),
     }
     if notes:
         parts["xl/comments1.xml"] = notes
@@ -86,6 +89,11 @@ def write_workbook(
         parts["xl/threadedComments/threadedComment1.xml"] = threaded
         sheet_rels.append(
             '<Relationship Id="rId2" Type="http://schemas.microsoft.com/office/2017/10/relationships/threadedComment" Target="../threadedComments/threadedComment1.xml"/>'
+        )
+    if table:
+        parts["xl/tables/table1.xml"] = table
+        sheet_rels.append(
+            '<Relationship Id="rId3" Type="table" Target="../tables/table1.xml"/>'
         )
     if people:
         listed = "".join(
@@ -328,6 +336,255 @@ class RepairTests(ImportCase):
             self.assertEqual(code, 2)
             self.assertIn("no column 'Nope'", err)
             self.assertIn("Req Type", err)
+
+
+class FormulaTests(ImportCase):
+    def formula_sheet(self, *cells: tuple[int, str]) -> str:
+        """GRID with each (row, cell xml) appended to the end of that worksheet row."""
+        xml = _sheet_xml(GRID)
+        for row, cell in cells:
+            at = xml.index("</row>", xml.index(f'<row r="{row}">'))
+            xml = xml[:at] + cell + xml[at:]
+        return xml
+
+    def formula_warnings(self, *cells: tuple[int, str]) -> list[str]:
+        workbook = write_workbook(
+            self.root / "f.xlsx", sheet_xml=self.formula_sheet(*cells)
+        )
+        code, err, data = self.report(workbook)
+        self.assertEqual(code, 0, err)
+        return [w for w in data["meta"]["warnings"] if "formula" in w]
+
+    def test_formula_without_cached_value_warns_with_sheet_and_cell(self) -> None:
+        workbook = write_workbook(
+            self.root / "f.xlsx",
+            sheet_xml=self.formula_sheet(
+                (3, '<c r="E3"><f>1+1</f></c>'),
+                (6, '<c r="E6"><f>1+1</f><v>2</v></c>'),
+            ),
+        )
+        code, err, data = self.report(workbook)
+        self.assertEqual(code, 0, err)
+        (warning,) = [w for w in data["meta"]["warnings"] if "formula" in w]
+        self.assertTrue(
+            warning.startswith("f.xlsx [Reqs]: 1 formula cell has no cached value"),
+            warning,
+        )
+        self.assertTrue(
+            warning.endswith(": E3; open the file in Excel and save it again"), warning
+        )
+        self.assertIn(f"warning: {warning}", err)
+
+    def test_cached_formula_does_not_warn(self) -> None:
+        self.assertEqual(
+            self.formula_warnings((6, '<c r="E6"><f>1+1</f><v>2</v></c>')), []
+        )
+
+    def test_formula_outside_imported_block_does_not_warn(self) -> None:
+        (warning,) = self.formula_warnings(
+            (3, '<c r="E3"><f>1+1</f></c>'), (2, '<c r="Z2"><f>1+1</f></c>')
+        )
+        self.assertTrue(
+            warning.endswith(": E3; open the file in Excel and save it again"), warning
+        )
+        self.assertEqual(
+            self.formula_warnings((2, '<c r="Z2"><f>1+1</f></c>')),
+            [],
+        )
+
+    def test_inline_string_formula_has_its_value_and_does_not_warn(self) -> None:
+        cell = '<c r="E3" t="inlineStr"><f>A3</f><is><t>hi</t></is></c>'
+        self.assertEqual(self.formula_warnings((3, cell)), [])
+
+    def test_boolean_formula_without_cached_value_warns(self) -> None:
+        (warning,) = self.formula_warnings((3, '<c r="E3" t="b"><f>TRUE</f></c>'))
+        self.assertTrue(
+            warning.endswith(": E3; open the file in Excel and save it again"), warning
+        )
+
+    def sheet_of(self, rows: dict[int, str]) -> str:
+        body = "".join(f'<row r="{n}">{cells}</row>' for n, cells in rows.items())
+        return f'<worksheet xmlns="{MAIN_NS}"><sheetData>{body}</sheetData></worksheet>'
+
+    def tail_rows(self, cell) -> dict[int, str]:
+        """ID/Text/Owner sheet whose last row (4) holds only uncached formulas."""
+        return {
+            1: cell("A1", "ID") + cell("B1", "Text") + cell("C1", "Owner"),
+            2: cell("A2", "R-1") + cell("B2", "a") + cell("C2", "x"),
+            3: cell("A3", "R-2") + cell("B3", "b") + cell("C3", "y"),
+            4: "".join(f'<c r="{c}4"><f>1+1</f></c>' for c in "ABC"),
+        }
+
+    def imported(self, workbook: Path, *flags: str) -> tuple[int, str, dict]:
+        return self.report(workbook, *flags, "--id-column", "ID", sources=None)
+
+    def test_uncached_last_row_of_a_sheet_is_kept_and_warned(self) -> None:
+        sheet = self.sheet_of(self.tail_rows(_cell))
+        workbook = write_workbook(self.root / "t.xlsx", sheet_xml=sheet)
+        code, err, data = self.imported(workbook, "--sheet", "Reqs")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(data["source"]["new"]["rows"]), 3)
+        (warning,) = [w for w in data["meta"]["warnings"] if "formula" in w]
+        self.assertIn("3 formula cells", warning)
+        self.assertIn("A4, B4, C4", warning)
+
+    def test_uncached_last_row_of_a_table_is_kept_and_warned(self) -> None:
+        sheet = self.sheet_of(self.tail_rows(_cell))
+        table = f'<table xmlns="{MAIN_NS}" name="T" displayName="T" ref="A1:C4"/>'
+        workbook = write_workbook(self.root / "t.xlsx", sheet_xml=sheet, table=table)
+        code, err, data = self.imported(workbook)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(data["source"]["new"]["rows"]), 3)
+        (warning,) = [w for w in data["meta"]["warnings"] if "formula" in w]
+        self.assertIn("A4, B4, C4", warning)
+
+    def test_blank_rows_at_the_end_of_a_table_are_still_trimmed(self) -> None:
+        rows = self.tail_rows(_cell)
+        rows[4] = ""
+        table = f'<table xmlns="{MAIN_NS}" name="T" displayName="T" ref="A1:C4"/>'
+        workbook = write_workbook(
+            self.root / "t.xlsx", sheet_xml=self.sheet_of(rows), table=table
+        )
+        code, err, data = self.imported(workbook)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(data["source"]["new"]["rows"]), 2)
+
+    def test_uncached_header_cell_stops_the_import_and_is_named(self) -> None:
+        rows = self.tail_rows(_cell)
+        rows[1] = _cell("A1", "ID") + _cell("B1", "Text") + '<c r="C1"><f>1+1</f></c>'
+        del rows[4]
+        workbook = write_workbook(self.root / "t.xlsx", sheet_xml=self.sheet_of(rows))
+        code, err, _ = self.imported(workbook, "--sheet", "Reqs")
+        self.assertEqual(code, 3, err)
+        self.assertIn("header cell C1 is a formula with no cached value", err)
+
+    def test_uncached_header_row_names_the_cells_when_chosen(self) -> None:
+        rows = {
+            1: "".join(f'<c r="{c}1"><f>1+1</f></c>' for c in "ABC"),
+            2: _cell("A2", "R-1") + _cell("B2", "a") + _cell("C2", "x"),
+        }
+        workbook = write_workbook(self.root / "t.xlsx", sheet_xml=self.sheet_of(rows))
+        code, err, _ = self.imported(workbook, "--sheet", "Reqs", "--header-row", "1")
+        self.assertEqual(code, 3, err)
+        self.assertIn("header cells A1, B1, C1 are formulas with no cached value", err)
+        # Auto-detection skips a row with no values, as on main.
+        code, err, _ = self.imported(workbook, "--sheet", "Reqs")
+        self.assertEqual(code, 3, err)
+        self.assertIn("ID column 'ID' is not present", err)
+
+    def title_uncached(self) -> Path:
+        """An uncached title formula in A1, the header in row 2, data below."""
+        rows = {
+            1: '<c r="A1"><f>"Title"</f></c>',
+            2: _cell("A2", "ID") + _cell("B2", "Text"),
+            3: _cell("A3", "R-1") + _cell("B3", "a"),
+            4: _cell("A4", "R-2") + _cell("B4", "b"),
+        }
+        return write_workbook(self.root / "t.xlsx", sheet_xml=self.sheet_of(rows))
+
+    def test_uncached_title_above_the_header_does_not_become_the_header(self) -> None:
+        code, err, data = self.imported(self.title_uncached(), "--sheet", "Reqs")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(
+            [r["ID"] for r in data["source"]["new"]["rows"]], ["R-1", "R-2"]
+        )
+        self.assertEqual([w for w in data["meta"]["warnings"] if "formula" in w], [])
+
+    def test_select_block_skips_an_uncached_title_row(self) -> None:
+        block = read_selection(self.title_uncached(), XlsxSelection(None, "Reqs", None))
+        self.assertEqual(block.first_row, 2)
+        self.assertEqual(block.rows[0], ["ID", "Text"])
+
+    def test_mapping_template_starts_at_the_first_valued_row(self) -> None:
+        (source,) = mapping_template(self.title_uncached())["xlsx"]["sources"]
+        self.assertEqual(source["header_row"], 2)
+        self.assertEqual(source["columns"], {"ID": "ID", "Text": "Text"})
+
+    def test_mapping_template_skips_a_sheet_of_only_uncached_cells(self) -> None:
+        sheet = self.sheet_of({1: '<c r="A1"><f>1+1</f></c>'})
+        workbook = write_workbook(self.root / "o.xlsx", sheet_xml=sheet)
+        self.assertEqual(mapping_template(workbook)["xlsx"]["sources"], [])
+        with self.assertRaisesRegex(Exception, "is empty"):
+            read_selection(workbook, XlsxSelection(None, "Reqs", None))
+
+    def header_formula_sheet(self) -> str:
+        return self.sheet_of(
+            {
+                1: _cell("A1", "ID") + '<c r="B1"><f>"Text"</f></c>',
+                2: _cell("A2", "R-1") + _cell("B2", "a"),
+            }
+        )
+
+    def test_mapping_template_names_an_uncached_header_cell(self) -> None:
+        workbook = write_workbook(
+            self.root / "h.xlsx", sheet_xml=self.header_formula_sheet()
+        )
+        with self.assertRaisesRegex(
+            Exception, r"header cell B1 is a formula with no cached value"
+        ):
+            mapping_template(workbook)
+
+    def test_select_block_names_an_uncached_header_cell(self) -> None:
+        workbook = write_workbook(
+            self.root / "h.xlsx", sheet_xml=self.header_formula_sheet()
+        )
+        with self.assertRaisesRegex(
+            Exception, r"header cell B1 is a formula with no cached value"
+        ):
+            read_selection(workbook, XlsxSelection(None, "Reqs", None))
+
+    def test_every_entry_point_names_an_uncached_table_header_cell(self) -> None:
+        table = f'<table xmlns="{MAIN_NS}" name="T" displayName="T" ref="A1:B2"/>'
+        workbook = write_workbook(
+            self.root / "t.xlsx", sheet_xml=self.header_formula_sheet(), table=table
+        )
+        pattern = r"header cell B1 is a formula with no cached value"
+        with self.assertRaisesRegex(Exception, pattern):
+            mapping_template(workbook)
+        with self.assertRaisesRegex(Exception, pattern):
+            read_selection(workbook, XlsxSelection("T", None, None))
+        code, err, _ = self.imported(workbook)
+        self.assertEqual(code, 3, err)
+        self.assertIn("header cell B1 is a formula with no cached value", err)
+
+    def test_gui_columns_names_an_uncached_header_cell(self) -> None:
+        from reqtable.gui_lookups import columns
+
+        write_workbook(self.root / "h.xlsx", sheet_xml=self.header_formula_sheet())
+        found = columns(self.root, {"path": "h.xlsx", "sheet": "Reqs"})
+        self.assertEqual(found["columns"], [])
+        self.assertIn(
+            "header cell B1 is a formula with no cached value", found["error"]
+        )
+
+    def test_gui_columns_counts_a_row_of_only_uncached_cells_and_says_so(self) -> None:
+        from reqtable.gui_lookups import columns
+
+        sheet = self.sheet_of(self.tail_rows(_cell))
+        write_workbook(self.root / "t.xlsx", sheet_xml=sheet)
+        found = columns(self.root, {"path": "t.xlsx", "sheet": "Reqs"})
+        self.assertEqual(found["row_count"], 3)
+        self.assertIn("A4, B4, C4", found["note"])
+
+    def test_describe_marks_an_uncached_table_header_cell(self) -> None:
+        table = f'<table xmlns="{MAIN_NS}" name="T" displayName="T" ref="A1:B2"/>'
+        workbook = write_workbook(
+            self.root / "t.xlsx", sheet_xml=self.header_formula_sheet(), table=table
+        )
+        self.assertIn(
+            "headers: ID, (B1: formula with no cached value)", describe(workbook)
+        )
+
+    def test_uncached_title_inside_the_block_still_warns(self) -> None:
+        rows = {
+            1: _cell("A1", "ID") + _cell("B1", "Text"),
+            2: _cell("A2", "R-1") + '<c r="B2"><f>1+1</f></c>',
+        }
+        workbook = write_workbook(self.root / "t.xlsx", sheet_xml=self.sheet_of(rows))
+        code, err, data = self.imported(workbook, "--sheet", "Reqs")
+        self.assertEqual(code, 0, err)
+        (warning,) = [w for w in data["meta"]["warnings"] if "formula" in w]
+        self.assertIn(": B2;", warning)
 
 
 class CommentTests(ImportCase):

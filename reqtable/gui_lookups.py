@@ -21,7 +21,7 @@ from .core import (
     resolve_gate_enforcement,
 )
 from .gui import guess_id_column, is_workbook_path
-from .xlsx import Workbook, XlsxSelection, read_selection
+from .xlsx import Block, Workbook, XlsxSelection, cell_refs, read_selection
 
 PREVIEW_ROWS = 3
 READ_ERRORS = (ReqtableError, OSError, UnicodeError, LookupError, csv.Error, ValueError)
@@ -53,8 +53,15 @@ def config_of(workdir: Path, query: Mapping[str, str]) -> dict[str, Any]:
     )
 
 
-def _preview(rows: list[list[str]]) -> dict[str, Any]:
-    data = [row for row in rows[1:] if any(cell.strip() for cell in row)]
+def _preview(
+    rows: list[list[str]], lost: frozenset[int] = frozenset()
+) -> dict[str, Any]:
+    """`lost` holds indexes of rows with a formula cell that has no cached value; such a row is data, not blank."""
+    data = [
+        row
+        for i, row in enumerate(rows[1:], 1)
+        if i in lost or any(cell.strip() for cell in row)
+    ]
     return {
         "columns": rows[0],
         "row_count": len(data),
@@ -63,11 +70,22 @@ def _preview(rows: list[list[str]]) -> dict[str, Any]:
     }
 
 
+def _workbook_preview(block: Block) -> dict[str, Any]:
+    lost = frozenset(r - block.first_row for r, _ in block.uncached)
+    found = _preview(block.rows, lost)
+    if block.uncached:
+        found["note"] = (
+            f"{len(block.uncached)} formula cell(s) have no cached value and show empty: "
+            f"{', '.join(cell_refs(block.uncached)[:12])}. Open the file in Excel and save it again."
+        )
+    return found
+
+
 def columns(workdir: Path, query: Mapping[str, str]) -> dict[str, Any]:
     path = resolve(workdir, query.get("path", ""))
     try:
         if is_workbook_path(str(path)):
-            return _preview(read_selection(path, selection_of(query)).rows)
+            return _workbook_preview(read_selection(path, selection_of(query)))
         config = config_of(
             workdir, {k: v for k, v in query.items() if k != "id_column"}
         )

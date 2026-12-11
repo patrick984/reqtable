@@ -210,7 +210,7 @@ function renderColumns() {
       continue;
     }
     textOrSelect(row, row.field.name, L.columns.map((c) => [c, c]), "Type the column name, for example ID", "Choose a column…");
-    row.note.textContent = L.columnsError || [L.idNote, t.kind === "single" ? "Reading table “" + t.table + "”, the only table in this workbook." : ""].filter(Boolean).join(" ");
+    row.note.textContent = L.columnsError || [L.columnsNote, L.idNote, t.kind === "single" ? "Reading table “" + t.table + "”, the only table in this workbook." : ""].filter(Boolean).join(" ");
     renderPreviewTable(row);
   }
   updateFooter();
@@ -254,7 +254,7 @@ let columnsSeq = 0;
 async function lookupColumns() {
   const w = workflow(); const id = state.current; const values = state.values[id]; const L = state.lookups;
   const path = values[w.column_source];
-  const clear = () => { L.columns = []; L.columnsError = ""; L.rowCount = 0; L.previewRows = []; renderColumns(); };
+  const clear = () => { L.columns = []; L.columnsError = ""; L.columnsNote = ""; L.rowCount = 0; L.previewRows = []; renderColumns(); };
   if (!path || ["choose", "loading", "config"].includes(tableState().kind)) { clear(); return; }
   const query = new URLSearchParams({ path });
   for (const name of ["table", "sheet", "header_row", "encoding", "delimiter", "config"]) if (values[name]) query.set(name, values[name]);
@@ -264,6 +264,7 @@ async function lookupColumns() {
     if (id !== state.current || seq !== columnsSeq) return;
     L.columns = data.columns; L.rowCount = data.row_count; L.previewRows = data.rows;
     L.columnsError = data.error ? "Could not list the columns yet: " + data.error : "";
+    L.columnsNote = data.note || "";
     L.idNote = "";
     const idField = w.fields.find((f) => f.kind === "column");
     if (idField && data.columns.length) {

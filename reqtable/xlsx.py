@@ -110,6 +110,8 @@ class Block:
     """The selected cells: `name` is the table or sheet they came from, row 0 is the header.
 
     `rows[i]` is worksheet row `first_row + i` of `sheet`, and its first column is worksheet column `first_col`.
+    `uncached` holds the worksheet (row, column) of each formula cell in the block that has no cached value; the
+    rows hold "" for them.
     """
 
     name: str
@@ -117,6 +119,7 @@ class Block:
     first_row: int = 1
     first_col: int = 1
     sheet: str = ""
+    uncached: frozenset[tuple[int, int]] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -249,6 +252,8 @@ class Workbook:
     _grids: dict[str, dict[tuple[int, int], str]] = field(
         default_factory=dict, repr=False
     )
+    # Formula cells with no cached value, by sheet name, as (row, column); their result is missing.
+    uncached: dict[str, set[tuple[int, int]]] = field(default_factory=dict, repr=False)
 
     def __enter__(self) -> "Workbook":
         return self
@@ -336,7 +341,11 @@ class Workbook:
         return found
 
     def cells(self, sheet: Sheet) -> dict[tuple[int, int], str]:
-        """Non-empty cells of a sheet keyed by (row, column), both 1-based."""
+        """Occupied cells of a sheet keyed by (row, column), both 1-based.
+
+        A formula cell with no cached value is occupied with an empty value, so it
+        still bounds blocks and headers.
+        """
         if sheet.name not in self._grids:
             try:
                 self._grids[sheet.name] = dict(self._parse_cells(sheet))
@@ -345,6 +354,12 @@ class Workbook:
                     f"{self.path.name}: cannot read sheet {sheet.name!r}: {exc}"
                 ) from exc
         return self._grids[sheet.name]
+
+    def first_valued_row(self, sheet: Sheet) -> int | None:
+        """The first worksheet row holding a cell with a value, or None. Uncached formulas have no value."""
+        return min(
+            (r for (r, _), value in self.cells(sheet).items() if value), default=None
+        )
 
     def read_block(
         self, sheet: Sheet, r1: int, c1: int, r2: int, c2: int
@@ -437,7 +452,16 @@ class Workbook:
                     else:
                         col_number += 1
                     value = self._value(element)
-                    if value != "":
+                    uncached = (
+                        element.find("m:f", NS) is not None
+                        and element.find("m:v", NS) is None
+                        and element.find("m:is", NS) is None
+                    )
+                    if uncached:
+                        self.uncached.setdefault(sheet.name, set()).add(
+                            (row_number, col_number)
+                        )
+                    if value != "" or uncached:
                         yield (row_number, col_number), value
                     element.clear()
 
@@ -511,28 +535,43 @@ def _date_styles(archive: zipfile.ZipFile, names: set[str]) -> frozenset[int]:
     return frozenset(result)
 
 
-def _trim_empty_tail(rows: list[list[str]]) -> list[list[str]]:
-    while rows and not any(rows[-1]):
-        rows.pop()
-    return rows
+def _cut(
+    wb: Workbook, sheet: Sheet, name: str, r1: int, c1: int, r2: int, c2: int
+) -> Block:
+    """The one place a sheet or table block is built, so every reader inherits the header check."""
+    lost = frozenset(
+        (r, c)
+        for r, c in wb.uncached.get(sheet.name, ())
+        if r1 <= r <= r2 and c1 <= c <= c2
+    )
+    nameless = {(r, c) for r, c in lost if r == r1}
+    if nameless:
+        raise InputError(
+            f"{wb.path.name} [{name}]: header {'cell' if len(nameless) == 1 else 'cells'} "
+            f"{_listed(cell_refs(nameless))} {'is a formula' if len(nameless) == 1 else 'are formulas'} with no cached value, "
+            "so the column name is missing; open the file in Excel and save it again"
+        )
+    return Block(name, wb.read_block(sheet, r1, c1, r2, c2), r1, c1, sheet.name, lost)
 
 
 def _table_block(wb: Workbook, table: Table) -> Block:
     if table.header_rows < 1:
         raise InputError(f"{wb.path.name}: table {table.name!r} has no header row")
     r1, c1, r2, c2 = _range(table.ref)
-    rows = wb.read_block(
-        wb.sheet_named(table.sheet), r1, c1, r2 - table.totals_rows, c2
-    )
-    return Block(table.name, _trim_empty_tail(rows), r1, c1, table.sheet)
+    sheet = wb.sheet_named(table.sheet)
+    grid = wb.cells(sheet)
+    last = r2 - table.totals_rows
+    while last > r1 and not any((last, c) in grid for c in range(c1, c2 + 1)):
+        last -= 1
+    return _cut(wb, sheet, table.name, r1, c1, last, c2)
 
 
 def _sheet_block(wb: Workbook, sheet: Sheet, header_row: int | None) -> Block:
     grid = wb.cells(sheet)
     if header_row is None:
-        if not grid:
+        header_row = wb.first_valued_row(sheet)
+        if header_row is None:
             raise InputError(f"{wb.path.name}: sheet {sheet.name!r} is empty")
-        header_row = min(r for r, _ in grid)
     header_cols = [c for r, c in grid if r == header_row]
     if not header_cols:
         raise InputError(
@@ -540,13 +579,7 @@ def _sheet_block(wb: Workbook, sheet: Sheet, header_row: int | None) -> Block:
         )
     c1, c2 = min(header_cols), max(header_cols)
     last = max((r for r, c in grid if c1 <= c <= c2), default=header_row)
-    return Block(
-        sheet.name,
-        wb.read_block(sheet, header_row, c1, last, c2),
-        header_row,
-        c1,
-        sheet.name,
-    )
+    return _cut(wb, sheet, sheet.name, header_row, c1, last, c2)
 
 
 def select_block(wb: Workbook, selection: XlsxSelection) -> Block:
@@ -573,6 +606,11 @@ def _source_name(source: dict[str, Any]) -> str:
 
 def _slug(text: str) -> str:
     return re.sub(r"[^A-Z0-9]+", "-", text.upper()).strip("-")
+
+
+def _lost_in(block: Block, row: int) -> bool:
+    """Whether a formula cell without a cached value sits in this worksheet row, so the row is not blank."""
+    return any(r == row for r, _ in block.uncached)
 
 
 def _map_source(
@@ -602,7 +640,7 @@ def _map_source(
     live = [
         (block.first_row + 1 + i, row)
         for i, row in enumerate(block.rows[1:])
-        if any(cell.strip() for cell in row)
+        if any(cell.strip() for cell in row) or _lost_in(block, block.first_row + 1 + i)
     ]
     under: list[str] = [""] * len(live)
     removed = 0
@@ -754,7 +792,7 @@ def _plain_part(block: Block) -> Part:
     body = [
         (block.first_row + 1 + i, row)
         for i, row in enumerate(block.rows[1:])
-        if any(c.strip() for c in row)
+        if any(c.strip() for c in row) or _lost_in(block, block.first_row + 1 + i)
     ]
     return Part(
         block.name,
@@ -774,6 +812,24 @@ def _listed(items: list[str], limit: int = 12) -> str:
     return ", ".join(items[:limit]) + (
         f" and {len(items) - limit} more" if len(items) > limit else ""
     )
+
+
+def _uncached_formulas(blocks: list[Block], file: str) -> list[str]:
+    """One warning per sheet with formula cells, inside an imported block, that have no cached value."""
+    found: dict[str, set[tuple[int, int]]] = {}
+    for block in blocks:
+        found.setdefault(block.sheet, set()).update(block.uncached)
+    return [
+        f"{file} [{sheet}]: {len(refs)} formula {'cell has' if len(refs) == 1 else 'cells have'} "
+        f"no cached value, so {'its result is' if len(refs) == 1 else 'their results are'} missing: "
+        f"{_listed(cell_refs(refs))}; open the file in Excel and save it again"
+        for sheet, refs in found.items()
+        if refs
+    ]
+
+
+def cell_refs(cells: set[tuple[int, int]] | frozenset[tuple[int, int]]) -> list[str]:
+    return [f"{column_name(c)}{r}" for r, c in sorted(cells)]
 
 
 def _repair_ids(parts: list[Part], id_column: str | None, file: str) -> list[str]:
@@ -1033,24 +1089,24 @@ def import_workbook(
 ) -> Imported:
     """Read one workbook the lenient way: configured sources or the selected block, IDs repaired, comments mapped."""
     with Workbook.open(path) as wb:
+        file = Path(path).name
         if sources:
-            parts = [
-                _map_source(
-                    select_block(
-                        wb,
-                        XlsxSelection(
-                            s.get("table"), s.get("sheet"), s.get("header_row")
-                        ),
-                    ),
-                    s,
-                    id_column,
-                    traceability,
+            blocks = [
+                select_block(
+                    wb,
+                    XlsxSelection(s.get("table"), s.get("sheet"), s.get("header_row")),
                 )
                 for s in sources
             ]
         else:
-            parts = [_plain_part(select_block(wb, selection))]
-        file = Path(path).name
+            blocks = [select_block(wb, selection)]
+        if sources:
+            parts = [
+                _map_source(b, s, id_column, traceability)
+                for b, s in zip(blocks, sources)
+            ]
+        else:
+            parts = [_plain_part(blocks[0])]
         records = [part for part in parts if part.keys is None]
         warnings = _repair_ids(records, id_column, file)
         block = _combine(records, id_column)
@@ -1069,6 +1125,7 @@ def import_workbook(
                 if part.keys is not None:
                     warnings += _merge(block, part, id_column, list_columns, file)
             block = Block(" + ".join(p.name for p in parts), block.rows)
+        warnings += _uncached_formulas(blocks, file)
         label = f"{file} [{block.name}]"
         found: list[dict[str, Any]] = []
         if comments:
@@ -1098,9 +1155,9 @@ def mapping_template(path: str | Path) -> dict[str, Any]:
             if table.header_rows >= 1:
                 sources.append({"table": table.name, "block": _table_block(wb, table)})
         for sheet in wb.sheets:
-            if any(t.sheet == sheet.name for t in wb.tables) or not wb.cells(sheet):
+            first = wb.first_valued_row(sheet)
+            if first is None or any(t.sheet == sheet.name for t in wb.tables):
                 continue
-            first = min(r for r, _ in wb.cells(sheet))
             sources.append(
                 {
                     "sheet": sheet.name,
@@ -1140,7 +1197,15 @@ def describe(path: str | Path) -> str:
             headers = ""
             if table.header_rows >= 1:
                 r1, c1, _, c2 = _range(table.ref)
-                row = wb.read_block(wb.sheet_named(table.sheet), r1, c1, r1, c2)[0]
+                sheet = wb.sheet_named(table.sheet)
+                names = wb.read_block(sheet, r1, c1, r1, c2)[0]
+                lost = wb.uncached.get(sheet.name, ())
+                row = [
+                    f"({column_name(c)}{r1}: formula with no cached value)"
+                    if (r1, c) in lost
+                    else name
+                    for c, name in enumerate(names, c1)
+                ]
                 headers = "  headers: " + ", ".join(row)
             lines.append(
                 f"  {table.name}  sheet: {table.sheet}  ref: {table.ref}{headers}"
