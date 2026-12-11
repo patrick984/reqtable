@@ -30,6 +30,7 @@ from .gui_mapping import (
 )
 from .gui import (
     WORKFLOWS,
+    WORKFLOWS_BY_ID,
     BadRequest,
     GuiError,
     Launcher,
@@ -263,19 +264,37 @@ def refuse_unusable_text(value: object) -> None:
     """Refuse NUL and lone surrogates in any string of a query or JSON body.
 
     No file system call or encoder accepts them, so every path-like field would
-    otherwise need its own check.
+    otherwise need its own check. The error names the string by its workflow
+    field label when it is a form value, else by its key path.
     """
-    pending = [value]
+    # Each entry: the item, its key path, its field label, and the labels of
+    # its own keys when it is a workflow's values.
+    pending: list[tuple[object, str, str, dict[str, str]]] = [(value, "", "", {})]
     while pending:
-        item = pending.pop()
+        item, where, label, labels = pending.pop()
         if isinstance(item, str):
             if UNUSABLE_TEXT.search(item):
-                raise BadRequest("text contains a NUL or an unpaired surrogate")
+                raise BadRequest(
+                    f"{label or where or 'the request'}: text cannot contain a NUL "
+                    "character or an unpaired surrogate"
+                )
         elif isinstance(item, dict):
-            pending.extend(item.keys())
-            pending.extend(item.values())
+            workflow = WORKFLOWS_BY_ID.get(item.get("workflow"))  # type: ignore[arg-type]
+            for key, child in reversed(item.items()):
+                here = f"{where}.{key}" if where else key
+                own = {f.name: f.label for f in workflow.fields} if workflow else {}
+                pending.append(
+                    (
+                        child,
+                        here,
+                        label or labels.get(key, ""),
+                        own if key == "values" else {},
+                    )
+                )
+                pending.append((key, f"a key in {where or 'the request'}", "", {}))
         elif isinstance(item, list):
-            pending.extend(item)
+            for index, child in reversed(list(enumerate(item))):
+                pending.append((child, f"{where}[{index}]", label, {}))
 
 
 def parse_job(body: object) -> tuple[Workflow, dict[str, Any]]:
