@@ -67,6 +67,7 @@ def write_workbook(
     threaded: str | None = None,
     people: dict[str, str] | None = None,
     modified: str | None = None,
+    sheet_xml: str | None = None,
 ) -> Path:
     """Hand-built workbook (synthetic, not Excel output): one sheet 'Reqs' plus optional comment parts."""
     sheet_rels = []
@@ -75,7 +76,7 @@ def write_workbook(
     ]
     parts = {
         "xl/workbook.xml": f'<workbook xmlns="{MAIN_NS}" xmlns:r="{REL_NS}"><sheets><sheet name="Reqs" sheetId="1" r:id="rId1"/></sheets></workbook>',
-        "xl/worksheets/sheet1.xml": _sheet_xml(grid),
+        "xl/worksheets/sheet1.xml": sheet_xml or _sheet_xml(grid),
     }
     if notes:
         parts["xl/comments1.xml"] = notes
@@ -328,6 +329,37 @@ class RepairTests(ImportCase):
             self.assertEqual(code, 2)
             self.assertIn("no column 'Nope'", err)
             self.assertIn("Req Type", err)
+
+
+class FormulaTests(ImportCase):
+    def formula_sheet(self) -> str:
+        """GRID with E3 a formula that has no cached <v> and E6 a formula that has one."""
+        xml = _sheet_xml(GRID)
+        for row, cell in (
+            (3, '<c r="E3"><f>1+1</f></c>'),
+            (6, '<c r="E6"><f>1+1</f><v>2</v></c>'),
+        ):
+            at = xml.index("</row>", xml.index(f'<row r="{row}">'))
+            xml = xml[:at] + cell + xml[at:]
+        return xml
+
+    def test_formula_without_cached_value_warns_with_sheet_and_cell(self) -> None:
+        workbook = write_workbook(self.root / "f.xlsx", sheet_xml=self.formula_sheet())
+        code, err, data = self.report(workbook)
+        self.assertEqual(code, 0, err)
+        warning = (
+            "f.xlsx [Reqs]: 1 formula cell has no cached value and imported blank: E3; "
+            "open the file in Excel and save it again"
+        )
+        self.assertIn(f"warning: {warning}", err)
+        self.assertIn(warning, data["meta"]["warnings"])
+
+    def test_cached_formula_does_not_warn(self) -> None:
+        sheet = self.formula_sheet().replace('<c r="E3"><f>1+1</f></c>', "")
+        workbook = write_workbook(self.root / "f.xlsx", sheet_xml=sheet)
+        code, err, data = self.report(workbook)
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("formula", err)
 
 
 class CommentTests(ImportCase):
