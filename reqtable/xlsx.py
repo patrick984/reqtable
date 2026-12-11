@@ -451,7 +451,7 @@ class Workbook:
                         row_number, col_number = split_ref(element.get("r", ""))
                     else:
                         col_number += 1
-                    value = self._value(element)
+                    value = self._value(element, sheet.name, row_number, col_number)
                     uncached = (
                         element.find("m:f", NS) is not None
                         and element.find("m:v", NS) is None
@@ -465,12 +465,24 @@ class Workbook:
                         yield (row_number, col_number), value
                     element.clear()
 
-    def _value(self, cell: ET.Element) -> str:
+    def _value(self, cell: ET.Element, sheet: str, row: int, col: int) -> str:
         kind = cell.get("t", "n")
         v = cell.find("m:v", NS)
         raw = v.text if v is not None and v.text is not None else ""
         if kind == "s":
-            return self.shared[int(raw)] if raw else ""
+            if not raw:
+                return ""
+            try:
+                index = int(raw)
+                if index < 0:
+                    raise IndexError(raw)
+                return self.shared[index]
+            except (ValueError, IndexError):
+                raise InputError(
+                    f"{self.path.name}: sheet {sheet!r} cell {column_name(col)}{row}"
+                    f" has shared-string index {raw!r}, but the workbook holds"
+                    f" {len(self.shared)} shared string(s)"
+                ) from None
         if kind == "inlineStr":
             node = cell.find("m:is", NS)
             return _text_of(node) if node is not None else ""
