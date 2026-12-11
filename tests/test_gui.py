@@ -454,7 +454,16 @@ class QuotingTests(unittest.TestCase):
         )
 
     def test_a_verbatim_powershell_line_refuses_what_it_cannot_carry(self) -> None:
-        for value in ('a"b | c', 'a"b\nc', 'a"b\rc', 'a"b %PATH%', 'a"b %x y%'):
+        for value in (
+            'a"b | c',
+            'a"b\nc',
+            'a"b\rc',
+            'a"b %PATH%',
+            'a"b %x y%',
+            'a"b x&&whoami',
+            '"&&echo PWNED #',
+            "\u201c&&echo PWNED #\\",
+        ):
             with self.subTest(value=value):
                 with self.assertRaisesRegex(GuiError, "PowerShell cannot pass"):
                     powershell_command(["--title", value])

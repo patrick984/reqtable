@@ -27,6 +27,18 @@ VALUES = [
     "C:\\My Docs\\a.csv",
 ]
 
+# Values that take the --% form. Linux reads that form differently from Windows, so only the absence of anything but
+# the one python run is checked.
+VERBATIM = [
+    'a"b & Write-Output PWNED1',
+    'a"b; Write-Output PWNED2',
+    '"$(Write-Output PWNED3)"',
+    'a"b > pwned.txt',
+    'a"b # c',
+    "\u201cx\u201d \u201ey\u201d",
+    "\u201c&\u201d&Write-Output PWNED4",
+]
+
 
 @unittest.skipUnless(PWSH, "pwsh is not installed")
 class RealPowerShellTests(unittest.TestCase):
@@ -86,6 +98,19 @@ class RealPowerShellTests(unittest.TestCase):
                 self.assert_received(
                     value, powershell_command(["a.csv", "--title", value])
                 )
+
+    def test_a_verbatim_command_runs_python_once_and_nothing_else(self) -> None:
+        for value in VERBATIM:
+            with self.subTest(value=value):
+                text = powershell_command(
+                    ["a.csv", "--title", value, "--reviewer-initials", 'x"y']
+                )
+                self.assertIn("--%", text)
+                lines = self.run_script(text)
+                self.assertEqual(len(lines), 1, lines)
+                self.assertTrue(lines[0].startswith("ARGV "), lines)
+                self.assertNotIn("PWNED", lines[0].split('"--title"')[0])
+                self.assertFalse((self.root / "pwned.txt").exists())
 
 
 if __name__ == "__main__":
