@@ -466,7 +466,7 @@ class QuotingTests(unittest.TestCase):
 
     def test_a_verbatim_powershell_line_still_takes_a_lone_percent_sign(self) -> None:
         self.assertEqual(
-            powershell_command(["--title", '50% "off" 100%']),
+            powershell_command(["--title", '50% "off"']),
             'python reqtable.pyz --% --title "50% \\"off\\""',
         )
 

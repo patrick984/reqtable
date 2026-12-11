@@ -85,10 +85,14 @@ class Session:
         self.lock = threading.Lock()
 
     def commands(self, argv: list[str]) -> dict[str, Any]:
+        try:
+            powershell = powershell_command(argv, self.launcher.shown)
+        except GuiError as exc:
+            powershell = f"# {exc}"
         return {
             "argv": argv,
             "sh": posix_command(argv, self.launcher.shown),
-            "powershell": powershell_command(argv, self.launcher.shown),
+            "powershell": powershell,
         }
 
     def command(self, workflow: Workflow, values: dict[str, Any]) -> dict[str, Any]:
