@@ -21,6 +21,9 @@ from test_xlsx_import import write_workbook
 from test_xlsx_mapping import FIXTURE, lookup_workbook
 
 
+RUN_VALUES = {"input": "reqs.csv", "output": "out.html", "id_column": "ID"}
+
+
 class ServerTestCase(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()
@@ -845,6 +848,66 @@ class MalformedRequestTests(ServerTestCase):
                 status, body = self.call("GET", path)
                 self.assertEqual(status, 400, body)
                 self.assert_still_serving()
+
+    def test_a_nul_in_a_field_value_names_the_field_and_runs_nothing(self) -> None:
+        job = {"workflow": "report", "values": {**RUN_VALUES, "title": "a\x00b"}}
+        message = (
+            "Report title: text cannot contain a NUL character or an unpaired surrogate"
+        )
+        calls = (
+            ("/api/command", job),
+            ("/api/script", {"steps": [job], "shell": "sh"}),
+            ("/api/script", {"steps": [job], "shell": "powershell"}),
+            ("/api/run", job),
+        )
+        for route, body in calls:
+            with self.subTest(route=route):
+                status, reply = self.post(route, body)
+                self.assertEqual(status, 400, reply)
+                self.assertEqual(reply["error"], message)
+        self.assertFalse((self.root / "out.html").exists())
+
+    def test_a_nul_in_a_waiver_reason_names_the_field_and_runs_nothing(self) -> None:
+        job = {
+            "workflow": "create_baseline",
+            "values": {
+                "input": "reqs.csv",
+                "gate": "SRR",
+                "waivers": [{"check": "g1-level", "reason": "x\0y"}],
+            },
+        }
+        for route, body in (
+            ("/api/command", job),
+            ("/api/script", {"steps": [job], "shell": "sh"}),
+            ("/api/script", {"steps": [job], "shell": "powershell"}),
+            ("/api/run", job),
+        ):
+            with self.subTest(route=route):
+                status, reply = self.post(route, body)
+                self.assertEqual(status, 400, reply)
+                self.assertTrue(
+                    str(reply["error"]).startswith("Waive a failing check: "), reply
+                )
+
+    def test_a_bad_string_is_named_by_its_key_path(self) -> None:
+        for route, body, where in (
+            ("/api/open", {"path": "a\0b"}, "path"),
+            (
+                "/api/script",
+                {"steps": [{"workflow": "report", "values": {}, "note": "a\0b"}]},
+                "steps[0].note",
+            ),
+            ("/api/run", {"workflow": "report", "values": {"zz": "a\0b"}}, "values.zz"),
+        ):
+            with self.subTest(where=where):
+                status, reply = self.post(route, body)
+                self.assertEqual(status, 400, reply)
+                self.assertTrue(str(reply["error"]).startswith(where + ": "), reply)
+
+    def test_a_nul_in_a_query_names_the_parameter(self) -> None:
+        status, body = self.call("GET", "/api/browse?path=a%00b")
+        self.assertEqual(status, 400, body)
+        self.assertTrue(str(body["error"]).startswith("path: "), body)
 
     def test_a_nul_or_lone_surrogate_in_a_body_is_a_400(self) -> None:
         for text in ("a\u0000b", "a\ud800b", "a\u0000b.json"):
