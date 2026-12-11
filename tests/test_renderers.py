@@ -261,6 +261,14 @@ assert.match(diff.newHtml,/<em>/);
 assert.doesNotMatch(diff.unifiedHtml,/<script>/);
 """)
 
+    def test_a_cell_with_a_huge_number_of_words_still_diffs(self):
+        self.run_js(r"""
+const words=prefix=>Array.from({length:150000},(_,i)=>`${prefix}${i}`).join(" ");
+const diff=markdownDiff(words("old"),words("new"));
+assert.match(diff.oldHtml,/old149999/);
+assert.match(diff.newHtml,/new149999/);
+""")
+
 
 if __name__ == "__main__":
     unittest.main()
