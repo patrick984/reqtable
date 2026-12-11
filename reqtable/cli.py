@@ -444,15 +444,15 @@ def refuse_output_over_input(args: argparse.Namespace) -> None:
 def refuse_output_in_baseline_store(
     args: argparse.Namespace, config: dict[str, Any]
 ) -> None:
-    """The files store keeps <input folder>/<directory>/<baseline>/{manifest.json,requirements.csv,source.*}."""
+    """The files store keeps <input folder>/<directory>/<baseline>/{manifest.json,requirements.csv,source.*}.
+
+    A link outside the store needs no check: atomic_write_text replaces the link, not its target.
+    """
     anchor = args.input or args.new
     if not args.output or not anchor or config["baselines"]["store"] != "files":
         return
     directory = Path(anchor).parent / config["baselines"]["files"]["directory"]
-    inside = Path(args.output).resolve().is_relative_to(directory.resolve())
-    if inside or any(
-        same_file(str(path), args.output) for path in directory.rglob("*")
-    ):
+    if Path(args.output).resolve().is_relative_to(directory.resolve()):
         raise InputError(
             f"--output {args.output} is inside the baseline store {directory}; choose another output path"
         )
