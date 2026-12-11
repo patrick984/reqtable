@@ -780,6 +780,18 @@ class GateTests(ServerTestCase):
 
 
 class MalformedRequestTests(ServerTestCase):
+    FORM = {
+        "sources": [
+            {
+                "kind": "table",
+                "name": "TestCases",
+                "role": "tests",
+                "columns": [{"header": "Test ID", "to": "ID"}],
+                "id_prefix": "",
+            }
+        ]
+    }
+
     def raw_post(self, content_length: bytes, body: bytes) -> int:
         request = (
             b"POST /api/command HTTP/1.1\r\nHost: 127.0.0.1:%d\r\n"
@@ -815,6 +827,60 @@ class MalformedRequestTests(ServerTestCase):
         self.assertEqual(status, 400, body)
         self.assertIn("error", body)
         self.assert_still_serving()
+
+    def test_an_overlong_content_length_is_refused(self) -> None:
+        for declared in (b"1" * 5000, b"0" * 4999 + b"2"):
+            with self.subTest(digits=len(declared)):
+                self.assertIn(self.raw_post(declared, b"{}"), (400, 413))
+                self.assert_still_serving()
+
+    def test_a_nul_in_a_query_is_a_400(self) -> None:
+        for path in (
+            "/api/tables?path=a%00b",
+            "/api/tables?config=a%00b",
+            "/api/gates?config=a%00b",
+            "/api/browse?path=a%00b",
+        ):
+            with self.subTest(path=path):
+                status, body = self.call("GET", path)
+                self.assertEqual(status, 400, body)
+                self.assert_still_serving()
+
+    def test_a_nul_or_lone_surrogate_in_a_body_is_a_400(self) -> None:
+        for text in ("a\u0000b", "a\ud800b", "a\u0000b.json"):
+            for route, body in (
+                ("/api/open", {"path": text}),
+                ("/api/run", {"workflow": "report", "values": {"input": text}}),
+                ("/api/mapping/preview", {"path": text, "form": self.FORM}),
+                ("/api/mapping/save", {"path": text, "form": self.FORM}),
+                ("/api/run", {"workflow": "report", "values": {"x": [{"y": text}]}}),
+            ):
+                with self.subTest(route=route, text=text):
+                    status, reply = self.post(route, body)
+                    self.assertEqual(status, 400, reply)
+                    self.assert_still_serving()
+
+    def test_ordinary_non_ascii_text_is_not_refused(self) -> None:
+        for text in ("caf\u00e9 notes.csv", "\U0001f600 data.csv", "a b/c.csv"):
+            with self.subTest(text=text):
+                status, _ = self.post("/api/open", {"path": text})
+                self.assertEqual(status, 400)
+                status, body = self.call("GET", "/api/browse?path=" + quote(text))
+                self.assertEqual(status, 200, body)
+                self.assertIn("error", body)
+
+    def test_an_unknown_user_in_a_browse_path_is_the_usual_error(self) -> None:
+        status, body = self.call("GET", "/api/browse?path=~nosuchuser_zz/x")
+        self.assertEqual(status, 200, body)
+        self.assertIn("error", body)
+        self.assert_still_serving()
+
+    def test_a_non_text_shell_is_a_400(self) -> None:
+        for shell in (["sh"], {"a": 1}, 3, None):
+            with self.subTest(shell=shell):
+                status, body = self.post("/api/script", {"steps": [], "shell": shell})
+                self.assertEqual(status, 400, body)
+                self.assert_still_serving()
 
 
 class SecurityTests(ServerTestCase):
