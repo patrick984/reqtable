@@ -156,6 +156,42 @@ class OutputOverwritesBaselineStoreTests(CliCase):
         self.assertEqual(result.code, 3, result.stderr)
         self.assertEqual(manifest.read_bytes(), before)
 
+    def test_create_baseline_for_a_system_that_nests_is_refused(self) -> None:
+        self.write(
+            "sys.csv",
+            "ID,Text,Type,Part of\nPWR,Power.,System,\nPWR/1,Unit.,System,PWR\n"
+            "../SRR/x,Odd.,System,\n",
+        )
+        sys_source = self.root / "sys.csv"
+        config = self.config(
+            id_column="ID", traceability=True, baselines={"store": "files"}
+        )
+        self.assertEqual(
+            self.run_cli(
+                sys_source, "-c", config, "--create-baseline", "DDR", "--system", "PWR"
+            ).code,
+            0,
+        )
+        watched = self.root / "baselines"
+        before = {p: p.read_bytes() for p in watched.rglob("*") if p.is_file()}
+        for system in ("PWR/1", "../SRR/x"):
+            with self.subTest(system):
+                result = self.run_cli(
+                    sys_source,
+                    "-c",
+                    config,
+                    "--create-baseline",
+                    "DDR",
+                    "--system",
+                    system,
+                )
+                self.assertEqual(result.code, 3, result.stderr)
+                self.assertNotIn("Created", result.stdout)
+                self.assertEqual(
+                    {p: p.read_bytes() for p in watched.rglob("*") if p.is_file()},
+                    before,
+                )
+
     def test_output_beside_the_store_is_allowed(self) -> None:
         result = self.run_cli(
             self.source, "-c", self.config_path, "-o", self.root / "baselines.html"

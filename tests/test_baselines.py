@@ -279,6 +279,28 @@ class NamingTests(unittest.TestCase):
         self.assertEqual(str(BaselineName("DDR", 1, "SYS-A")), "DDR/SYS-A")
         self.assertEqual(str(BaselineName.parse("MY-GATE-3")), "MY-GATE-3")
 
+    def test_names_that_could_leave_their_folder_are_rejected(self) -> None:
+        for text in (
+            "DDR/..",
+            "DDR/../SRR/x",
+            "DDR/.",
+            "DDR//x",
+            "DDR/x/",
+            "DDR/a\\b",
+            "..",
+            "../SRR",
+            "/SRR",
+            "DDR/.hidden",
+        ):
+            with self.subTest(text), self.assertRaises(InputError):
+                BaselineName.parse(text)
+        for gate, system in (("..", None), ("SRR", "../SRR/x"), ("a/b", None)):
+            with self.subTest(gate=gate, system=system), self.assertRaises(InputError):
+                BaselineName(gate, 1, system)
+        self.assertEqual(
+            BaselineName.parse("DDR/sys/1"), BaselineName("DDR", None, "sys/1")
+        )
+
     def test_next_name_numbers_each_base_separately(self) -> None:
         self.assertEqual(next_name([], "SRR", None), (BaselineName("SRR", 1), None))
         existing = [manifest("SRR"), manifest("SRR-2"), manifest("DDR/SYS-A", "SYS-A")]
@@ -410,6 +432,28 @@ class FileStoreTests(unittest.TestCase):
         self.assertEqual(
             {m.name for m in self.store.list()}, {"DDR-2/SYS-A", "DDR/SYS-A"}
         )
+
+    def test_a_system_cannot_nest_a_baseline_inside_another(self) -> None:
+        create_baseline(self.store, self.config, "DDR", "SYS-A")
+        folder = self.root / "baselines" / "DDR" / "SYS-A"
+        before = sorted(p.relative_to(folder) for p in folder.rglob("*"))
+        nested = manifest("DDR/SYS-A/1", "SYS-A/1")
+        with self.assertRaises(InputError) as raised:
+            self.store.write(nested, self.store.current())
+        self.assertIn("DDR/SYS-A", str(raised.exception))
+        self.assertIn(str(folder), str(raised.exception))
+        self.assertEqual(
+            sorted(p.relative_to(folder) for p in folder.rglob("*")), before
+        )
+        self.assertEqual([m.name for m in self.store.list()], ["DDR/SYS-A"])
+
+    def test_a_baseline_cannot_be_written_above_existing_baselines(self) -> None:
+        create_baseline(self.store, self.config, "DDR", "SYS-A")
+        with self.assertRaises(InputError) as raised:
+            self.store.write(manifest("DDR"), self.store.current())
+        self.assertIn(str(self.root / "baselines" / "DDR"), str(raised.exception))
+        self.assertEqual([m.name for m in self.store.list()], ["DDR/SYS-A"])
+        self.assertFalse((self.root / "baselines" / "DDR" / "manifest.json").exists())
 
     def test_gate_and_system_arguments_are_checked(self) -> None:
         for gate, system, error in (
