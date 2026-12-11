@@ -178,6 +178,20 @@ class RunTests(ServerTestCase):
         self.assertEqual(status, 200)
         self.assertIn("PowerShell cannot pass", str(result["error"]))
 
+    def test_a_nul_in_a_value_is_refused_by_command_script_and_run(self) -> None:
+        job = {"workflow": "report", "values": {**self.VALUES, "title": "a\x00b"}}
+        message = "Report title: a value cannot contain a NUL character"
+        status, preview = self.post("/api/command", job)
+        self.assertEqual(status, 200)
+        self.assertEqual(preview["error"], message)
+        for shell in ("sh", "powershell"):
+            status, result = self.post("/api/script", {"steps": [job], "shell": shell})
+            self.assertEqual(status, 200)
+            self.assertEqual(result["error"], message)
+        status, result = self.post("/api/run", job)
+        self.assertEqual(status, 200)
+        self.assertEqual(result["error"], message)
+
     def test_script_is_built_from_the_same_steps(self) -> None:
         steps = [
             {"workflow": "report", "values": self.VALUES},
