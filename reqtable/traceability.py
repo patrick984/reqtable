@@ -396,7 +396,7 @@ function buildTraceIndex(rows,identify,schema={}){
 // Any other edit confined to other columns leaves the index's links, findings, glossary and value rules as they were.
 function traceIndexColumns(values,idColumn,controlled,advisoryColumns=[]){
   if(controlled)return null;
-  return new Set([idColumn,"Type","Name","Origin","Rationale","Definition","Aliases","Auto Link","Field","Multiple","Values from",
+  return new Set([idColumn,"Type","Name","Category","Origin","Rationale","Definition","Aliases","Auto Link","Field","Multiple","Values from",
     ...Object.keys(traceFields),...Object.keys(verificationStates),...values.keys(),...advisoryColumns]);
 }
 function groupFindingsByCell(issues){

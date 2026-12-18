@@ -261,6 +261,7 @@ function createTraceMap(root,host){
     if(next!==index){
       index=next;
       buildControls();
+      if(!mapCategories(index).includes(filter.category))filter={...filter,category:""};
       if(intent.focus&&!onMap(intent.focus))intent={...intent,focus:null,pages:new Map()};
       trail=trail.filter(onMap);
     }
