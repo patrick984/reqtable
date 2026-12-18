@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import json
+from itertools import islice
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -24,6 +25,7 @@ from .gui import guess_id_column, is_workbook_path
 from .xlsx import Block, Workbook, XlsxSelection, cell_refs, read_selection
 
 PREVIEW_ROWS = 3
+COUNT_CAP = 1000  # a CSV is counted only this far, so a huge file answers as fast as a small one
 READ_ERRORS = (ReqtableError, OSError, UnicodeError, LookupError, csv.Error, ValueError)
 TOGGLES = {"on": True, "off": False}
 
@@ -92,8 +94,15 @@ def columns(workdir: Path, query: Mapping[str, str]) -> dict[str, Any]:
         with path.open("r", encoding=config["csv"]["encoding"], newline="") as handle:
             reader = csv.reader(handle, delimiter=config["csv"]["delimiter"])
             header = next(reader, [])
-            counted = [row for row in reader if any(cell.strip() for cell in row)]
-        return {**_preview([header, *counted]), "row_count": len(counted)}
+            counted = list(
+                islice(
+                    (row for row in reader if any(cell.strip() for cell in row)),
+                    COUNT_CAP + 1,
+                )
+            )
+        capped = len(counted) > COUNT_CAP
+        found = _preview([header, *counted[:COUNT_CAP]])
+        return {**found, "row_count_capped": True} if capped else found
     except READ_ERRORS as exc:
         return {
             "columns": [],

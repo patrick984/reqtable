@@ -222,7 +222,7 @@ function renderPreviewTable(row) {
   const rows = L.previewRows || [];
   const table = h("table", {}, h("thead", {}, h("tr", {}, L.columns.map((c) => h("th", {}, c)))),
     h("tbody", {}, rows.map((r) => h("tr", {}, L.columns.map((_, i) => h("td", { title: r[i] || "" }, r[i] || ""))))));
-  box.append(h("p", { class: "count" }, h("strong", {}, "Preview: " + L.rowCount + " row" + (L.rowCount === 1 ? "" : "s")), rows.length < L.rowCount ? " (first " + rows.length + " shown)" : ""), table);
+  box.append(h("p", { class: "count" }, h("strong", {}, "Preview: " + L.rowCount + (L.rowCountCapped ? "+" : "") + " row" + (L.rowCount === 1 && !L.rowCountCapped ? "" : "s")), rows.length < L.rowCount ? " (first " + rows.length + " shown)" : ""), table);
 }
 
 function renderTableChoices() {
@@ -254,7 +254,7 @@ let columnsSeq = 0;
 async function lookupColumns() {
   const w = workflow(); const id = state.current; const values = state.values[id]; const L = state.lookups;
   const path = values[w.column_source];
-  const clear = () => { L.columns = []; L.columnsError = ""; L.columnsNote = ""; L.rowCount = 0; L.previewRows = []; renderColumns(); };
+  const clear = () => { L.columns = []; L.columnsError = ""; L.columnsNote = ""; L.rowCount = 0; L.rowCountCapped = false; L.previewRows = []; renderColumns(); };
   if (!path || ["choose", "loading", "config"].includes(tableState().kind)) { clear(); return; }
   const query = new URLSearchParams({ path });
   for (const name of ["table", "sheet", "header_row", "encoding", "delimiter", "config"]) if (values[name]) query.set(name, values[name]);
@@ -262,7 +262,7 @@ async function lookupColumns() {
   try {
     const data = await api("/api/columns?" + query);
     if (id !== state.current || seq !== columnsSeq) return;
-    L.columns = data.columns; L.rowCount = data.row_count; L.previewRows = data.rows;
+    L.columns = data.columns; L.rowCount = data.row_count; L.rowCountCapped = !!data.row_count_capped; L.previewRows = data.rows;
     L.columnsError = data.error ? "Could not list the columns yet: " + data.error : "";
     L.columnsNote = data.note || "";
     L.idNote = "";
