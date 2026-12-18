@@ -26,6 +26,8 @@ jobs:
       # The pstack commit to load. Bump it on purpose after reading what changed upstream.
       PSTACK_REPO: https://github.com/michael-denyer/pstack-claude.git
       PSTACK_SHA: e7a33843782be4657b28b1207c24a51cb722d96e
+      # Installed by scripts/setup-runner.sh; keep the two in step.
+      PLAYWRIGHT_MCP_VERSION: 0.0.88
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -52,6 +54,22 @@ jobs:
           git -C "$dir" fetch -q --depth 1 "$PSTACK_REPO" "$PSTACK_SHA"
           git -C "$dir" checkout -q --detach FETCH_HEAD
           test "$(git -C "$dir" rev-parse HEAD)" = "$PSTACK_SHA"
+
+      # A headless browser Claude can drive to check report and GUI changes. It may only
+      # load pages served on this machine, such as the verify skill's reports and --gui.
+      - name: Set up the browser for UI checks
+        run: |
+          mcp="$HOME/.local/bin/playwright-mcp"
+          if [ "$("$mcp" --version 2>/dev/null)" != "Version $PLAYWRIGHT_MCP_VERSION" ]; then
+            echo "::error::playwright-mcp $PLAYWRIGHT_MCP_VERSION is missing. Run scripts/setup-runner.sh as the runner user."
+            exit 1
+          fi
+          jq -n --arg mcp "$mcp" --arg out "$RUNNER_TEMP/playwright" '{mcpServers: {playwright: {
+            type: "stdio", command: $mcp,
+            args: ["--headless", "--isolated", "--browser", "chromium",
+                   "--executable-path", "/usr/bin/chromium",
+                   "--allowed-origins", "http://127.0.0.1:*;http://localhost:*",
+                   "--output-dir", $out]}}}' > "$RUNNER_TEMP/mcp.json"
 
       - name: Run Claude Code
         uses: anthropics/claude-code-action@v1
@@ -81,12 +99,24 @@ jobs:
             5. Comment on the issue with a one-paragraph summary and the PR link.
             Never merge, never push to the default branch.
 
-          # Bash is limited to the commands the task needs; anything else is refused.
+            If the change affects what a user sees in a generated report or in the --gui
+            interface, check it in a real browser before opening the PR:
+            - For reports, follow .claude/skills/verify/SKILL.md. Where it says to use the
+              built-in browser (mcp__Claude_Browser__*), use the Playwright tools
+              (mcp__playwright__*) instead: browser_navigate, browser_snapshot,
+              browser_click, browser_type, browser_press_key, browser_evaluate,
+              browser_take_screenshot. Run its cleanup script when you are done.
+            - For the GUI, start `python3 -m reqtable --gui --no-browser` in the background
+              and open the address it prints. Stop it when you are done.
+            Put what you checked and the result in the PR body.
+
+          # Bash and the browser are limited to the commands the task needs; anything else is refused.
           # These are guardrails against mistakes. The main ruleset is what actually
           # stops a push or merge to main.
           claude_args: |
             --max-turns 80
-            --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Agent,TodoWrite,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git blame:*),Bash(git grep:*),Bash(git ls-files:*),Bash(git rev-parse:*),Bash(git add:*),Bash(git rm:*),Bash(git mv:*),Bash(git restore:*),Bash(git stash:*),Bash(git commit:*),Bash(git switch:*),Bash(git checkout:*),Bash(git branch:*),Bash(git fetch:*),Bash(git push -u origin claude/issue-${{ github.event.issue.number }}:*),Bash(git push origin claude/issue-${{ github.event.issue.number }}:*),Bash(python -m unittest:*),Bash(python3 -m unittest:*),Bash(python -m reqtable:*),Bash(python3 -m reqtable:*),Bash(ruff format:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh pr checks:*),Bash(ls:*),Bash(mkdir:*)"
+            --mcp-config ${{ runner.temp }}/mcp.json
+            --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Agent,TodoWrite,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git blame:*),Bash(git grep:*),Bash(git ls-files:*),Bash(git rev-parse:*),Bash(git add:*),Bash(git rm:*),Bash(git mv:*),Bash(git restore:*),Bash(git stash:*),Bash(git commit:*),Bash(git switch:*),Bash(git checkout:*),Bash(git branch:*),Bash(git fetch:*),Bash(git push -u origin claude/issue-${{ github.event.issue.number }}:*),Bash(git push origin claude/issue-${{ github.event.issue.number }}:*),Bash(python -m unittest:*),Bash(python3 -m unittest:*),Bash(python -m reqtable:*),Bash(python3 -m reqtable:*),Bash(ruff format:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh pr checks:*),Bash(python3 build.py:*),Bash(python3 dist/reqtable.pyz:*),Bash(.claude/skills/verify/scripts/launch.sh:*),Bash(.claude/skills/verify/scripts/doctor.sh:*),Bash(.claude/skills/verify/scripts/cleanup.sh:*),Bash(ls:*),Bash(mkdir:*),mcp__playwright__browser_navigate,mcp__playwright__browser_navigate_back,mcp__playwright__browser_snapshot,mcp__playwright__browser_click,mcp__playwright__browser_hover,mcp__playwright__browser_type,mcp__playwright__browser_press_key,mcp__playwright__browser_fill_form,mcp__playwright__browser_select_option,mcp__playwright__browser_find,mcp__playwright__browser_evaluate,mcp__playwright__browser_wait_for,mcp__playwright__browser_handle_dialog,mcp__playwright__browser_take_screenshot,mcp__playwright__browser_console_messages,mcp__playwright__browser_resize,mcp__playwright__browser_tabs,mcp__playwright__browser_close"
             --disallowedTools "Bash(sudo:*),Bash(git push --force:*),Bash(git push -f:*),Bash(git push --force-with-lease:*),Bash(gh pr merge:*),Bash(gh pr review:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
         env:
           GH_TOKEN: ${{ secrets.MACHINE_GH_TOKEN }}
