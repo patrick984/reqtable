@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import hmac
+import io
 import json
 import os
 import re
 import secrets
+import socket
 import string
 import subprocess
 import threading
+import time
 import webbrowser
 from dataclasses import asdict
 from http import HTTPStatus
@@ -315,9 +318,56 @@ def parse_job(body: object) -> tuple[Workflow, dict[str, Any]]:
     return workflow, values
 
 
+class RequestReader(io.RawIOBase):
+    """Socket reads that raise TimeoutError once the current request's deadline passes.
+
+    The socket timeout alone bounds each read, so a client sending a byte at a
+    time could hold the connection for as long as it liked.
+    """
+
+    def __init__(self, sock: socket.socket, budget: float) -> None:
+        self.sock = sock
+        self.budget = budget
+        self.deadline: float | None = None
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer: Any) -> int:
+        if self.deadline is None:
+            return self.sock.recv_into(buffer)
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("the request took too long")
+        self.sock.settimeout(min(remaining, self.budget))
+        try:
+            return self.sock.recv_into(buffer)
+        finally:
+            self.sock.settimeout(self.budget)
+
+
 class Handler(BaseHTTPRequestHandler):
     server: "GuiServer"
     timeout = REQUEST_TIMEOUT_SECONDS
+
+    def setup(self) -> None:
+        super().setup()
+        self.rfile.close()
+        self.reader = RequestReader(self.connection, self.timeout)
+        self.rfile = io.BufferedReader(self.reader)
+
+    def handle_one_request(self) -> None:
+        """Count the deadline from the request's first byte, not from the idle wait before it."""
+        self.reader.deadline = None
+        try:
+            started = bool(self.rfile.peek(1))
+        except TimeoutError:
+            started = False
+        if not started:
+            self.close_connection = True
+            return
+        self.reader.deadline = time.monotonic() + self.timeout
+        super().handle_one_request()
 
     def log_message(self, format: str, *args: object) -> None:
         pass
@@ -443,7 +493,7 @@ class Handler(BaseHTTPRequestHandler):
         except TimeoutError:
             return self.refuse(
                 HTTPStatus.REQUEST_TIMEOUT,
-                "the body is shorter than its Content-Length",
+                "the body did not arrive in time; check its Content-Length",
             )
         try:
             body = json.loads(raw or b"null")
