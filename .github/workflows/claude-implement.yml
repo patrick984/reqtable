@@ -22,7 +22,10 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
-      id-token: write
+    env:
+      # The pstack commit to load. Bump it on purpose after reading what changed upstream.
+      PSTACK_REPO: https://github.com/michael-denyer/pstack-claude.git
+      PSTACK_SHA: e7a33843782be4657b28b1207c24a51cb722d96e
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -35,12 +38,27 @@ jobs:
           git config user.name  "patrick984-bot"
           git config user.email "358690457+patrick984-bot@users.noreply.github.com"
 
+      # Tools installed per user by scripts/setup-runner.sh (ruff) live here.
+      - name: Put the runner user's tools on PATH
+        run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      # The action only takes a marketplace URL without a ref, so check out the pinned
+      # commit here and hand the action a local path instead.
+      - name: Check out pstack at the pinned commit
+        run: |
+          dir="$RUNNER_TEMP/pstack-claude"
+          rm -rf "$dir"
+          git init -q "$dir"
+          git -C "$dir" fetch -q --depth 1 "$PSTACK_REPO" "$PSTACK_SHA"
+          git -C "$dir" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$dir" rev-parse HEAD)" = "$PSTACK_SHA"
+
       - name: Run Claude Code
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.MACHINE_GH_TOKEN }}
-          plugin_marketplaces: "https://github.com/michael-denyer/pstack-claude.git"
+          plugin_marketplaces: ${{ runner.temp }}/pstack-claude
           plugins: "pstack@pstack-claude"
 
           prompt: |
@@ -55,14 +73,20 @@ jobs:
             1. Read CLAUDE.md (if present) and follow it.
             2. Create a branch named claude/issue-${{ github.event.issue.number }}.
             3. Implement the change with small, focused commits. Run the tests if there are any.
-            4. Push the branch and open a pull request that says "Closes #${{ github.event.issue.number }}",
-               with a short summary of what changed and anything you were unsure about.
+            4. Push the branch with `git push -u origin claude/issue-${{ github.event.issue.number }}`,
+               then open a pull request with
+               `gh pr create --assignee ${{ github.repository_owner }} --reviewer ${{ github.repository_owner }}`.
+               The PR body says "Closes #${{ github.event.issue.number }}" and gives a short summary
+               of what changed and anything you were unsure about.
             5. Comment on the issue with a one-paragraph summary and the PR link.
             Never merge, never push to the default branch.
 
+          # Bash is limited to the commands the task needs; anything else is refused.
+          # These are guardrails against mistakes. The main ruleset is what actually
+          # stops a push or merge to main.
           claude_args: |
             --max-turns 80
-            --allowedTools "Read,Edit,Write,Glob,Grep,Bash"
-            --disallowedTools "Bash(sudo:*),Bash(git push --force:*),Bash(gh pr merge:*)"
+            --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Agent,TodoWrite,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git blame:*),Bash(git grep:*),Bash(git ls-files:*),Bash(git rev-parse:*),Bash(git add:*),Bash(git rm:*),Bash(git mv:*),Bash(git restore:*),Bash(git stash:*),Bash(git commit:*),Bash(git switch:*),Bash(git checkout:*),Bash(git branch:*),Bash(git fetch:*),Bash(git push -u origin claude/issue-${{ github.event.issue.number }}:*),Bash(git push origin claude/issue-${{ github.event.issue.number }}:*),Bash(python -m unittest:*),Bash(python3 -m unittest:*),Bash(python -m reqtable:*),Bash(python3 -m reqtable:*),Bash(ruff format:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh pr checks:*),Bash(ls:*),Bash(mkdir:*)"
+            --disallowedTools "Bash(sudo:*),Bash(git push --force:*),Bash(git push -f:*),Bash(git push --force-with-lease:*),Bash(gh pr merge:*),Bash(gh pr review:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
         env:
           GH_TOKEN: ${{ secrets.MACHINE_GH_TOKEN }}
