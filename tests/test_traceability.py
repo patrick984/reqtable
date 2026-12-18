@@ -384,6 +384,22 @@ assert.equal(traceCanLink(shared,"Allocated to",get("N")),false);
 assert.equal(traceCanLink(shared,"Source refs",get("S")),true);
 """)
 
+    def test_picker_rejects_loops_through_a_malformed_single_parent(self):
+        self.run_js(r"""
+const rows=[
+  {ID:"SYS",Type:"System"},
+  {ID:"A",Type:"System","Part of":"SYS"},
+  {ID:"B",Type:"System","Part of":"SYS"},
+  {ID:"X",Type:"System","Part of":"A; B"},
+  {ID:"Y",Type:"System","Part of":"X"}
+];
+const {records}=buildTraceIndex(rows,row=>row.ID);
+const get=id=>records.get(id);
+assert.equal(traceCanLink(get("B"),"Part of",get("X")),false);
+assert.equal(traceCanLink(get("B"),"Part of",get("Y")),false);
+assert.equal(traceCanLink(get("B"),"Part of",get("A")),true);
+""")
+
     def test_invalid_imports_and_reference_updates(self):
         self.run_js(r"""
 const rows=[
