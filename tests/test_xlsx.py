@@ -368,7 +368,7 @@ class BadSharedStringIndexTests(unittest.TestCase):
         self.root = Path(tmp.name)
 
     def test_bad_index_is_bad_input_naming_sheet_and_cell(self) -> None:
-        for index in ("9", "-5", "abc"):
+        for index in ("9", "-5", "abc", "0_0", "\u0660", "\uff10"):
             with self.subTest(index=index):
                 path = self.root / "bad.xlsx"
                 shared_string_workbook(path, index)
