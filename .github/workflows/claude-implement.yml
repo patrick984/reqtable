@@ -111,6 +111,12 @@ jobs:
             5. Comment on the issue with a one-paragraph summary and the PR link.
             Never merge, never push to the default branch.
 
+            This is a one-shot, non-interactive run. When you end your turn the session ends:
+            nothing will resume you, and unpushed work is lost. Run every command and subagent
+            to completion before you go on, and finish all five steps before you stop. If you
+            decide not to make the change, or you need a decision from the owner, comment on
+            the issue saying why instead of stopping silently.
+
             If the change affects what a user sees in a generated report or in the --gui
             interface, check it in a real browser before opening the PR:
             - For reports, follow .claude/skills/verify/SKILL.md. Where it says to use the
@@ -133,6 +139,8 @@ jobs:
             --disallowedTools "Bash(sudo:*),Bash(git push --force:*),Bash(git push -f:*),Bash(git push --force-with-lease:*),Bash(gh pr merge:*),Bash(gh pr review:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
         env:
           GH_TOKEN: ${{ secrets.MACHINE_GH_TOKEN }}
+          # In a one-shot run, background work dies with the session, so everything runs in the foreground.
+          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
 
       # The transcript stays on the runner, readable only by ghrunner (and root): the
       # repository is public, so its Actions log gets only which skills and subagents ran.
@@ -168,3 +176,17 @@ jobs:
               "Skills used: \([$calls[] | select(.name=="Skill") | .input.skill] | if length == 0 then "none" else join(", ") end)",
               "Subagents: \([$calls[] | select(.name=="Agent" or .name=="Task") | .input.subagent_type // "general-purpose"] | if length == 0 then "none" else (group_by(.) | map("\(.[0]) x\(length)") | join(", ")) end)"
           ' "$dest/execution.json"
+
+      # Claude can end "successfully" without opening a PR, so check for one and fail the
+      # job if it is missing. GitHub then reports the failure like any other.
+      - name: Check that a pull request was opened
+        env:
+          GH_TOKEN: ${{ secrets.MACHINE_GH_TOKEN }}
+          BRANCH: claude/issue-${{ github.event.issue.number }}
+        run: |
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state all --json url --jq '.[0].url // empty')
+          if [ -z "$pr" ]; then
+            echo "::error::No pull request from $BRANCH. See the issue for Claude's comment, or the transcript kept on the runner."
+            exit 1
+          fi
+          echo "Pull request: $pr"
