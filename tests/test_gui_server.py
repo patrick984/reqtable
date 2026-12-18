@@ -16,6 +16,7 @@ from unittest import mock
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
+from reqtable import gui_lookups
 from reqtable.gui_server import PREFERRED_PORT, TOKEN_HEADER, make_server, open_server
 from test_xlsx_import import write_workbook
 from test_xlsx_mapping import FIXTURE, lookup_workbook
@@ -288,6 +289,16 @@ class LookupTests(ServerTestCase):
             (found["row_count"], len(found["rows"]), found["id_guess"]),
             (7, 3, "Req ID"),
         )  # type: ignore[arg-type]
+
+    def test_a_long_csv_is_counted_only_up_to_a_cap(self) -> None:
+        cap = gui_lookups.COUNT_CAP
+        body = "".join(f"R{i},x\n" for i in range(cap + 50))
+        (self.root / "huge.csv").write_text("ID,Text\n" + body, encoding="utf-8")
+        found = self.call("GET", "/api/columns?path=huge.csv")[1]
+        self.assertEqual(
+            (found["row_count"], found["row_count_capped"], len(found["rows"])),
+            (cap, True, 3),
+        )
 
     def test_columns_of_a_workbook_follow_the_chosen_sheet(self) -> None:
         status, result = self.call("GET", "/api/columns?path=book.xlsx&sheet=Reqs")
