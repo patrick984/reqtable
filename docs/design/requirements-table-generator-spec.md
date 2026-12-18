@@ -621,7 +621,7 @@ python -m zipapp src -m "reqtable.cli:main" -p "/usr/bin/env python3" -o reqtabl
 
 The resulting archive must run on supported Python installations without installation or third-party packages.
 
-Proposed supported runtime: Python 3.10 and later. This is a review decision; Python 3.9 support can be included if required.
+Supported runtime: Python 3.11 and later. Python versions are dropped once they reach end of life.
 
 ### 14.1 Git difftool integration
 
@@ -717,7 +717,7 @@ Please confirm or revise these points before implementation:
 
 | Decision | Proposed default |
 | --- | --- |
-| Minimum Python version | Python 3.10 |
+| Minimum Python version | Python 3.11 |
 | CSV delimiter | Comma, configurable explicitly; no automatic sniffing |
 | ID normalization | Trim outer whitespace; otherwise case-sensitive |
 | Markdown scope | Enabled for every column unless configuration restricts it |

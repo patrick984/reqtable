@@ -6,7 +6,7 @@ The generator uses only the Python standard library. Generated reports contain a
 
 ## Install
 
-Python 3.10 or later is required. The HTML report targets current versions of Chrome, Edge, Firefox, and Safari.
+Python 3.11 or later is required. The HTML report targets current versions of Chrome, Edge, Firefox, and Safari.
 
 Install the `reqtable` command with [uv](https://docs.astral.sh/uv/):
 
