@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import shutil
 import socket
 import unittest
@@ -853,6 +854,51 @@ class MalformedRequestTests(ServerTestCase):
     ) -> None:
         with mock.patch.object(Handler, "timeout", 0.2):
             self.assertEqual(self.raw_post(b"100", b"{}"), 408)
+        self.assert_still_serving()
+
+    def trickle(self, head: bytes, drip: bytes) -> tuple[bytes, float]:
+        """Send head, then drip one byte every 0.1 s; the reply and the seconds it took."""
+        with socket.create_connection(("127.0.0.1", self.port), timeout=5) as sock:
+            started = time.monotonic()
+            sock.sendall(head)
+
+            def send_slowly() -> None:
+                for byte in drip:
+                    time.sleep(0.1)
+                    try:
+                        sock.send(bytes([byte]))
+                    except OSError:
+                        return
+
+            sender = threading.Thread(target=send_slowly, daemon=True)
+            sender.start()
+            reply = b""
+            while chunk := sock.recv(4096):
+                reply += chunk
+            elapsed = time.monotonic() - started
+        return reply, elapsed
+
+    def test_a_trickled_body_times_out_with_a_408_at_the_request_deadline(
+        self,
+    ) -> None:
+        body = b"{}" + b" " * 28
+        head = (
+            b"POST /api/command HTTP/1.1\r\nHost: 127.0.0.1:%d\r\n"
+            b"Content-Type: application/json\r\n%s: %s\r\n"
+            b"Content-Length: %d\r\nConnection: close\r\n\r\n"
+            % (self.port, TOKEN_HEADER.encode(), self.token.encode(), len(body))
+        )
+        with mock.patch.object(Handler, "timeout", 0.5):
+            reply, elapsed = self.trickle(head, body)
+        self.assertEqual(reply.split(b" ", 2)[1], b"408", reply)
+        self.assertLess(elapsed, 2)
+        self.assert_still_serving()
+
+    def test_trickled_headers_are_dropped_at_the_request_deadline(self) -> None:
+        head = b"GET /api/workflows HTTP/1.1\r\n"
+        with mock.patch.object(Handler, "timeout", 0.5):
+            _, elapsed = self.trickle(head, b"X-Slow: " + b"a" * 30)
+        self.assertLess(elapsed, 2)
         self.assert_still_serving()
 
     def test_an_overlong_content_length_is_refused(self) -> None:
