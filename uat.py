@@ -398,6 +398,11 @@ def build_run(run: Path, sections: tuple[Section, ...]) -> Path:
     return page
 
 
+def first_line(text: str, limit: int = 120) -> str:
+    line = text.splitlines()[0]
+    return line if len(line) <= limit else line[: limit - 1].rstrip() + "…"
+
+
 def page_data(run: Path, sections: tuple[Section, ...]) -> dict:
     return {
         "version": __version__,
@@ -412,7 +417,7 @@ def page_data(run: Path, sections: tuple[Section, ...]) -> dict:
                     {
                         "number": step.number,
                         "html": render_markdown(step.text),
-                        "first": step.text.splitlines()[0][:120],
+                        "first": first_line(step.text),
                     }
                     for step in section.steps
                 ],
