@@ -50,10 +50,10 @@ else
 fi
 
 if command -v python3 >/dev/null 2>&1; then
-	if python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))'; then
-		ok "python3 $(python3 -c 'import platform; print(platform.python_version())') (reqtable needs 3.10+)"
+	if python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+		ok "python3 $(python3 -c 'import platform; print(platform.python_version())') (reqtable needs 3.11+)"
 	else
-		bad "python3 is older than 3.10"
+		bad "python3 is older than 3.11"
 		missing_apt+=(python3)
 	fi
 	if python3 -c 'import ensurepip, venv' >/dev/null 2>&1; then
@@ -63,7 +63,7 @@ if command -v python3 >/dev/null 2>&1; then
 		missing_apt+=(python3-venv)
 	fi
 else
-	bad "python3 (reqtable needs 3.10+)"
+	bad "python3 (reqtable needs 3.11+)"
 	missing_apt+=(python3 python3-venv)
 fi
 
