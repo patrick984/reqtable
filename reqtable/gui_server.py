@@ -306,7 +306,13 @@ def parse_job(body: object) -> tuple[Workflow, dict[str, Any]]:
         or not isinstance(body.get("values", {}), dict)
     ):
         raise BadRequest("expected {workflow, values}")
-    return workflow_named(body["workflow"]), body.get("values", {})
+    workflow = workflow_named(body["workflow"])
+    values = body.get("values", {})
+    lists = {f.name for f in workflow.fields if f.kind == "waivers"}
+    for name, value in values.items():
+        if name not in lists and not isinstance(value, str):
+            raise BadRequest(f"{name!r} must be text")
+    return workflow, values
 
 
 class Handler(BaseHTTPRequestHandler):
