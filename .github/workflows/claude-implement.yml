@@ -1,0 +1,68 @@
+name: Claude implement (Pi)
+
+on:
+  issues:
+    types: [labeled]
+
+# One run at a time per issue, so a double-label doesn't start two jobs
+concurrency:
+  group: claude-implement-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  implement:
+    # Only run for the right label AND only when YOU added it
+    if: >
+      github.event.label.name == 'claude-implement' &&
+      github.event.sender.login == github.repository_owner &&
+      github.event.issue.user.login == github.repository_owner
+    runs-on: [self-hosted, linux, ARM64, pi]
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.MACHINE_GH_TOKEN }}
+
+      - name: Commit as the machine account
+        run: |
+          git config user.name  "patrick984-bot"
+          git config user.email "358690457+patrick984-bot@users.noreply.github.com"
+
+      - name: Run Claude Code
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.MACHINE_GH_TOKEN }}
+          plugin_marketplaces: "https://github.com/michael-denyer/pstack-claude.git"
+          plugins: "pstack@pstack-claude"
+
+          prompt: |
+            Use poteto-mode for this task.
+
+            You are working on issue #${{ github.event.issue.number }} in ${{ github.repository }}.
+
+            Title: ${{ github.event.issue.title }}
+            Body:
+            ${{ github.event.issue.body }}
+
+            1. Read CLAUDE.md (if present) and follow it.
+            2. Create a branch named claude/issue-${{ github.event.issue.number }}.
+            3. Implement the change with small, focused commits. Run the tests if there are any.
+            4. Push the branch and open a pull request that says "Closes #${{ github.event.issue.number }}",
+               with a short summary of what changed and anything you were unsure about.
+            5. Comment on the issue with a one-paragraph summary and the PR link.
+            Never merge, never push to the default branch.
+
+          claude_args: |
+            --max-turns 80
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash"
+            --disallowedTools "Bash(sudo:*),Bash(git push --force:*),Bash(gh pr merge:*)"
+        env:
+          GH_TOKEN: ${{ secrets.MACHINE_GH_TOKEN }}
