@@ -12,8 +12,9 @@ ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
 
 
-def main() -> None:
-    DIST.mkdir(exist_ok=True)
+def build(target: Path) -> None:
+    """Write the reqtable zipapp built from the working tree to `target`."""
+    target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as directory:
         staging = Path(directory)
         shutil.copytree(
@@ -27,10 +28,14 @@ def main() -> None:
         )
         zipapp.create_archive(
             staging,
-            target=DIST / "reqtable.pyz",
+            target=target,
             interpreter="/usr/bin/env python3",
             compressed=True,
         )
+
+
+def main() -> None:
+    build(DIST / "reqtable.pyz")
 
 
 if __name__ == "__main__":
