@@ -74,7 +74,16 @@ jobs:
                    "--allowed-origins", "http://127.0.0.1:*;http://localhost:*",
                    "--output-dir", $out]}}}' > "$RUNNER_TEMP/mcp.json"
 
+      # pstack reads its per-role models from the user CLAUDE.md, as in the owner's own sessions.
+      - name: Install the pstack model settings
+        run: |
+          mkdir -p "$HOME/.claude"
+          install -m 644 .github/claude/pstack-models.md "$HOME/.claude/pstack-models.md"
+          line='@~/.claude/pstack-models.md'
+          grep -qxF "$line" "$HOME/.claude/CLAUDE.md" 2>/dev/null || echo "$line" >> "$HOME/.claude/CLAUDE.md"
+
       - name: Run Claude Code
+        id: claude
         uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -117,9 +126,45 @@ jobs:
           # These are guardrails against mistakes. The main ruleset is what actually
           # stops a push or merge to main.
           claude_args: |
+            --model claude-opus-5-5
             --max-turns 80
             --mcp-config ${{ runner.temp }}/mcp.json
             --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Agent,TodoWrite,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git blame:*),Bash(git grep:*),Bash(git ls-files:*),Bash(git rev-parse:*),Bash(git add:*),Bash(git rm:*),Bash(git mv:*),Bash(git restore:*),Bash(git stash:*),Bash(git commit:*),Bash(git switch:*),Bash(git checkout:*),Bash(git branch:*),Bash(git fetch:*),Bash(git push -u origin claude/issue-${{ github.event.issue.number }}:*),Bash(git push origin claude/issue-${{ github.event.issue.number }}:*),Bash(python -m unittest:*),Bash(python3 -m unittest:*),Bash(python -m reqtable:*),Bash(python3 -m reqtable:*),Bash(ruff format:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh pr checks:*),Bash(python3 build.py:*),Bash(python3 dist/reqtable.pyz:*),Bash(.claude/skills/verify/scripts/launch.sh:*),Bash(.claude/skills/verify/scripts/doctor.sh:*),Bash(.claude/skills/verify/scripts/cleanup.sh:*),Bash(ls:*),Bash(mkdir:*),mcp__playwright__browser_navigate,mcp__playwright__browser_navigate_back,mcp__playwright__browser_snapshot,mcp__playwright__browser_click,mcp__playwright__browser_hover,mcp__playwright__browser_type,mcp__playwright__browser_press_key,mcp__playwright__browser_fill_form,mcp__playwright__browser_select_option,mcp__playwright__browser_find,mcp__playwright__browser_evaluate,mcp__playwright__browser_wait_for,mcp__playwright__browser_handle_dialog,mcp__playwright__browser_take_screenshot,mcp__playwright__browser_console_messages,mcp__playwright__browser_resize,mcp__playwright__browser_tabs,mcp__playwright__browser_close"
             --disallowedTools "Bash(sudo:*),Bash(git push --force:*),Bash(git push -f:*),Bash(git push --force-with-lease:*),Bash(gh pr merge:*),Bash(gh pr review:*),Bash(gh api:*),Bash(curl:*),Bash(wget:*)"
         env:
           GH_TOKEN: ${{ secrets.MACHINE_GH_TOKEN }}
+
+      # The transcript stays on the runner, readable only by ghrunner (and root): the
+      # repository is public, so its Actions log gets only which skills and subagents ran.
+      - name: Keep the transcript on the runner
+        if: always()
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+          SESSION_ID: ${{ steps.claude.outputs.session_id }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          runs="$HOME/claude-runs"
+          dest="$runs/$(date -u +%Y%m%dT%H%M%SZ)-issue-$ISSUE-run-$GITHUB_RUN_ID"
+          mkdir -p "$dest" && chmod 700 "$runs"
+          log="${EXECUTION_FILE:-$RUNNER_TEMP/claude-execution-output.json}"
+          if [ -f "$log" ]; then
+            cp "$log" "$dest/execution.json"
+            SESSION_ID="${SESSION_ID:-$(jq -r 'first(.[] | select(.type=="system" and .subtype=="init") | .session_id) // empty' "$log")}"
+          fi
+          # The session file and its folder of subagent transcripts.
+          if [ -n "$SESSION_ID" ]; then
+            for f in "$HOME"/.claude/projects/*/"$SESSION_ID".jsonl "$HOME"/.claude/projects/*/"$SESSION_ID"; do
+              [ -e "$f" ] && cp -r "$f" "$dest/"
+            done
+          fi
+          echo "Transcript kept in $dest:"
+          ls -1 "$dest"
+          [ -f "$dest/execution.json" ] || exit 0
+          jq -r '
+            ([.[] | select(.type=="system" and .subtype=="init")][0]) as $init
+            | [.[] | select(.type=="assistant") | .message.content[]? | select(.type=="tool_use")] as $calls
+            | "Model: \($init.model // "unknown")",
+              "pstack loaded: \(if ([$init.plugins[]?.name] | index("pstack")) then "yes" else "NO" end)",
+              "Skills used: \([$calls[] | select(.name=="Skill") | .input.skill] | if length == 0 then "none" else join(", ") end)",
+              "Subagents: \([$calls[] | select(.name=="Agent" or .name=="Task") | .input.subagent_type // "general-purpose"] | if length == 0 then "none" else (group_by(.) | map("\(.[0]) x\(length)") | join(", ")) end)"
+          ' "$dest/execution.json"
