@@ -23,6 +23,12 @@ jobs:
       pull-requests: write
       issues: write
     env:
+      # Commit as the machine account. Set here rather than in the checkout's git config,
+      # because tests also commit in git repositories they create elsewhere.
+      GIT_AUTHOR_NAME: patrick984-bot
+      GIT_AUTHOR_EMAIL: 358690457+patrick984-bot@users.noreply.github.com
+      GIT_COMMITTER_NAME: patrick984-bot
+      GIT_COMMITTER_EMAIL: 358690457+patrick984-bot@users.noreply.github.com
       # The pstack commit to load. Bump it on purpose after reading what changed upstream.
       PSTACK_REPO: https://github.com/michael-denyer/pstack-claude.git
       PSTACK_SHA: e7a33843782be4657b28b1207c24a51cb722d96e
@@ -34,11 +40,6 @@ jobs:
         with:
           fetch-depth: 0
           token: ${{ secrets.MACHINE_GH_TOKEN }}
-
-      - name: Commit as the machine account
-        run: |
-          git config user.name  "patrick984-bot"
-          git config user.email "358690457+patrick984-bot@users.noreply.github.com"
 
       # Tools installed per user by scripts/setup-runner.sh (ruff) live here.
       - name: Put the runner user's tools on PATH
