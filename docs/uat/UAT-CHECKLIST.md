@@ -1,5 +1,7 @@
 # User acceptance checklist
 
+Run `python uat.py` from the repo root. It builds everything below from the working tree, without installing, and walks you through each step in the browser. It ends with a results file you can download. The notes that follow describe the same files if you want to build them by hand.
+
 Use `requirements-uat.html` for the full snapshot and `examples/requirements-diff.html` for diff behavior. `requirements-uat.html` is not committed. Run `python3 build_reports.py` first to generate it, with `requirements-uat-develop.html`, from `requirements-uat.csv`.
 
 ## Snapshot report
