@@ -928,6 +928,24 @@ class MalformedRequestTests(ServerTestCase):
                 self.assertEqual(status, 400, reply)
                 self.assertTrue(str(reply["error"]).startswith(where + ": "), reply)
 
+    def test_a_field_value_that_is_not_text_is_a_400(self) -> None:
+        for name, value in (
+            ("input", ["requirements.csv"]),
+            ("output", True),
+            ("title", 3),
+            ("title", None),
+            ("title", {"a": "b"}),
+        ):
+            for route in ("/api/command", "/api/run", "/api/script"):
+                job = {"workflow": "report", "values": {"input": "r.csv", name: value}}
+                body = (
+                    {"steps": [job], "shell": "sh"} if route == "/api/script" else job
+                )
+                with self.subTest(route=route, name=name, value=value):
+                    status, reply = self.post(route, body)
+                    self.assertEqual(status, 400, reply)
+                    self.assertEqual(reply["error"], f"{name!r} must be text")
+
     def test_a_nul_in_a_query_names_the_parameter(self) -> None:
         status, body = self.call("GET", "/api/browse?path=a%00b")
         self.assertEqual(status, 400, body)
