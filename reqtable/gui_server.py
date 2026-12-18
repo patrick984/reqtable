@@ -53,6 +53,7 @@ from .gui_wizard import JOURNEYS, NEXT, wizard_pages
 TOKEN_HEADER = "X-Reqtable-Token"
 RUN_TIMEOUT_SECONDS = 300
 MAX_BODY_BYTES = 1_000_000
+REQUEST_TIMEOUT_SECONDS = 10
 # The page keeps the saved workflow in browser storage, which belongs to one address, so every launch tries the same port.
 PREFERRED_PORT = 47821
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "[::1]"})
@@ -310,6 +311,7 @@ def parse_job(body: object) -> tuple[Workflow, dict[str, Any]]:
 
 class Handler(BaseHTTPRequestHandler):
     server: "GuiServer"
+    timeout = REQUEST_TIMEOUT_SECONDS
 
     def log_message(self, format: str, *args: object) -> None:
         pass
@@ -431,7 +433,14 @@ class Handler(BaseHTTPRequestHandler):
         if length > MAX_BODY_BYTES:
             return self.refuse(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "request too large")
         try:
-            body = json.loads(self.rfile.read(length) or b"null")
+            raw = self.rfile.read(length)
+        except TimeoutError:
+            return self.refuse(
+                HTTPStatus.REQUEST_TIMEOUT,
+                "the body is shorter than its Content-Length",
+            )
+        try:
+            body = json.loads(raw or b"null")
         except (ValueError, UnicodeError, RecursionError):
             return self.refuse(HTTPStatus.BAD_REQUEST, "body is not valid JSON")
         try:
