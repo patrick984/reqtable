@@ -56,9 +56,8 @@ STEP_START = re.compile(r"(\d+)\. (.*)")
 FENCE = re.compile(r"\s*```")
 
 
-def parse_checklist(text: str) -> tuple[str, tuple[Section, ...]]:
-    """Split the checklist into its preamble and its `## ` sections of numbered steps."""
-    preamble: list[str] = []
+def parse_checklist(text: str) -> tuple[Section, ...]:
+    """Split the checklist into its `## ` sections of numbered steps."""
     parts: list[tuple[str, list[str]]] = []
     fenced = False
     for line in text.splitlines():
@@ -66,11 +65,9 @@ def parse_checklist(text: str) -> tuple[str, tuple[Section, ...]]:
             fenced = not fenced
         if not fenced and line.startswith("## "):
             parts.append((line[3:].strip(), []))
-        else:
-            (parts[-1][1] if parts else preamble).append(line)
-    return "\n".join(preamble).strip(), tuple(
-        _section(title, lines) for title, lines in parts
-    )
+        elif parts:
+            parts[-1][1].append(line)
+    return tuple(_section(title, lines) for title, lines in parts)
 
 
 def _section(title: str, lines: list[str]) -> Section:
@@ -793,7 +790,7 @@ def main(argv: list[str] | None = None) -> int:
         "--no-browser", action="store_true", help="print the page path only"
     )
     args = parser.parse_args(argv)
-    _, sections = parse_checklist(CHECKLIST.read_text(encoding="utf-8"))
+    sections = parse_checklist(CHECKLIST.read_text(encoding="utf-8"))
     check_registry(sections)
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     run = RUNS / f"{__version__}-{stamp}"

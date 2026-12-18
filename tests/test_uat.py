@@ -14,7 +14,7 @@ import uat
 from review_js_support import NEEDS_NODE, js_function, run_node
 from test_offline import external_loads
 
-PREAMBLE, SECTIONS = uat.parse_checklist(uat.CHECKLIST.read_text(encoding="utf-8"))
+SECTIONS = uat.parse_checklist(uat.CHECKLIST.read_text(encoding="utf-8"))
 
 
 class RegistryTests(unittest.TestCase):
