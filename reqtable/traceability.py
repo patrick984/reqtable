@@ -306,7 +306,7 @@ function buildTraceIndex(rows,identify,schema={}){
   const headers=schema.headers??[...new Set(rows.flatMap(row=>Object.keys(row)))];
   const records=new Map(rows.map(row=>{
     const id=identify(row);
-    return [id,{id,row,type:traceType(row),outgoing:new Map(),incoming:[]}];
+    return [id,{id,row,type:traceType(row),outgoing:new Map(),incoming:[],linkedFrom:new Map()}];
   }));
   const checks=buildChecks(schema.checks,rows,schema.idColumn);
   const issues=[];
@@ -351,6 +351,8 @@ function buildTraceIndex(rows,identify,schema={}){
           issue(id,field,`Target ${targetId} has type ${target.type}. Expected ${traceTargetTypes(field,type).join(" or ")}.`);
         }else{
           targets.push(target);
+          if(!target.linkedFrom.has(field))target.linkedFrom.set(field,[]);
+          target.linkedFrom.get(field).push(record);
           if(!rule.single||ids.length===1)target.incoming.push({field,record});
         }
       }
@@ -409,25 +411,26 @@ function groupFindingsByCell(issues){
   }
   return cells;
 }
-function traceFormsLoop(record,field,target){
-  if(field!=="Part of"&&field!=="Derived from")return false;
-  const seen=new Set(),pending=[target];
+// The records that already lead to record through field, record included: linking record to any of them closes a loop.
+// Walks linkedFrom rather than incoming so a malformed single-parent field still counts.
+function traceLoopTargets(record,field){
+  const loops=new Set();
+  if(field!=="Part of"&&field!=="Derived from")return loops;
+  const pending=[record];
   while(pending.length){
     const next=pending.pop();
-    if(next===record)return true;
-    if(seen.has(next))continue;
-    seen.add(next);
-    // Inspect all typed references, including a malformed single-parent field.
-    pending.push(...(next.outgoing.get(field)??[]));
+    if(loops.has(next))continue;
+    loops.add(next);
+    pending.push(...(next.linkedFrom.get(field)??[]));
   }
-  return false;
+  return loops;
 }
-function traceCanLink(record,field,target){
+function traceCanLink(record,field,target,loops=traceLoopTargets(record,field)){
   const rule=traceFields[field];
   if(record===target||record.id.includes(";")||target.id.includes(";")||!rule.from.includes(record.type)
       ||!traceTargetTypes(field,record.type).includes(target.type)
       ||traceIds(record.row[field]).includes(target.id))return false;
-  return !traceFormsLoop(record,field,target);
+  return !loops.has(target);
 }
 function traceIncomingChanges(rows,oldId,newId){
   const changes=[];
@@ -1320,8 +1323,9 @@ const trace=(()=>{
     const query=$("#trace-query").value.trim().toLocaleLowerCase();
     const matches=text=>text.toLocaleLowerCase().includes(query);
     const detailOf=target=>String(target.row.Requirement||target.row.Definition||"").replace(/\s+/g," ").trim();
+    const loops=traceLoopTargets(record,field);
     const targets=[...index.records.values()].filter(target=>(matches(caption(target))||matches(detailOf(target)))
-      &&(checked?.has(target.id)||traceCanLink(record,field,target)));
+      &&(checked?.has(target.id)||traceCanLink(record,field,target,loops)));
     const names=new Map(targets.map(target=>[target.id,caption(target)]));
     const details=new Map(targets.map(target=>[target.id,detailOf(target)]));
     const body=(id,name)=>{

@@ -10,11 +10,11 @@ function bulkLinkTargets(records,field,mode,all){
     return [...used].map(id=>({id,record:all.get(id)??null}));
   }
   // A target one selected record already leads to is left out for all of them: two links that are safe alone can form a loop together.
-  const selected=new Set(records);
+  const selected=new Set(records),loops=new Set(records.flatMap(record=>[...traceLoopTargets(record,field)]));
   return [...all.values()].filter(target=>!target.id.includes(";")
       &&records.every(record=>traceTargetTypes(field,record.type).includes(target.type))
       &&!selected.has(target)
-      &&!records.some(record=>traceFormsLoop(record,field,target)))
+      &&!loops.has(target))
     .map(record=>({id:record.id,record}));
 }
 function bulkLinkChanges(records,field,mode,ids,all,isWord){
