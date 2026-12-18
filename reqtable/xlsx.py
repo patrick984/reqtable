@@ -473,10 +473,10 @@ class Workbook:
             if not raw:
                 return ""
             try:
-                index = int(raw)
-                if index < 0:
-                    raise IndexError(raw)
-                return self.shared[index]
+                text = raw.strip()
+                if not re.fullmatch(r"\+?[0-9]+", text):
+                    raise ValueError(raw)
+                return self.shared[int(text)]
             except (ValueError, IndexError):
                 raise InputError(
                     f"{self.path.name}: sheet {sheet!r} cell {column_name(col)}{row}"
