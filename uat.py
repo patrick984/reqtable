@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Walk through docs/uat/UAT-CHECKLIST.md in the browser, from the working tree.
 
-    python uat.py [--no-browser]
+    python uat.py [--no-browser] [--resume [RUN]]
 
 Builds the working tree into a zipapp, uses it to build every report the checklist
 needs into .uat-runs/<version>-<time>/, and writes index.html there: one page that
 shows the checklist a step at a time and ends with a downloadable results file.
+The run folder is served on localhost, so a browser on another computer can reach
+it through a port forward such as `rex open` or `ssh -L`.
 """
 
 from __future__ import annotations
@@ -13,14 +15,17 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime
+import functools
 import html
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 import webbrowser
 from dataclasses import dataclass
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -31,6 +36,10 @@ from reqtable import __version__  # noqa: E402
 
 CHECKLIST = ROOT / "docs" / "uat" / "UAT-CHECKLIST.md"
 RUNS = ROOT / ".uat-runs"
+DOCS = ROOT / "docs"
+# The page keeps its progress in browser storage, which belongs to one address, so
+# every run tries the same port and a resumed run finds its progress again.
+PREFERRED_PORT = 47822
 
 
 @dataclass(frozen=True)
@@ -123,7 +132,7 @@ def render_inline(text: str) -> str:
 
 
 def link_target(href: str) -> str:
-    """Web links stay as they are, and relative links point at the repo's file."""
+    """Web links stay as they are, and relative links point at the run's copy of docs/."""
     if re.match(r"https?://", href):
         return href
     if re.match(r"[a-z][a-z0-9+.-]*:", href, re.IGNORECASE) or href.startswith(
@@ -131,7 +140,9 @@ def link_target(href: str) -> str:
     ):
         return ""
     target = (CHECKLIST.parent / href.split("#")[0]).resolve()
-    return target.as_uri() if target.is_relative_to(ROOT) else ""
+    if not target.is_relative_to(DOCS):
+        return ""
+    return "docs/" + target.relative_to(DOCS).as_posix()
 
 
 def render_markdown(text: str) -> str:
@@ -283,6 +294,7 @@ def write_csv(path: Path, head: tuple[str, ...], rows) -> None:
 def write_inputs(run: Path) -> None:
     shutil.copy(ROOT / "requirements-uat.csv", run)
     shutil.copytree(ROOT / "examples", run / "examples", dirs_exist_ok=True)
+    shutil.copytree(DOCS, run / "docs")
     write_csv(
         run / "big.csv",
         ("ID", "Requirement"),
@@ -782,24 +794,110 @@ render();
 """
 
 
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, format: str, *args: object) -> None:
+        pass
+
+
+class RunServer(ThreadingHTTPServer):
+    def handle_error(self, request: object, client_address: object) -> None:
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
+
+
+def open_server(run: Path) -> RunServer:
+    """Serve the run folder on localhost: the preferred port, else any free one."""
+    handler = functools.partial(QuietHandler, directory=str(run))
+    try:
+        return RunServer(("127.0.0.1", PREFERRED_PORT), handler)
+    except OSError:
+        print(
+            f"Port {PREFERRED_PORT} is busy, so progress saved under it will not show."
+        )
+        return RunServer(("127.0.0.1", 0), handler)
+
+
+def open_browser(url: str) -> bool:
+    """Open the page where the tester sits. False when there is no usable browser.
+
+    With no display, Python falls back to a text browser such as lynx, which cannot
+    run the page. In a Rex terminal, `rex open` forwards the port and opens the page
+    on the computer running the Rex app.
+    """
+    if os.environ.get("BROWSER"):
+        return webbrowser.open(url)
+    if (
+        sys.platform != "linux"
+        or os.environ.get("DISPLAY")
+        or os.environ.get("WAYLAND_DISPLAY")
+    ):
+        return webbrowser.open(url)
+    rex = shutil.which("rex")
+    if rex and os.environ.get("REX_BLOCK"):
+        return subprocess.run([rex, "open", url]).returncode == 0
+    return False
+
+
+def latest_run() -> Path:
+    runs = sorted(
+        (path for path in RUNS.glob("*") if (path / "index.html").is_file()),
+        key=lambda path: path.stat().st_mtime,
+    )
+    if not runs:
+        raise SystemExit(f"no run to resume in {RUNS}; run python uat.py first")
+    return runs[-1]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Walk through the UAT checklist in the browser, from the working tree."
     )
     parser.add_argument(
-        "--no-browser", action="store_true", help="print the page path only"
+        "--no-browser",
+        action="store_true",
+        help="print the page address instead of opening a browser",
+    )
+    parser.add_argument(
+        "--resume",
+        nargs="?",
+        const="",
+        metavar="RUN",
+        help="serve an earlier run folder instead of building a new one (default: the latest)",
     )
     args = parser.parse_args(argv)
-    sections = parse_checklist(CHECKLIST.read_text(encoding="utf-8"))
-    check_registry(sections)
-    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-    run = RUNS / f"{__version__}-{stamp}"
-    page = build_run(run, sections)
+    if args.resume is None:
+        sections = parse_checklist(CHECKLIST.read_text(encoding="utf-8"))
+        check_registry(sections)
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        run = RUNS / f"{__version__}-{stamp}"
+        build_run(run, sections)
+    else:
+        run = Path(args.resume).resolve() if args.resume else latest_run()
+        if not (run / "index.html").is_file():
+            raise SystemExit(f"{run} is not a UAT run folder")
+    server = open_server(run)
+    port = server.server_address[1]
+    url = f"http://localhost:{port}/"
     print(f"Run folder: {run}")
-    print(f"Walkthrough: {page}")
-    print(f"Run the checklist's commands from {run}")
-    if not args.no_browser:
-        webbrowser.open(page.as_uri())
+    print("Run the checklist's commands from there, in another terminal.")
+    print(f"Walkthrough: {url}")
+    if args.no_browser or not open_browser(url):
+        print(
+            "Open the address in a graphical browser. From another computer, forward"
+            f" the port first: in a Rex terminal, `rex open {url}` does both once Remote"
+            " Control is on in the Rex app's settings; over SSH, connect with"
+            f" `ssh -L {port}:localhost:{port}`."
+        )
+    print(
+        "Press Ctrl+C to stop. `python uat.py --resume` serves this run again.",
+        flush=True,
+    )
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print()
+    finally:
+        server.server_close()
     return 0
 
 

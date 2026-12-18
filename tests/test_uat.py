@@ -3,11 +3,15 @@ them and loads nothing external, and the results file is written correctly."""
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import re
 import tempfile
+import threading
 import time
 import unittest
+import urllib.request
 from pathlib import Path
 
 import uat
@@ -50,9 +54,9 @@ class MarkdownTests(unittest.TestCase):
         self.assertIn("<strong>bold</strong>", out)
         self.assertIn("<pre><code>echo &lt;script&gt;</code></pre>", out)
 
-    def test_relative_links_point_at_the_repo_file(self):
+    def test_relative_links_point_at_the_runs_copy_of_docs(self):
         out = uat.render_markdown("[guide](../traceability.md)")
-        self.assertIn((uat.ROOT / "docs" / "traceability.md").as_uri(), out)
+        self.assertIn('href="docs/traceability.md"', out)
 
     def test_unsafe_links_are_not_links(self):
         out = uat.render_markdown("[x](javascript:alert(1)) [y](../../../etc/passwd)")
@@ -112,6 +116,21 @@ class RunTests(unittest.TestCase):
 
     def test_page_loads_nothing_external(self):
         self.assertEqual(external_loads(self.html), [])
+
+    def test_server_serves_the_page_reports_and_doc_links_on_localhost(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            server = uat.open_server(self.folder)
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        base = f"http://127.0.0.1:{server.server_address[1]}/"
+        links = re.findall(r'href=\\"(docs/[^"\\]+)\\"', self.html)
+        self.assertIn("docs/traceability.md", links)
+        for path in ["", "requirements-uat.html", "gates/pdr.html", *links]:
+            with self.subTest(path=path):
+                with urllib.request.urlopen(base + path) as response:
+                    self.assertEqual(response.status, 200)
+                    self.assertTrue(response.read())
 
     def test_build_time_is_reasonable(self):
         self.assertLess(self.seconds, 60, f"build took {self.seconds:.1f}s")

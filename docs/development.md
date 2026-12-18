@@ -25,9 +25,11 @@ To check a change by hand before a release, run this from the repo root. It need
 python uat.py
 ```
 
-The script builds the working tree into a `reqtable.pyz`, builds every report that [the checklist](uat/UAT-CHECKLIST.md) needs, and opens a walkthrough page. It puts all of this in `.uat-runs/<version>-<time>/`, which git ignores. The page shows one step at a time with buttons that open the report for that section. Mark each step Pass, Fail or Skip, and add a note. Your answers are kept in the browser, so you can close the page and come back. **Download results** saves `uat-<version>-results.md`.
+The script builds the working tree into a `reqtable.pyz`, builds every report that [the checklist](uat/UAT-CHECKLIST.md) needs, and serves a walkthrough page at `http://localhost:47822/`. It puts all of this in `.uat-runs/<version>-<time>/`, which git ignores. The page shows one step at a time with buttons that open the report for that section. Mark each step Pass, Fail or Skip, and add a note. Your answers are kept in the browser, so you can close the page and come back. **Download results** saves `uat-<version>-results.md`.
 
-Commands in the checklist, such as `python reqtable.pyz ...`, work as written when you run them from the run folder. Use `python uat.py --no-browser` to build the run and print its path without opening it.
+The script keeps serving until you press Ctrl+C. `python uat.py --resume` serves the latest run again, with your answers, and `--resume RUN` serves an earlier one. Commands in the checklist, such as `python reqtable.pyz ...`, work as written when you run them from the run folder in another terminal.
+
+On a machine with no screen, such as a Raspberry Pi you reach remotely, the page opens in your own computer's browser. In a Rex terminal the script uses `rex open`, which needs Remote Control turned on in the Rex app's settings. Over SSH, connect with `ssh -L 47822:localhost:47822` and open `http://localhost:47822/`. `--no-browser` only prints the address.
 
 ## Offline checks
 
