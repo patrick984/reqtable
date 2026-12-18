@@ -1245,6 +1245,10 @@ class GuiFlagTests(unittest.TestCase):
             stderr=subprocess.PIPE,
             text=True,
             env={**os.environ, "PYTHONPATH": str(here)},
+            # A runner started as a shell background job ignores SIGINT, and the child would inherit that (#159).
+            preexec_fn=None
+            if os.name == "nt"
+            else lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),
         )
 
     @unittest.skipIf(os.name == "nt", "needs POSIX SIGINT")
