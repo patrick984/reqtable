@@ -70,8 +70,9 @@ def write_workbook(
     modified: str | None = None,
     sheet_xml: str | None = None,
     table: str | None = None,
+    side_sheet_xml: str | None = None,
 ) -> Path:
-    """Hand-built workbook (synthetic, not Excel output): one sheet 'Reqs' plus optional comment parts."""
+    """Hand-built workbook (synthetic, not Excel output): sheet 'Reqs', optional sheet 'Calc', optional comment parts."""
     sheet_rels = []
     workbook_rels = [
         '<Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/>'
@@ -80,6 +81,14 @@ def write_workbook(
         "xl/workbook.xml": f'<workbook xmlns="{MAIN_NS}" xmlns:r="{REL_NS}"><sheets><sheet name="Reqs" sheetId="1" r:id="rId1"/></sheets></workbook>',
         "xl/worksheets/sheet1.xml": sheet_xml or _sheet_xml(grid),
     }
+    if side_sheet_xml:
+        parts["xl/workbook.xml"] = parts["xl/workbook.xml"].replace(
+            "</sheets>", '<sheet name="Calc" sheetId="2" r:id="rId2"/></sheets>'
+        )
+        parts["xl/worksheets/sheet2.xml"] = side_sheet_xml
+        workbook_rels.append(
+            '<Relationship Id="rId2" Type="worksheet" Target="worksheets/sheet2.xml"/>'
+        )
     if notes:
         parts["xl/comments1.xml"] = notes
         sheet_rels.append(
@@ -523,6 +532,35 @@ class FormulaTests(ImportCase):
             Exception, r"header cell B1 is a formula with no cached value"
         ):
             mapping_template(workbook)
+
+    def test_mapping_template_skips_a_sheet_with_an_uncached_header_cell(self) -> None:
+        workbook = write_workbook(
+            self.root / "side.xlsx", side_sheet_xml=self.header_formula_sheet()
+        )
+        (source,) = mapping_template(workbook)["xlsx"]["sources"]
+        self.assertEqual(source["sheet"], "Reqs")
+        code, out, err = run_cli("--xlsx-mapping-template", str(workbook))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(
+            [s["sheet"] for s in json.loads(out)["xlsx"]["sources"]], ["Reqs"]
+        )
+        self.assertIn(
+            "warning: skipped side.xlsx [Calc]: header cell B1 is a formula with no "
+            "cached value, so the column name is missing; open the file in Excel and save it again",
+            err,
+        )
+        with self.assertRaisesRegex(Exception, r"header cell B1 is a formula"):
+            read_selection(workbook, XlsxSelection(None, "Calc", None))
+
+    def test_mapping_template_still_refuses_a_table_with_a_bad_range(self) -> None:
+        # Only an uncached header is skipped; a corrupt table is still an error for the whole workbook.
+        table = f'<table xmlns="{MAIN_NS}" name="T" displayName="T" ref="garbage"/>'
+        workbook = write_workbook(
+            self.root / "bad.xlsx", table=table, side_sheet_xml=_sheet_xml(GRID)
+        )
+        code, out, err = run_cli("--xlsx-mapping-template", str(workbook))
+        self.assertEqual(code, 3, out)
+        self.assertIn("invalid cell reference 'garbage'", err)
 
     def test_select_block_names_an_uncached_header_cell(self) -> None:
         workbook = write_workbook(
