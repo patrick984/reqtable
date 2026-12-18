@@ -17,7 +17,13 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from reqtable import gui_lookups
-from reqtable.gui_server import PREFERRED_PORT, TOKEN_HEADER, make_server, open_server
+from reqtable.gui_server import (
+    PREFERRED_PORT,
+    TOKEN_HEADER,
+    Handler,
+    make_server,
+    open_server,
+)
 from test_xlsx_import import write_workbook
 from test_xlsx_mapping import FIXTURE, lookup_workbook
 
@@ -840,6 +846,13 @@ class MalformedRequestTests(ServerTestCase):
         status, body = self.call("GET", "/api/browse?path=a%00b")
         self.assertEqual(status, 400, body)
         self.assertIn("error", body)
+        self.assert_still_serving()
+
+    def test_a_body_shorter_than_its_content_length_times_out_with_a_408(
+        self,
+    ) -> None:
+        with mock.patch.object(Handler, "timeout", 0.2):
+            self.assertEqual(self.raw_post(b"100", b"{}"), 408)
         self.assert_still_serving()
 
     def test_an_overlong_content_length_is_refused(self) -> None:
